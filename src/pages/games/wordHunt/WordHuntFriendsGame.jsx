@@ -47,12 +47,12 @@ import { loadDictionary } from '../../../utils/daily/dailyWordHunt';
 import {
   MAX_ROOM_PLAYERS, buildReveal, standings, readyToReveal, allReady, SUBMIT_GRACE_MS,
   entriesForRound,
-  stepWait,
+  stepWait, revealEntries, revealReady, revealIndex,
 } from './utils/wordHuntRoom';
 import {
   createRoom, listenRoom, listenEntries, markLoaded, fireGo, beginRound,
   submitEntry, revealRoom, nextRound, closeRoom, leaveRoom, setReady, markRoundEnded,
-  GO_FALLBACK_MS,
+  GO_FALLBACK_MS, setRevealStep,
 } from './utils/wordHuntRoomStore';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';
@@ -92,7 +92,6 @@ export default function WordHuntFriendsGame() {
   const [secondsLeft, setSecondsLeft] = useState(WORD_HUNT_SECONDS);
   const [found, setFound] = useState([]);
   const [banner, setBanner] = useState(null);
-  const [stepIdx, setStepIdx] = useState(0);
   const [boardSkin, setBoardSkin] = useState(null);
   // Which player's word list is open on the final table. One at a time —
   // six open lists on a phone is a scroll, not a comparison.
@@ -206,7 +205,7 @@ export default function WordHuntFriendsGame() {
     // particular effect fires on the exact frame the go signal lands, which is
     // the one moment in the round where a stutter is expensive.
     const open = () => {
-      setFound([]); setStepIdx(0); setSecondsLeft(WORD_HUNT_SECONDS); setCount(n);
+      setFound([]); setSecondsLeft(WORD_HUNT_SECONDS); setCount(n);
       setOpenUid(null);
       stepDeadlineRef.current = 0;
     };
@@ -285,10 +284,10 @@ export default function WordHuntFriendsGame() {
     if (!isHost || room?.phase !== 'playing' || secondsLeft > 0 || !code) return undefined;
     if (room?.roundEndedAt == null) { markRoundEnded(code); return undefined; }
     const done = new Set(roundEntries.filter(e => e.done).map(e => e.uid));
-    if (players.every(p => done.has(p.uid))) { revealRoom(code); return undefined; }
+    if (players.every(p => done.has(p.uid))) { revealRoom(code, roundEntries.map(e => e.uid)); return undefined; }
     const fire = () => {
       if (readyToReveal({ players, entries: roundEntries, endedAt: room.roundEndedAt, now: Date.now() })) {
-        revealRoom(code);
+        revealRoom(code, roundEntries.map(e => e.uid));
       }
     };
     // Wake up exactly when the grace runs out rather than on a fixed poll, so a
@@ -327,10 +326,19 @@ export default function WordHuntFriendsGame() {
   });
 
   // ── THE REVEAL ────────────────────────────────────────────────────────────
+  // The list every phone builds is the SAME list: only the entries the host
+  // named, and only once all of them are here — see revealEntries.
+  const tallying = room?.phase === 'reveal'
+    && !revealReady({ revealUids: room?.revealUids, entries: roundEntries });
   const steps = useMemo(
-    () => (room?.phase === 'reveal' ? buildReveal(roundEntries) : []),
-    [room?.phase, roundEntries],
+    () => (room?.phase === 'reveal' && !tallying
+      ? buildReveal(revealEntries(roundEntries, room?.revealUids)) : []),
+    [room?.phase, tallying, roundEntries, room?.revealUids],
   );
+  // The step is the ROOM's, not this phone's - the host advances it and
+  // everybody renders it. Clamped, so a list still arriving cannot be
+  // indexed past its end.
+  const stepIdx = revealIndex({ revealStep: room?.revealStep, stepsLength: steps.length });
   const table = useMemo(() => standings(roundEntries), [roundEntries]);
   // The longest word that was on this board, shown once the reveal has run.
   // Memoised on the board, so six snapshots of a live room do not walk the
@@ -344,7 +352,11 @@ export default function WordHuntFriendsGame() {
   );
 
   useEffect(() => {
-    if (room?.phase !== 'reveal' || !steps.length) return undefined;
+    // THE HOST'S TIMER, AND ONLY THE HOST'S. It writes the next step to the
+    // room; every other phone just reads it. Before this each phone ran its
+    // own, which is the "some people see the words, some skip to the end"
+    // report - see the note above revealEntries.
+    if (!isHost || room?.phase !== 'reveal' || !steps.length) return undefined;
     if (stepIdx >= steps.length - 1) return undefined;
     // RESUMES, never restarts. `steps` is rebuilt from `entries`, which is a
     // fresh array on every snapshot, so this effect re-runs each time an entry
@@ -359,10 +371,10 @@ export default function WordHuntFriendsGame() {
     stepDeadlineRef.current = deadline;
     const t = setTimeout(() => {
       stepDeadlineRef.current = 0;
-      setStepIdx(i => i + 1);
+      setRevealStep(code, stepIdx + 1);
     }, wait);
     return () => clearTimeout(t);
-  }, [room?.phase, steps, stepIdx]);
+  }, [isHost, room?.phase, steps, stepIdx, code]);
 
   useEffect(() => {
     if (room?.phase === 'reveal' && steps.length && stepIdx === steps.length - 1) playBJWinSound();
@@ -681,6 +693,9 @@ export default function WordHuntFriendsGame() {
         </div>
         <div className="dg-scroll">
           <div className="wh-reveal-stage">
+            {tallying && (
+              <div className="wh-reveal-label"><LoadingDots label="Tallying up the words" /></div>
+            )}
             {step?.kind === 'shared' && (
               <>
                 <div className="wh-reveal-label">Everyone found</div>

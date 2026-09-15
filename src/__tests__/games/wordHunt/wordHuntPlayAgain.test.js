@@ -49,7 +49,9 @@ describe('only this round\'s entries are read', () => {
   it('is what the screen hands to the reveal, the table and the host\'s gate', () => {
     // One derived list, three consumers. A consumer reading raw `entries` is
     // the stale-submission bug on that one path.
-    expect(code).toMatch(/buildReveal\(roundEntries\)/);
+    // The reveal now narrows the round's entries to the ones the host named
+    // (revealEntries) - still roundEntries underneath, never raw `entries`.
+    expect(code).toMatch(/buildReveal\(revealEntries\(roundEntries,/);
     expect(code).toMatch(/standings\(roundEntries\)/);
     expect(code).toMatch(/readyToReveal\(\{ players, entries: roundEntries/);
     expect(code).toMatch(/const done = new Set\(roundEntries\.filter/);

@@ -275,6 +275,55 @@ export function readyToReveal({ players, entries, endedAt, now }) {
 }
 
 /**
+ * ── ONE REVEAL, ON EVERY PHONE, AT THE SAME TIME ────────────────────────────
+ *
+ * Reported as "on some people's screens it will show them the words and other
+ * times it will just skip to the end and then go back through the words. I
+ * want it to be relived all at the same time for everyone."
+ *
+ * The reveal used to be six private slideshows. Each phone kept its own step
+ * counter, advanced by its own setTimeout, over a step list it rebuilt from
+ * whatever entries had reached it so far. So a phone whose entries were still
+ * arriving built a SHORT list, ran off the end of it ("skipped to the end"),
+ * and then, when the missing entries landed and the list grew, found its
+ * counter pointing into the middle ("went back through the words"). And no two
+ * phones were ever on the same step, because no two timers started together.
+ *
+ * Now the room document carries the step. The host - who already decides when
+ * the reveal starts - writes `revealStep` as its timer ticks, and every phone,
+ * the host included, renders whatever step the room says. Latency is the only
+ * drift, and it is the same latency the chat has. Two more fields make the
+ * list the same everywhere: `revealUids` names whose entries the reveal is
+ * built from, so a phone that has not yet received one of them says
+ * "tallying" instead of building a different list, and nobody's counter can
+ * point past a list that is still growing.
+ */
+
+/** The entries the reveal is built from: the ones the host named when it
+ *  started. A room from before this field existed names nobody, and then
+ *  every entry counts, as it did. */
+export function revealEntries(entries, revealUids) {
+  if (!Array.isArray(revealUids) || revealUids.length === 0) return entries || [];
+  const named = new Set(revealUids);
+  return (entries || []).filter(e => named.has(e?.uid));
+}
+
+/** Has this phone received every entry the reveal is built from? Until it
+ *  has, the list it would build is a different list from everybody else's. */
+export function revealReady({ revealUids, entries }) {
+  if (!Array.isArray(revealUids) || revealUids.length === 0) return true;
+  const have = new Set((entries || []).map(e => e?.uid));
+  return revealUids.every(uid => have.has(uid));
+}
+
+/** The step to show: the room's, clamped to the list this phone has. */
+export function revealIndex({ revealStep, stepsLength }) {
+  if (!stepsLength) return 0;
+  const i = Number.isFinite(revealStep) ? revealStep : 0;
+  return Math.max(0, Math.min(i, stepsLength - 1));
+}
+
+/**
  * How long is left on the reveal's current step, given a deadline that may
  * already be running.
  *

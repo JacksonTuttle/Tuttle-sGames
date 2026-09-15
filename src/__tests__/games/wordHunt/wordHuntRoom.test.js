@@ -11,6 +11,7 @@ import { describe, it, expect } from 'vitest';
 import {
   buildReveal, standings, scoreEntry, cleanWords, wordFinders,
   readyToReveal, SUBMIT_GRACE_MS, MAX_ROOM_PLAYERS,
+  revealEntries, revealReady, revealIndex,
 } from '../../../pages/games/wordHunt/utils/wordHuntRoom';
 import { scoreForWord } from '../../../pages/games/wordHunt/utils/gameLogic';
 
@@ -202,5 +203,30 @@ describe('when the room is ready to reveal', () => {
 describe('the room cap', () => {
   it('is six', () => {
     expect(MAX_ROOM_PLAYERS).toBe(6);
+  });
+});
+
+describe('one reveal on every phone', () => {
+  // "On some people's screens it will show them the words and other times it
+  // will just skip to the end and then go back through the words." The step
+  // is the room's now, and the list is built from the entries the host named.
+
+  it('builds the list from the entries the host named, and from all of them for an old room', () => {
+    const entries = [{ uid: 'a' }, { uid: 'b' }, { uid: 'late' }];
+    expect(revealEntries(entries, ['a', 'b']).map(e => e.uid)).toEqual(['a', 'b']);
+    expect(revealEntries(entries, undefined).map(e => e.uid)).toEqual(['a', 'b', 'late']);
+  });
+
+  it('IS NOT READY UNTIL EVERY NAMED ENTRY HAS ARRIVED — a short list is a different list', () => {
+    expect(revealReady({ revealUids: ['a', 'b'], entries: [{ uid: 'a' }] })).toBe(false);
+    expect(revealReady({ revealUids: ['a', 'b'], entries: [{ uid: 'a' }, { uid: 'b' }] })).toBe(true);
+    expect(revealReady({ revealUids: [], entries: [] })).toBe(true);
+  });
+
+  it('shows the room\'s step, clamped to the list this phone has', () => {
+    expect(revealIndex({ revealStep: 3, stepsLength: 10 })).toBe(3);
+    expect(revealIndex({ revealStep: 30, stepsLength: 10 }), 'ran off the end').toBe(9);
+    expect(revealIndex({ revealStep: undefined, stepsLength: 10 }), 'an old room with no step').toBe(0);
+    expect(revealIndex({ revealStep: 3, stepsLength: 0 })).toBe(0);
   });
 });

@@ -250,9 +250,21 @@ export function markRoundEnded(code) {
   return updateDoc(roomRef(code), { roundEndedAt: Date.now() }).catch(() => {});
 }
 
-/** Host: everybody has submitted (or the grace ran out) — show the reveal. */
-export function revealRoom(code) {
-  return updateDoc(roomRef(code), { phase: 'reveal', endedAt: Date.now() }).catch(() => {});
+/**
+ * Host: everybody has submitted (or the grace ran out) — show the reveal.
+ * `uids` are the entries the reveal is built from, on every phone alike, and
+ * `revealStep` is the step every phone shows — see the note above
+ * revealEntries in wordHuntRoom.js.
+ */
+export function revealRoom(code, uids = []) {
+  return updateDoc(roomRef(code), {
+    phase: 'reveal', endedAt: Date.now(), revealStep: 0, revealUids: uids,
+  }).catch(() => {});
+}
+
+/** Host: the reveal moves to its next step, for everyone at once. */
+export function setRevealStep(code, step) {
+  return updateDoc(roomRef(code), { revealStep: step }).catch(() => {});
 }
 
 /**
@@ -314,6 +326,8 @@ export async function nextRound(code, round) {
     ready: {},
     roundEndedAt: null,
     endedAt: deleteField(),
+    revealStep: 0,
+    revealUids: [],
   }).catch(goneOrThrow);
   // A room that was closed under the tap has nothing left to clean; the
   // sentinel goes back to the caller the way beginRound's does.
