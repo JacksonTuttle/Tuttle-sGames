@@ -538,12 +538,28 @@ export default function WordHuntGame() {
   };
 
   // ── SHARE ─────────────────────────────────────────────────────────────────
+  //
+  // TODAY'S BOARD, KEPT LIVE WHILE THERE IS A SCORE TO SHARE. The share line
+  // used to read its standing from `lbEntries`, which is only filled while
+  // the leaderboard screen is open - so a share from the results screen or
+  // the menu, without ever opening the board, had no entries to stand in and
+  // quietly dropped the "3rd of 12" line. Reported as "sharing the word hunt
+  // at times doesn't display the place the person is on the leaderboard".
+  // Fetching at tap time is not an option: navigator.share must be called
+  // inside the tap on iOS, and a round trip first loses it. So today's
+  // entries are streamed from the moment a score exists.
+  const [todayEntries, setTodayEntries] = useState([]);
+  useEffect(() => {
+    if (!todayScore || !user?.uid) return undefined;
+    return listenWordHuntLeaderboard(todayStr, entries => setTodayEntries(entries));
+  }, [todayScore, todayStr, user?.uid]);
+
   const [shareToast, setShareToast] = useState(false);
   const handleShare = (points, words, forFun = false) => {
     // Word Hunt ranks the other way round — more points is better. A for-fun
     // round has no standing to quote, because it was never on the board.
     const place = forFun ? null
-      : standingLine(lbEntries, user?.uid, { valueOf: e => e.points, better: 'high' });
+      : standingLine(todayEntries, user?.uid, { valueOf: e => e.points, better: 'high' });
     const title = forFun ? '🔤 Word Hunt (just for fun)' : '🔤 Word Hunt';
     const text = `${title}${forFun ? '' : ` ${todayStr}`}\n⭐ ${points.toLocaleString()} points · ${words} word${words === 1 ? '' : 's'}`
       + (place ? `\n${place}` : '')

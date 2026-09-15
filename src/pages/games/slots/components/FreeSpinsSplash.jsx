@@ -57,6 +57,24 @@ export default function FreeSpinsSplash({ kind, spins = 0, total = 0, tier = 'mi
     );
   }
 
+  if (kind === 'resume') {
+    // Back on the screen with spins still owed (bonusResume.js). The count
+    // is what is LEFT, not the round's size.
+    return (
+      <div className="slots-fs-splash start resume" role="status" aria-live="polite">
+        <div className="slots-fs-rays" aria-hidden="true" />
+        <div className="slots-fs-card">
+          <div className="slots-fs-turtles" aria-hidden="true">
+            <span>🐢</span><span>🐢</span><span>🐢</span>
+          </div>
+          <div className="slots-fs-big">{shown}</div>
+          <div className="slots-fs-title">FREE SPINS LEFT</div>
+          <div className="slots-fs-sub">PICKING UP WHERE YOU LEFT OFF</div>
+        </div>
+      </div>
+    );
+  }
+
   if (kind === 'retrigger') {
     return (
       <div className="slots-fs-splash retrigger" role="status" aria-live="polite">

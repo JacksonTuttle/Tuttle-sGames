@@ -14,12 +14,12 @@
  * free spin carries three coins, and what the pick-em pays.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, act } from '@testing-library/react';
+import { render, act, cleanup } from '@testing-library/react';
 import { useEffect } from 'react';
 
 const h = vi.hoisted(() => ({
   spins: [], coins: 500000, freeSpinsSeen: 0, jackpotWins: [],
-  pickEmOnFreeSpin: 0, pickEmCoins: 0, tierOnFreeSpin: 0, freeSpinBase: 0, seenText: new Set(), spinsAtCard: -1, bonusText: '', panelMax: 0, caps: new Set(), cardSub: '',
+  pickEmOnFreeSpin: 0, pickEmCoins: 0, pickEmDelay: 10, baseCoins: false, tierOnFreeSpin: 0, freeSpinBase: 0, seenText: new Set(), spinsAtCard: -1, bonusText: '', panelMax: 0, caps: new Set(), cardSub: '',
 }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
@@ -51,7 +51,7 @@ vi.mock('../../../utils/casino/slotsJackpot', async (io) => ({
 }));
 function FakePickEm({ onDone }) {
   useEffect(() => {
-    const t = setTimeout(() => onDone?.(h.pickEmCoins), 10);
+    const t = setTimeout(() => onDone?.(h.pickEmCoins), h.pickEmDelay);
     return () => clearTimeout(t);
   }, [onDone]);
   return <div data-testid="pickem" />;
@@ -62,9 +62,10 @@ vi.mock('../../../pages/games/slots/utils/gameLogic', async (io) => {
   return {
     ...real,
     // Base-game spins never trigger on their own here; the bonus is bought.
+    // `baseCoins` lets a bought spin carry the coin bonus as well.
     evaluateSpin: (grid, bet) => {
       const out = real.evaluateSpin(grid, bet);
-      return { ...out, pickEmTriggered: false, jackpotLevel: null, jackpotCount: 0 };
+      return { ...out, pickEmTriggered: !!h.baseCoins, jackpotLevel: null, jackpotCount: 0 };
     },
     evaluateFreeSpin: (...args) => {
       const out = real.evaluateFreeSpin(...args);
@@ -114,7 +115,7 @@ const settle = async (ms) => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  h.spins = []; h.freeSpinsSeen = 0; h.pickEmOnFreeSpin = 0; h.pickEmCoins = 0; h.tierOnFreeSpin = 0; h.freeSpinBase = 0; h.jackpotWins = []; h.seenText = new Set(); h.spinsAtCard = -1; h.bonusText = ''; h.panelMax = 0; h.caps = new Set(); h.cardSub = '';
+  h.spins = []; h.freeSpinsSeen = 0; h.pickEmOnFreeSpin = 0; h.pickEmCoins = 0; h.tierOnFreeSpin = 0; h.freeSpinBase = 0; h.pickEmDelay = 10; h.baseCoins = false; localStorage.clear(); h.jackpotWins = []; h.seenText = new Set(); h.spinsAtCard = -1; h.bonusText = ''; h.panelMax = 0; h.caps = new Set(); h.cardSub = '';
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -145,6 +146,7 @@ describe('winning the free spins', () => {
     // line wins alone, so a settlement that size carries the bonus.
     expect(h.bonusText).toMatch(/\+500/);
     expect(Math.max(...h.spins), 'the pick-em coins never reached the settlement').toBeGreaterThanOrEqual(400);
+    expect(h.panelMax, 'WON SO FAR never showed the coin bonus').toBeGreaterThanOrEqual(500);
     expect(document.querySelector('.slots-scope').className, 'the round never ended').not.toMatch(/free-spins-mode/);
   });
 
@@ -185,5 +187,110 @@ describe('winning the free spins', () => {
     expect(h.cardSub).toMatch(/LINE WINS/);
     expect([...h.caps].some(c => /10 × 2/.test(c)), `no "10 × 2" caption; saw ${[...h.caps].join(' | ')}`).toBe(true);
     expect(document.body.textContent).toMatch(/\+20/);
+  });
+
+  it('COUNTS THE COIN BONUS WON ON THE TRIGGERING SPIN in the round\'s total', async () => {
+    // Coins and turtles on one spin: the pick-em pays first, settled on its
+    // own, and the free spins used to open at zero as if it had not
+    // happened - "if you get the coin bonus during free spins it doesn't get
+    // added to Won so far". It rides along as `carried`.
+    h.baseCoins = true;
+    h.pickEmCoins = 1000;                     // clamps to 500 at a 1-coin bet
+    render(<SlotsGame />);
+    await settle(0);
+    await act(async () => { buyBonusBtn().click(); });
+    await settle(90000);
+    expect(h.seenText.has('panel')).toBe(true);
+    expect(h.panelMax, 'WON SO FAR opened without the coin bonus just won').toBeGreaterThanOrEqual(500);
+  });
+});
+
+/**
+ * ── LEAVING MID-BONUS ──────────────────────────────────────────────────────
+ * "If someone were to leave during a bonus or coin bonus it automatically
+ * ends it and they don't get the full outcome. If they come back it should
+ * return to where it left off." The screen is unmounted mid-round (the
+ * timers die with it, as they do on a real exit) and mounted again.
+ */
+const leave = () => cleanup();
+const settleCount = () => h.spins.length;
+
+describe('leaving in the middle of a bonus', () => {
+  it('RESUMES THE FREE SPINS WHERE THEY STOPPED, and settles the round once', async () => {
+    render(<SlotsGame />);
+    await settle(0);
+    await act(async () => { buyBonusBtn().click(); });
+    await settle(22000);                      // the card and a few spins
+    const before = h.freeSpinsSeen;
+    expect(before, 'no spin had landed before leaving').toBeGreaterThan(1);
+    expect(before).toBeLessThan(9);
+    expect(settleCount(), 'the round settled before it was over').toBe(0);
+    leave();
+    h.seenText = new Set();
+    render(<SlotsGame />);
+    await settle(90000);
+    expect(h.seenText.has('panel'), 'the round was not picked up on return').toBe(true);
+    expect(h.seenText.has('end'), 'the resumed round never finished').toBe(true);
+    // Ten spins in all, plus at most the one that was in the air when they
+    // left - not ten more.
+    expect(h.freeSpinsSeen, 'the round started over instead of resuming').toBeLessThanOrEqual(11);
+    expect(h.freeSpinsSeen).toBeGreaterThanOrEqual(10);
+    expect(settleCount(), 'the round did not settle exactly once').toBe(1);
+    expect(localStorage.getItem('slotsBonusResume'), 'a settled round was left on the device').toBeNull();
+  });
+
+  it('REOPENS A PICK-EM THAT WAS ON SCREEN, with its coins still in the round', async () => {
+    h.pickEmOnFreeSpin = 1;
+    h.pickEmCoins = 1000;
+    h.pickEmDelay = 60000;                    // nobody picks before leaving
+    render(<SlotsGame />);
+    await settle(0);
+    await act(async () => { buyBonusBtn().click(); });
+    for (let i = 0; i < 300 && !document.querySelector('[data-testid="pickem"]'); i++) await settle(100);
+    expect(document.querySelector('[data-testid="pickem"]'), 'the pick-em never opened').toBeTruthy();
+    leave();
+    h.pickEmDelay = 10;
+    h.seenText = new Set();
+    render(<SlotsGame />);
+    for (let i = 0; i < 300 && !document.querySelector('[data-testid="pickem"]'); i++) await settle(100);
+    expect(document.querySelector('[data-testid="pickem"]'), 'the pick-em was not reopened on return').toBeTruthy();
+    await settle(90000);
+    expect(h.seenText.has('end')).toBe(true);
+    expect(settleCount()).toBe(1);
+    expect(Math.max(...h.spins), 'the reopened pick-em\'s coins never reached the settlement').toBeGreaterThanOrEqual(400);
+  });
+
+  it('reopens a base-game pick-em too, and settles that spin once', async () => {
+    h.baseCoins = true;
+    h.pickEmCoins = 100;
+    h.pickEmDelay = 60000;
+    render(<SlotsGame />);
+    await settle(0);
+    const buyCoins = [...document.querySelectorAll('.slots-buy-btn')].find(b => /BUY COINS/.test(b.textContent));
+    await act(async () => { buyCoins.click(); });
+    for (let i = 0; i < 300 && !document.querySelector('[data-testid="pickem"]'); i++) await settle(100);
+    expect(document.querySelector('[data-testid="pickem"]')).toBeTruthy();
+    leave();
+    h.pickEmDelay = 10;
+    render(<SlotsGame />);
+    for (let i = 0; i < 300 && !document.querySelector('[data-testid="pickem"]'); i++) await settle(100);
+    expect(document.querySelector('[data-testid="pickem"]'), 'the pick-em was not reopened').toBeTruthy();
+    await settle(5000);
+    expect(settleCount(), 'the spin did not settle exactly once').toBe(1);
+    expect(localStorage.getItem('slotsBonusResume')).toBeNull();
+  });
+
+  it('leaves nothing waiting after a round that finished', async () => {
+    render(<SlotsGame />);
+    await settle(0);
+    await act(async () => { buyBonusBtn().click(); });
+    await settle(90000);
+    expect(h.seenText.has('end')).toBe(true);
+    leave();
+    h.seenText = new Set();
+    render(<SlotsGame />);
+    await settle(5000);
+    expect(h.seenText.has('panel'), 'a finished round came back').toBe(false);
+    expect(settleCount()).toBe(1);
   });
 });

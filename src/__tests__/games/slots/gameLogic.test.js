@@ -1078,7 +1078,9 @@ describe('the security rules agree on every jackpot number', () => {
  */
 describe('the free-spin runner is actually wired to it', () => {
   const src = fs.readFileSync('src/pages/games/slots/SlotsGame.jsx', 'utf8');
-  const runner = src.slice(src.indexOf('const startFreeSpins'), src.indexOf('const runSpin'));
+  // The runner is runFreeSession since the round became resumable (2.115);
+  // startFreeSpins only builds the session it hands over.
+  const runner = src.slice(src.indexOf('const runFreeSession'), src.indexOf('const runSpin'));
 
   it('SPINS THE BONUS AT THE BOOSTED RATE', () => {
     // spinReelsLive, not spinReels: the free spins never show five diamonds,

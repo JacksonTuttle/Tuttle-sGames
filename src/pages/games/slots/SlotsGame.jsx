@@ -29,6 +29,7 @@ import BonusPickOverlay from './components/BonusPickOverlay';
 import FreeSpinsSplash from './components/FreeSpinsSplash';
 import { SPLASH_MS } from './utils/freeSpinsTiming';
 import { useCountUp } from '../../../hooks/useCountUp';
+import { saveBonus, loadBonus, clearBonus, sessionSnapshot } from './utils/bonusResume';
 import SymbolGlyph from './components/SymbolGlyph';
 import PayoutRefused from '../../../components/PayoutRefused';
 import '../golf/css/Golf.css';
@@ -66,6 +67,17 @@ const INITIAL_STOPS = [0, 8, 16, 24, 32];
 const JACKPOT_TIER_LABEL = { mini: 'MINI JACKPOT!', minor: 'MINOR JACKPOT!', major: 'MAJOR JACKPOT!', jackpot: 'JACKPOT!!!' };
 
 /** The modal's figure, rolled up rather than printed. */
+/** What the panel shows of a session. `carried` is what the triggering
+ *  spin paid before the round opened (its line win and coin bonus, when
+ *  both landed on one spin): settled already, shown here because it was
+ *  won in this bonus - see handleBonusDone. */
+function panelOf(session) {
+  return {
+    played: session.played, total: session.total, accrued: session.accrued,
+    jackpotWon: session.jackpotWon, carried: session.carried || 0, lastSpin: session.lastSpin,
+  };
+}
+
 function JackpotAmount({ amount }) {
   const shown = useCountUp(amount, 1400);
   return <div className="slots-jackpot-amount">+{shown.toLocaleString()} <Coin /></div>;
@@ -228,34 +240,26 @@ export default function SlotsGame() {
     setAutoPlay(false);
   }, []);
 
-  /** The turtle bonus: 10 free spins at the triggering bet, all wins
-   *  doubled, and 2+ turtles on a free spin retrigger for more spins on a
-   *  sliding scale (see RETRIGGER_TABLE). The whole session
-   *  accrues into one payout, settled in a single write at the end.
-   *  `session` is a plain object owned by this closure chain — timers run
-   *  once, so there's no StrictMode double-invoke concern here.
+  /**
+   * Runs a free-spins session from wherever `played` stands.
    *
-   *  `owed` is what the settlement still has to take for the triggering spin:
-   *  its cost if the stake was not placed up front, zero if it was (see
-   *  placeSlotsBet). `stake` is what the spin really cost, for the log line,
-   *  and `staked` says the round was already counted. */
-  const startFreeSpins = useCallback((triggerResult, betAtTrigger, owed, stake = owed, staked = false) => {
-    const session = {
-      bet: betAtTrigger, owed, stake, staked,
-      accrued: triggerResult.totalWin,
-      // Diamond tiers won inside the round. Paid on the spot through their own
-      // path (see awardBonusJackpot) and NOT part of `accrued`, which is what
-      // the round settles - but they are part of what the player won in the
-      // round, and the panel and the closing card say so. "If you hit the
-      // mini/minor/major during it, it doesn't add it to the total won."
-      jackpotWon: 0,
-      // The last free spin's line win, doubled, with the undoubled figure
-      // beside it - so the panel can SHOW the doubling. See the panel.
-      lastSpin: null,
-      played: 0, total: FREE_SPINS_COUNT,
-    };
-    setFreeSpins({ played: 0, total: session.total, accrued: session.accrued, jackpotWon: 0, lastSpin: null });
+   * `opening` is the card shown first: 'start' for a fresh round, 'resume'
+   * for one picked up from bonusResume.js after the player left the screen.
+   * `pendingPickEm` reopens a coin bonus that was on screen when they left,
+   * with the prizes it had. The session is snapshotted to the device when
+   * the round opens, after every spin that lands, and around a pick-em, and
+   * the snapshot is cleared when the round settles - so a round can only be
+   * resumed, never repeated.
+   *
+   * `session` is a plain object owned by this closure chain - timers run
+   * once, so there is no StrictMode double-invoke concern here.
+   */
+  const runFreeSession = useCallback((session, opening, pendingPickEm = null) => {
+    setFreeSpins(panelOf(session));
     freeSessionRef.current = session;
+    const persist = (pending = null) => {
+      if (myUid) saveBonus(myUid, { kind: 'freeSpins', session: sessionSnapshot(session), pending });
+    };
 
     const finish = () => {
       const payout = Math.min(session.accrued, MAX_WIN_MULT * session.bet);
@@ -264,8 +268,10 @@ export default function SlotsGame() {
       // not they watch the card, and a phone that leaves mid-card loses nothing.
       if (myUid) settleOrWarn(payout - session.owed, session.staked);
       if (myUid) logCoins({ uid: myUid, source: 'slots', stake: session.stake, amount: payout - session.stake, detail: `Free spins x${session.total}` });
+      // Settled, so there is nothing left to come back to.
+      clearBonus();
       playBJWinSound();
-      setFreeSplash({ kind: 'end', total: payout + session.jackpotWon, spins: session.total, id: Date.now() });
+      setFreeSplash({ kind: 'end', total: payout + session.jackpotWon + (session.carried || 0), spins: session.total, id: Date.now() });
       timersRef.current.push(setTimeout(() => {
         setFreeSplash(null);
         setFreeSpins(null);
@@ -306,6 +312,19 @@ export default function SlotsGame() {
       return resolved.amount;
     };
 
+    const scheduleNext = (hold) => timersRef.current.push(setTimeout(
+      session.played < session.total ? runOne : finish,
+      session.played < session.total ? hold : 900,
+    ));
+
+    // THE COIN BONUS, MID-ROUND. The pick-em opens over the reels, the round
+    // waits, and handleBonusDone hands the coins back through session.resume.
+    // See evaluateFreeSpin for why coins count in here.
+    const openPickEm = (prizes, hold) => {
+      session.resume = () => scheduleNext(hold);
+      setPendingBonus({ bonusId: Math.random(), prizes, lineWin: 0, bet: session.bet, inFreeSpins: true });
+    };
+
     function runOne() {
       // Free spins inherit the triggering bet, so they keep its jackpot odds —
       // and diamonds land at twice the rate in here. See FREE_SPIN_JACKPOT_MULT.
@@ -328,33 +347,89 @@ export default function SlotsGame() {
         if (fr.jackpotLevel && awardBonusJackpot(fr.jackpotLevel) > 0) {
           hold = Math.max(hold, SPLASH_MS.jackpot + 200);
         }
-        setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued, jackpotWon: session.jackpotWon, lastSpin: session.lastSpin });
+        setFreeSpins(panelOf(session));
         setLastWin(session.accrued);
-        const next = () => timersRef.current.push(setTimeout(
-          session.played < session.total ? runOne : finish,
-          session.played < session.total ? hold : 900,
-        ));
-        // THE COIN BONUS, MID-ROUND. The pick-em opens over the reels, the
-        // round waits, and handleBonusDone hands the coins back through
-        // session.resume. See evaluateFreeSpin for why coins count in here.
         if (fr.pickEmTriggered) {
           playWinSound();
-          session.resume = next;
-          setPendingBonus({
-            bonusId: Math.random(), prizes: rollBonusPrizes(session.bet),
-            lineWin: 0, bet: session.bet, inFreeSpins: true,
-          });
+          const prizes = rollBonusPrizes(session.bet);
+          // The prizes are in the snapshot: a player who leaves with the
+          // pick-em open gets the same board back, not a fresh roll.
+          persist({ prizes });
+          openPickEm(prizes, hold);
           return;
         }
-        next();
+        persist();
+        scheduleNext(hold);
       });
     }
 
+    persist(pendingPickEm ? { prizes: pendingPickEm.prizes } : null);
     // The card first, the reels after: "make it more like a true slot
     // machine of how it displays/feels like winning the free spins".
-    setFreeSplash({ kind: 'start', spins: session.total, id: Date.now() });
-    timersRef.current.push(setTimeout(() => { setFreeSplash(null); runOne(); }, SPLASH_MS.start));
+    setFreeSplash({
+      kind: opening, id: Date.now(),
+      spins: opening === 'resume' ? Math.max(0, session.total - session.played) : session.total,
+    });
+    timersRef.current.push(setTimeout(() => {
+      setFreeSplash(null);
+      if (pendingPickEm) openPickEm(pendingPickEm.prizes, 650);
+      else if (session.played < session.total) runOne();
+      else finish();
+    }, SPLASH_MS.start));
   }, [animateReels, myUid, settleOrWarn]);
+
+  /** The turtle bonus: 10 free spins at the triggering bet, line wins
+   *  doubled, and 2+ turtles on a free spin retrigger for more spins on a
+   *  sliding scale (see RETRIGGER_TABLE). The whole session accrues into
+   *  one payout, settled in a single write at the end.
+   *
+   *  `owed` is what the settlement still has to take for the triggering spin:
+   *  its cost if the stake was not placed up front, zero if it was (see
+   *  placeSlotsBet). `stake` is what the spin really cost, for the log line,
+   *  and `staked` says the round was already counted. `carried` is what the
+   *  triggering spin already paid on its own (see panelOf). */
+  const startFreeSpins = useCallback((triggerResult, betAtTrigger, owed, stake = owed, staked = false, carried = 0) => {
+    runFreeSession({
+      bet: betAtTrigger, owed, stake, staked,
+      accrued: triggerResult.totalWin,
+      // Diamond tiers won inside the round. Paid on the spot through their own
+      // path (see awardBonusJackpot) and NOT part of `accrued`, which is what
+      // the round settles - but they are part of what the player won in the
+      // round, and the panel and the closing card say so. "If you hit the
+      // mini/minor/major during it, it doesn't add it to the total won."
+      jackpotWon: 0,
+      carried,
+      // The last free spin's line win, doubled, with the undoubled figure
+      // beside it - so the panel can SHOW the doubling. See the panel.
+      lastSpin: null,
+      played: 0, total: FREE_SPINS_COUNT,
+    }, 'start');
+  }, [runFreeSession]);
+
+  // ── A BONUS LEFT MID-WAY IS PICKED UP HERE ──────────────────────────────
+  // See bonusResume.js. Deferred by a tick because it is a mount-time restore
+  // and every setState in it would otherwise be a cascade in an effect body.
+  // The timer is deliberately NOT in timersRef: StrictMode runs this effect,
+  // its cleanup and then the effect again, and a tick cancelled by the
+  // cleanup would leave the ref saying "restored" with nothing restored.
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (!myUid || restoredRef.current) return;
+    restoredRef.current = true;
+    const snap = loadBonus(myUid);
+    if (!snap) return;
+    setTimeout(() => {
+      if (!mountedRef.current) return;
+      setSpinning(true);
+      if (snap.kind === 'pickEm') {
+        setBet(snap.pending.bet);
+        setPendingBonus({ bonusId: Math.random(), ...snap.pending });
+        return;
+      }
+      setBet(snap.session.bet);
+      runFreeSession({ ...snap.session, lastSpin: null }, 'resume', snap.pending);
+    }, 0);
+  }, [myUid, runFreeSession]);
 
   const runSpin = useCallback(async (kind) => {
     const cost = kind === 'buy' ? bet * BONUS_BUY_MULT
@@ -445,10 +520,14 @@ export default function SlotsGame() {
       if (result.pickEmTriggered) {
         // Hold settlement until the pick-em resolves — one write per spin.
         playWinSound();
-        setPendingBonus({
-          bonusId: Math.random(), prizes: bonusPrizes, lineWin: result.totalWin, bet, cost, owed, staked: paid,
+        const pending = {
+          prizes: bonusPrizes, lineWin: result.totalWin, bet, cost, owed, staked: paid,
           thenFreeSpins: result.freeSpinsTriggered,
-        });
+        };
+        // On the device until it resolves: a player who leaves with the
+        // pick-em open finds it open when they come back (bonusResume.js).
+        if (myUid) saveBonus(myUid, { kind: 'pickEm', pending });
+        setPendingBonus({ bonusId: Math.random(), ...pending });
         return;
       }
 
@@ -515,8 +594,11 @@ export default function SlotsGame() {
       if (!session) return;
       const bonusWin = clampBonusWin(rawBonusCoins, pb.bet, 0);
       session.accrued += bonusWin;
-      setFreeSpins({ played: session.played, total: session.total, accrued: session.accrued, jackpotWon: session.jackpotWon, lastSpin: session.lastSpin });
+      setFreeSpins(panelOf(session));
       setLastWin(session.accrued);
+      // The pick-em is closed and its coins are in the round: the snapshot
+      // says so, in case the player leaves before the next spin lands.
+      if (myUid) saveBonus(myUid, { kind: 'freeSpins', session: sessionSnapshot(session), pending: null });
       playBJWinSound();
       setFlash({ kind: 'win', title: 'COIN BONUS!', sub: `+${bonusWin} 🪙`, id: Date.now() });
       session.resume?.();
@@ -530,14 +612,18 @@ export default function SlotsGame() {
     playBJWinSound();
     setFlash({ kind: 'win', title: 'BONUS WIN!', sub: `+${totalWin} 🪙`, id: Date.now() });
     setPendingBonus(null);
+    clearBonus();
 
     // Both features on one spin: the free spins run straight after the pick-em.
     // They start from ZERO accrued and ZERO cost, because the line win and the
     // stake have both just been settled above — carrying either across would
     // pay the line twice or charge the spin twice. The round is already
-    // counted, hence `staked`.
+    // counted, hence `staked`. What the spin DID pay rides along as `carried`
+    // - shown in WON SO FAR and on the closing card, never settled again -
+    // because from the player's side it is one bonus: "if you get the coin
+    // bonus during free spins it doesn't get added to Won so far".
     if (pb.thenFreeSpins) {
-      startFreeSpins({ totalWin: 0 }, pb.bet, 0, 0, true);
+      startFreeSpins({ totalWin: 0 }, pb.bet, 0, 0, true, totalWin);
       return;
     }
     setSpinning(false);
@@ -616,7 +702,7 @@ export default function SlotsGame() {
                 <div className="slots-fs-cap">LEFT</div>
               </div>
               <div className="slots-fs-stat">
-                <div className="slots-fs-num gold"><Coin /> {(freeSpins.accrued + (freeSpins.jackpotWon || 0)).toLocaleString()}</div>
+                <div className="slots-fs-num gold"><Coin /> {(freeSpins.accrued + (freeSpins.jackpotWon || 0) + (freeSpins.carried || 0)).toLocaleString()}</div>
                 {/* "WON · WINS DOUBLED" read as a claim about the number
                     beside it, and the number is a running total that also
                     holds undoubled coin-bonus prizes - "kinda misleading to
