@@ -4,6 +4,7 @@ import { auth } from '../firebase';
 import PlayerAvatar from './PlayerAvatar';
 import { isOnline, formatMessageTime, formatUserStatus } from '../utils/format';
 import { dmThreadId, sendDM, listenDMMessages, markDMRead } from '../utils/social/dms';
+import { logClientError } from '../utils/errorLog';
 import './DMChatView.css';
 
 const MESSAGE_MAX_LENGTH = 500;
@@ -20,6 +21,10 @@ export default function DMChatView({ friend, onClose }) {
   // the real message arrives.
   const [pending, setPending] = useState([]);
   const [text, setText] = useState('');
+  // A send the database refused. This used to be swallowed: the text jumped
+  // back into the box and nothing else happened, so "DMs aren't working" was
+  // reported with no way to tell WHY from either the screen or the error log.
+  const [sendError, setSendError] = useState('');
   const listRef = useRef(null);
 
   const threadId = useMemo(() => dmThreadId(myUid, friend.uid), [myUid, friend.uid]);
@@ -80,12 +85,17 @@ export default function DMChatView({ friend, onClose }) {
     const trimmed = text.trim();
     if (!trimmed || !myUid) return;
     setText('');
+    setSendError('');
     setPending(p => [...p, { id: `pending-${Date.now()}`, uid: myUid, text: trimmed }]);
     try {
       await sendDM({ fromUid: myUid, toUid: friend.uid, text: trimmed });
-    } catch {
+    } catch (err) {
       setText(trimmed);
       setPending(p => p.filter(pm => pm.text !== trimmed));
+      setSendError(/permission/i.test(String(err?.code || err?.message))
+        ? "Couldn't send — you two may no longer be friends. Try adding them again."
+        : "Couldn't send — check your connection and try again.");
+      logClientError({ error: err, where: 'dm-send' });
     }
   };
 
@@ -115,6 +125,7 @@ export default function DMChatView({ friend, onClose }) {
           ))}
         </div>
 
+        {sendError && <div className="golf-error" role="alert">{sendError}</div>}
         <form className="dm-chat-input-row" onSubmit={handleSend}>
           <input
             className="dm-chat-input"

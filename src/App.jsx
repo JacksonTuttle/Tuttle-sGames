@@ -8,7 +8,7 @@ import GameGate from "./pages/games/GameGate";
 import JoinAnyGame from "./pages/games/JoinAnyGame";
 import GuestGate from "./pages/auth/GuestGate";
 import { playClickSound } from "./utils/sound";
-import { syncDisplayName } from "./utils/social/friends";
+import { syncDisplayName, healFriendUids } from "./utils/social/friends";
 import { syncGuestFlag } from "./utils/social/guest";
 import { usePlaytimeTracker } from "./hooks/usePlaytimeTracker";
 import Login from "./pages/auth/Login";
@@ -123,6 +123,9 @@ export default function App() {
     import("./utils/social/blocks").then(m => m.startBlockWatch(user?.uid || null));
     if (!user) return;
     syncDisplayName(user);
+    // Your own friendUids, rebuilt from the friendship documents, so a friend
+    // can start a DM with you even if you never open the Friends page.
+    healFriendUids(user.uid);
     // Marks guests as such on their own profile, so everyone else's screens
     // and the security rules can tell them apart — see syncGuestFlag.
     syncGuestFlag(user);

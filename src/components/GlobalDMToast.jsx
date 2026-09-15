@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { auth } from '../firebase';
 import { listenDMThreads, sendDM, markDMRead, dmThreadId } from '../utils/social/dms';
+import { logClientError } from '../utils/errorLog';
 import { fetchUserProfiles } from '../utils/social/friends';
 import { shortName } from '../utils/format';
 import { playDMSound } from '../utils/sound';
@@ -69,8 +70,9 @@ export default function GlobalDMToast() {
       setSendState('sent');
       setReply('');
       setTimeout(() => setToast(null), 1200);
-    } catch {
+    } catch (err) {
       setSendState('idle');
+      logClientError({ error: err, where: 'dm-reply' });
     }
   };
 

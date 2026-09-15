@@ -269,6 +269,40 @@ export async function syncFriendUids(uid, friendUids) {
   }
 }
 
+/**
+ * Rebuild your own `friendUids` from the friendship documents, once, at app
+ * start.
+ *
+ * ── WHY THIS RUNS AT THE ROOT AND NOT ONLY ON THE FRIENDS PAGE ─────────────
+ *
+ * Starting a DM requires the RECIPIENT's `friendUids` to name the sender —
+ * the rules read the recipient's list because it is the one the sender cannot
+ * write (see dmThreads in firestore.rules). That list was kept in step in two
+ * places: at accept time, where the cross-user half is best-effort, and by
+ * syncFriendUids, which only ran when a player opened the Friends page. So a
+ * friend who accepted from a request toast and never opened Friends, or whose
+ * accept-time write was refused, had a list that did not name you, and every
+ * message you tried to send them was refused — with nothing on your screen
+ * but the text jumping back into the box, and nothing in the error log.
+ *
+ * Now every signed-in launch heals the launcher's own list. It costs one
+ * array-contains query (no index) and, when the list already matches, no
+ * write at all.
+ */
+export async function healFriendUids(uid) {
+  if (!uid) return;
+  try {
+    const snap = await getDocs(query(collection(db, 'friendships'), where('uids', 'array-contains', uid)));
+    const uids = snap.docs.map(d => d.data()?.uids?.find(u => u !== uid)).filter(Boolean);
+    const mine = await getDoc(doc(db, 'users', uid));
+    const have = mine.exists() ? (mine.data().friendUids || []) : [];
+    const same = have.length === uids.length && uids.every(u => have.includes(u));
+    if (!same) await syncFriendUids(uid, uids);
+  } catch {
+    // Best-effort. The Friends page runs the same sync on its own listener.
+  }
+}
+
 /** Keeps only the first request per other-party uid — hides any legacy
  *  duplicate docs that predate deterministic request ids. */
 function uniqueByUid(reqs, keyField) {
