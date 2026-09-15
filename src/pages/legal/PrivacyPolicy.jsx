@@ -32,7 +32,7 @@ import './Legal.css';
  * that claims to have been reviewed today because it re-rendered today is a lie
  * with a timestamp on it.
  */
-export const LAST_UPDATED = '14 September 2026';
+export const LAST_UPDATED = '15 September 2026';
 
 export default function PrivacyPolicy() {
   // Not navigate(-1) directly: these two are opened in a NEW TAB from the
@@ -80,7 +80,7 @@ export default function PrivacyPolicy() {
           </li>
           <li>
             <strong>What you say in a game room.</strong> Chat in a golf, Five
-            Crowns or Grand Prix room is stored with the room and visible to
+            Crowns, Grand Prix or Word Hunt room is stored with the room and visible to
             everyone in it. It goes away when the room does, not when you
             delete your account.
           </li>

@@ -28,6 +28,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import ReadyRoster, { ReadyFace, ReadyPill } from './components/ReadyRoster';
+import RoomChat from '../../../components/RoomChat';
 import { boardStyle } from './utils/boards';
 import { fetchEquipped } from '../../../utils/economy/shop';
 import InviteFriendButton from '../../../components/InviteFriendButton';
@@ -454,6 +455,12 @@ export default function WordHuntFriendsGame() {
   if (room?.phase === 'lobby' || room?.phase === 'loading') {
     return (
       <div className="dg-screen wh-scope wh-friends">
+        {/* The same chat the card games have had since they had lobbies -
+            "can we also add a chat room for word hunt like how there is for
+            the card games". In the lobby and on the results screen, and NOT
+            during the round: the button sits over the top-right of the
+            board and a ninety-second word race is not a conversation. */}
+        <RoomChat roomCollection="wordHuntRooms" roomId={code} />
         <div className="dg-header">
           <button aria-label="Back" className="dg-back-btn" onClick={() => setConfirmLeave(true)}>&#8592;</button>
           <h2>Room {room.code}</h2>
@@ -656,6 +663,7 @@ export default function WordHuntFriendsGame() {
     const atEnd = stepIdx >= steps.length - 1;
     return (
       <div className="dg-screen wh-scope wh-friends">
+        <RoomChat roomCollection="wordHuntRooms" roomId={code} />
         {/* ── AN EXIT, WHICH THIS SCREEN DID NOT HAVE ─────────────────────────
             The lobby has a back button and the round has a quit button; the
             reveal had neither, and the only control on it that left the room

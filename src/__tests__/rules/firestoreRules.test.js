@@ -7148,3 +7148,28 @@ describe('a report says what kind it is, briefly', () => {
     expect(await put({ kind: 'x'.repeat(13) })).toBe('denied');
   });
 });
+
+describe('Word Hunt room chat', () => {
+  // The fourth room collection to get chat. Same validator as the other
+  // three, checked here because a match block that is not there is a chat
+  // that is silently refused on every phone.
+  const ROOM = 'WHROOM';
+  const send = async (db, data, id = 'm1') => {
+    try {
+      await setDoc(doc(db, 'wordHuntRooms', ROOM, 'chat', id), { ...data, createdAt: serverTimestamp() });
+      return 'allowed';
+    } catch { return 'denied'; }
+  };
+  it('lets a player say something as themselves', async () => {
+    expect(await send(as(PLAYER), { uid: PLAYER, text: 'hello' }), 'Word Hunt rooms have no chat rule').toBe('allowed');
+  });
+  it('refuses a message under somebody else\'s uid, or carrying a name', async () => {
+    expect(await send(as(PLAYER), { uid: OTHER, text: 'hello' })).toBe('denied');
+    expect(await send(as(PLAYER), { uid: PLAYER, text: 'hello', name: 'Grant' })).toBe('denied');
+  });
+  it('is readable by a signed-in player and not by a signed-out one', async () => {
+    await seedSub('wordHuntRooms', ROOM, 'chat', 'm0', { uid: PLAYER, text: 'hi' });
+    expect(await attemptGetDoc(as(OTHER), 'wordHuntRooms', ROOM, 'chat', 'm0')).toBe('allowed');
+    expect(await attemptGetDoc(env.unauthenticatedContext().firestore(), 'wordHuntRooms', ROOM, 'chat', 'm0')).toBe('denied');
+  });
+});

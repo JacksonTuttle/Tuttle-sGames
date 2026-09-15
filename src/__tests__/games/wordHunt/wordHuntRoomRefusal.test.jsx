@@ -57,6 +57,8 @@ vi.mock('../../../components/PlayerAvatar', () => ({
   default: ({ name }) => <span>{name}</span>,
 }));
 vi.mock('../../../components/InviteFriendButton', () => ({ default: () => null }));
+// The lobby mounts the room chat now; it opens a live listener on a fake db.
+vi.mock('../../../components/RoomChat', () => ({ default: () => null }));
 vi.mock('../../../utils/social/friends', () => ({
   setActiveGame: vi.fn(), clearActiveGame: vi.fn(),
 }));

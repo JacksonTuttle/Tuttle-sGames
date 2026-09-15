@@ -3867,6 +3867,13 @@ service cloud.firestore {
     // would show up in their column, with their name on it, on everybody's
     // screen at once. Read is open to any signed-in player because the reveal
     // needs every entry in the room.
+    // Word Hunt rooms got chat last (2.108): same shape as the three above.
+    match /wordHuntRooms/{roomId}/chat/{messageId} {
+      allow read: if request.auth != null;
+      allow create: if isValidChatMessage();
+      allow update: if false;
+      allow delete: if mayDeleteChatMessage();
+    }
     match /wordHuntRooms/{roomId}/entries/{playerId} {
       allow read: if request.auth != null;
 
