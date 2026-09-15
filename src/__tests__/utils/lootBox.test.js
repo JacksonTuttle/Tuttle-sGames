@@ -430,6 +430,22 @@ describe('firestore.rules agreement', () => {
   const shape = body('isValidLootBoxShape');
   const free = body('isValidFreeBoxOpen');
 
+  it('ACCEPTS EXACTLY THE CATALOGUE\'S PRICES, read out of the rule', () => {
+    /**
+     * "I was told people can't buy uncommon boxes." The Uncommon box was
+     * repriced from 5,000 to 7,000 when its floor moved (see LOOT_TIERS), and
+     * this clause still listed 5,000 — so every Uncommon open that granted an
+     * item was refused, with "(permission-denied) — check connection" as the
+     * only word of it, while the other five boxes kept working. The prices in
+     * the rule are literals because rules cannot import; this reads them back
+     * and compares the SET, so a box repriced in one file and not the other
+     * fails here rather than at the shop counter.
+     */
+    const inRule = [...fn.matchAll(/paid == (\d+)/g)].map(m => Number(m[1])).sort((a, b) => a - b);
+    const inGame = LOOT_TIERS.map(t => t.price).sort((a, b) => a - b);
+    expect(inRule, 'the rule\'s price list and the catalogue disagree').toEqual(inGame);
+  });
+
   it('LETS A PAID OPEN MOVE COINS ONE WAY ONLY — DOWN', () => {
     // THE HOLE THIS IS HERE FOR. The ceiling used to be MAX_LOOT_REWARD —
     // 3,000,000, the dearest thing a box can PAY — sitting next to a floor of

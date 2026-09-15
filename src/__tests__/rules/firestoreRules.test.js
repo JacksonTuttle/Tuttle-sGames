@@ -5258,7 +5258,17 @@ describe('the second sweep', () => {
     it('still lets every real box buy an item', async () => {
       // The other side, at all six prices — a bound that refused an honest
       // open would take the shop's dearest boxes offline silently.
-      for (const price of [2000, 5000, 20000, 50000, 250000, 1500000]) {
+      //
+      // THE PRICES COME FROM THE CATALOGUE, NOT FROM THIS FILE. This listed
+      // them by hand, and when the Uncommon box moved from 5,000 to 7,000 the
+      // list here still said 5,000 — which the rule also still said, so the
+      // test agreed with the rule while both disagreed with the game, and
+      // "people can't buy uncommon boxes" arrived by word of mouth. Read out
+      // of lootBox.js the way the ceilings are read out of the rules.
+      const catalogue = fs.readFileSync('src/utils/economy/lootBox.js', 'utf8');
+      const prices = [...catalogue.matchAll(/^\s+price: (\d+), min:/gm)].map(m => Number(m[1]));
+      expect(prices.length, 'could not read the box prices out of lootBox.js').toBe(6);
+      for (const price of prices) {
         await seed('users', PLAYER, { coins: 5000000, inventory: [], lootOpens: 0 });
         expect(await attempt(as(PLAYER), 'users', PLAYER, {
           coins: increment(-price), lootOpens: increment(1),
@@ -7185,5 +7195,22 @@ describe('blackjack table chat', () => {
     expect(await send(as(PLAYER), { uid: PLAYER, text: 'hit me' }), 'the table has no chat rule').toBe('allowed');
     expect(await send(as(PLAYER), { uid: OTHER, text: 'hit me' })).toBe('denied');
     expect(await send(as(PLAYER), { uid: PLAYER, text: 'x'.repeat(301) })).toBe('denied');
+  });
+});
+
+describe('an Uncommon loot box open, at its real price', () => {
+  // The rule lists box prices as literals and was left at 5,000 when the
+  // catalogue moved the Uncommon box to 7,000; every Uncommon open that
+  // granted an item was refused. lootBox.test.js now pins the set; this is
+  // the engine agreeing.
+  it('GRANTS AN ITEM FOR 7,000, and refuses the old 5,000', async () => {
+    await seed('users', PLAYER, { coins: 20000, inventory: [], lootOpens: 3, lootLastOpenAt: agoSeconds(60) });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-7000), inventory: arrayUnion('tg_hat_shell'), lootOpens: increment(1), lootLastOpenAt: serverTimestamp(),
+    }), 'the Uncommon box cannot be opened').toBe('allowed');
+    await seed('users', PLAYER, { coins: 20000, inventory: [], lootOpens: 3, lootLastOpenAt: agoSeconds(60) });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(-5000), inventory: arrayUnion('tg_hat_shell'), lootOpens: increment(1), lootLastOpenAt: serverTimestamp(),
+    })).toBe('denied');
   });
 });

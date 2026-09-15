@@ -1580,7 +1580,7 @@ service cloud.firestore {
         // The no-item branch keeps the old range because that is the duplicate
         // refund, which pays back rather than charging - see duplicateRefund.
         && (grew
-            ? (paid == 2000 || paid == 5000 || paid == 20000
+            ? (paid == 2000 || paid == 7000 || paid == 20000
                || paid == 250000 || paid == 50000 || paid == 1500000)
             : (dCoins >= -1500000 && dCoins <= 0));
     }

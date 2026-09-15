@@ -5,6 +5,7 @@
  * via an atomic claim doc.
  */
 import { useState, useEffect, useRef } from 'react';
+import { logClientError } from '../utils/errorLog';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase';
@@ -289,6 +290,10 @@ export default function ShopPage() {
       console.error('Loot box open failed:', e);
       showToast(e?.message === 'Not enough coins' ? 'Not enough coins!'
         : `Couldn't open that${e?.code ? ` (${e.code})` : ''} — check connection.`);
+      // Written down. A refused open used to leave nothing but a toast, so
+      // "people can't buy uncommon boxes" arrived by word of mouth days after
+      // the rule fell out of step with the price.
+      if (e?.message !== 'Not enough coins') logClientError({ error: e, where: `loot-open:${tier.id}` });
     }
     setBusy(false);
   };
