@@ -126,7 +126,7 @@ function html() {
       ${copyBlock('all descriptions, one per line', g.descriptions.map(d => d.text).join('\n'))}
     </section>`).join('');
 
-  return `<title>Tuttle's Games Ads</title>
+  return `<title>Advertising Tuttle's Games</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Manrope:wght@500;700;800&display=swap">
 <style>
 :root{--bg:#f3efe6;--ink:#1d2a22;--muted:#5d6b62;--panel:#fbf9f3;--line:#d9d2c1;--felt:#0e3b2e;--gold:#b8893d;--gold-ink:#7a5a22;--chip:#e8e1cf;--bad:#b3362a}
@@ -175,7 +175,7 @@ ol.check li{margin:8px 0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <div class="wrap">
-  <h1>Tuttle's Games Ads</h1>
+  <h1>Advertising Tuttle's Games</h1>
   <p class="lede">The Google Ads launch campaign, ready to paste from a phone: settings, three search ad groups with keywords and copy, negative keywords, display assets, and what a stranger sees when they click.</p>
 
   <h2>Before you start</h2>
