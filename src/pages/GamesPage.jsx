@@ -526,7 +526,7 @@ export default function GamesPage({ onOpenSettings }) {
             {/* Its own way in, rather than something you find two screens deep
                 inside the daily. It is the mode with nothing gating it, so
                 burying it behind the one-attempt-a-day round had it backwards. */}
-            <button className={btnCls("daily")} onClick={go("/golf-for-fun", "daily")}>
+            <button className={btnCls()} onClick={go("/golf-for-fun")}>
               Play for Fun
             </button>
           </div>

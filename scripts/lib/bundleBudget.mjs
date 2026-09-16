@@ -125,7 +125,18 @@ export function measureCriticalPath(dir = DIST) {
 //
 // Run the gate with PERF_EXACT=1 for the byte figure; "0.0kB over" cannot tell
 // thirteen bytes from five hundred.
-export const BUDGET_BYTES = 238 * 1024;
+//
+// 238 -> 239 (2.116.0.0). The kilobyte of room went on two things that were
+// decided, not drifted into: the app-wide invite and friend-request toast
+// (2.114, so a game in progress no longer swallows an invite) and the landing
+// page's pitch line and game chips above the sign-in form (the ads campaign's
+// walk-through, marketing/ads/campaign.md). The gate then failed the landing
+// page by 0.2kB with nothing accidental left to remove: the report's biggest
+// own-code entries are GamesPage, DailyChallenges and the coin log, all needed
+// on the home screen. The one real candidate for later is placementRecap.js
+// (10kB source), read synchronously by GamesPage's render; deferring it means
+// restructuring the recap and is not a thing to do for two hundred bytes.
+export const BUDGET_BYTES = 239 * 1024;
 
 /**
  * Modules that must NOT be statically reachable from the entry.

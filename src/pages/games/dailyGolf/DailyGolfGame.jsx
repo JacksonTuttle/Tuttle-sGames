@@ -12,6 +12,7 @@ import {
   awardFunGolfHole, fetchGolfFunEarnedToday, getFunHoles,
 } from '../../../utils/golf/dailyGolf';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
+import { isGuest } from '../../../utils/social/guest';
 import {
   reportGolfHole, reportGolfRound, reportFunGolfHole, funHolesToNextRound,
 } from '../../../utils/daily/challengeHooks';
@@ -185,20 +186,31 @@ export default function DailyGolfGame({ startInFun = false }) {
   // than silently paying zero and looking broken.
   const [funEarnedToday, setFunEarnedToday] = useState(0);
 
+  /**
+   * A GUEST ON THE FOR-FUN ROUND. The /golf-for-fun route is open to guests
+   * (App.jsx says why); every other way into this screen is behind the daily
+   * gate. The rules let a guest write nothing on their own document but the
+   * `guest` flag, so every write below - placements, fun-allowance reads that
+   * feed a coin write, per-hole coins, challenge progress, presence - is
+   * skipped for one rather than sent and refused into the error log. The
+   * round itself is the same round.
+   */
+  const guest = isGuest(user);
+
   // Friends see "Playing Daily Golf" while a round is actually in progress
   useEffect(() => {
     const uid = user?.uid;
-    if (!uid) return;
+    if (!uid || guest) return;
     if (bootState === 'done') setActiveGame(uid, { game: 'dailyGolf', status: 'playing' });
     else clearActiveGame(uid);
     return () => { clearActiveGame(uid); };
-  }, [bootState]);
+  }, [bootState, guest]);
 
   useEffect(() => { fetchEquipped(user?.uid).then(setCosmetics); }, [user?.uid]);
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!user?.uid || guest) return;
     fetchGolfFunEarnedToday(user.uid).then(setFunEarnedToday);
-  }, [user?.uid]);
+  }, [user?.uid, guest]);
   useEffect(() => { fetchRetryState(user?.uid).then(setRetryState); }, [user?.uid]);
 
   const retryAvailable = retryState.inventory.includes('retry_daily_golf')
@@ -233,7 +245,7 @@ export default function DailyGolfGame({ startInFun = false }) {
   useEffect(() => {
     // Count finished days toward Win/2nd/3rd, credit placement coins — and
     // TELL the player when something was just credited.
-    if (user?.uid) {
+    if (user?.uid && !guest) {
       settleDailyPlacements(user.uid).then((earned) => {
         if (earned?.coins > 0) setPlacementEarned(earned);
       });
@@ -345,12 +357,14 @@ export default function DailyGolfGame({ startInFun = false }) {
 
   /** Back to the menu, with the day's own course restored. */
   const leaveFunRound = useCallback((next = 'menu') => {
+    // The menu is the daily's, which a guest cannot play: home instead.
+    if (guest && next === 'menu') { navigate('/home'); return; }
     if (dailyHolesRef.current.length) setTodayHoles(dailyHolesRef.current);
     isFunRef.current = false;
     isPracticeRef.current = false;
     setShowGameOver(false);
     setBootState(next);
-  }, []);
+  }, [guest, navigate]);
 
   // Arriving from the Games page's Play for Fun button. Waits for boot to
   // settle rather than firing on mount: the round needs the day's course
@@ -526,14 +540,14 @@ export default function DailyGolfGame({ startInFun = false }) {
       return;
     }
 
-    const coins = isPracticeRef.current ? 0 : coinsForDiff(diff);
+    const coins = isPracticeRef.current || guest ? 0 : coinsForDiff(diff);
     setHoleCoins(coins);
     if (coins > 0 && user?.uid) settleGolfHoleCoins(user.uid, coins);
     // Challenge progress. Reported off the same diff the coins came from,
     // so a hole can never pay one and not the other. For-fun holes are left
     // out: a challenge is a thing to go and do, and one you can grind on an
     // unlimited mode is not.
-    if (user?.uid && !isPracticeRef.current) reportGolfHole(user.uid, diff);
+    if (user?.uid && !isPracticeRef.current && !guest) reportGolfHole(user.uid, diff);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showHoleResult]);
 
@@ -835,13 +849,18 @@ export default function DailyGolfGame({ startInFun = false }) {
             {!isFunRef.current && !submitted && !submitError && <p className="dg-saving">Saving score…</p>}
             {!isFunRef.current && submitError && <p className="dg-save-error">Failed to save. Check connection.</p>}
             {!isFunRef.current && submitted   && <p className="dg-saved">Score saved!</p>}
-            {isFunRef.current && (
+            {isFunRef.current && (guest ? (
+              <p className="dg-saved">
+                Playing as a guest — nothing is saved. A free account keeps your coins,
+                scores and streaks, and opens today's course and the leaderboard.
+              </p>
+            ) : (
               <FunRoundNotes
                 earnedToday={funEarnedToday}
                 coinCap={GOLF_FUN_DAILY_COIN_CAP}
                 holesToNextRound={funToNextRound}
               />
-            )}
+            ))}
             {submitted && !isPracticeRef.current && (
               <CommentBox uid={user?.uid} dateStr={dateStr.current} initialComment={null} />
             )}
@@ -857,7 +876,11 @@ export default function DailyGolfGame({ startInFun = false }) {
             {/* The leaderboard is the thing people want next, so it's the
                 primary action here — going Home to come back in was never
                 meant to be the way to reach it. */}
-            {isFunRef.current ? (
+            {isFunRef.current && guest ? (
+              <button className="dg-btn primary" style={{ marginTop: 8 }} onClick={() => navigate('/create-account')}>
+                Create a free account
+              </button>
+            ) : isFunRef.current ? (
               <button className="dg-btn" style={{ marginTop: 8 }} onClick={() => leaveFunRound('menu')}>
                 Back to Daily Golf
               </button>

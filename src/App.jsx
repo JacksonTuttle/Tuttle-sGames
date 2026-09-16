@@ -275,14 +275,20 @@ export default function App() {
           </Route>
 
           {/* Dailies & weekly — leaderboard games, closed to guests */}
+          {/* GOLF FOR FUN IS OPEN TO GUESTS. It sits outside the daily gate
+              because it is the one golf mode that records nothing and pays a
+              guest nothing (the rules let a guest write only the `guest` flag
+              on their own document, and the screen knows not to try). The ads
+              promise mini golf; a stranger from one gets to putt before being
+              asked for anything. The daily, the weekly and the tournament stay
+              behind the gate below. */}
+          <Route element={<GameGate game="dailyGolf" />}>
+            <Route path="/golf-for-fun" element={<DailyGolfGame startInFun />} />
+          </Route>
           <Route element={<GuestGate need="daily" />}>
             <Route element={<GameGate game="dailyGolf" />}>
               <Route path="/daily-golf" element={<DailyGolfGame />} />
-              {/* The same screen, dropped straight into a for-fun round. Same
-                  gates as the daily on purpose: this is a new way IN, not a
-                  new level of access. */}
-              <Route path="/golf-for-fun" element={<DailyGolfGame startInFun />} />
-              <Route path="/weekly-golf" element={<WeeklyGolfGame />} />
+                            <Route path="/weekly-golf" element={<WeeklyGolfGame />} />
               {/* The weekly knockout. Same gate as the other golf: it pays real
                   prizes and the board has to know who you are. */}
               <Route path="/golf-tournament" element={<GolfTournamentGame />} />

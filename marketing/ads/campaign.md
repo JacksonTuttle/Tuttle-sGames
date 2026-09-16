@@ -199,15 +199,15 @@ Re-render after any change with `node marketing/ads/render.mjs`.
 
 ## The stranger walk-through
 
-**What a click lands on.** The sign-in screen: the name, an email box, a password box, Sign in, Continue with Google, then "or Play as guest" below the fold on a small phone. Nothing on it says what the games are. A stranger from a "mini golf" ad sees a login form.
+**What a click lands on.** As found: the sign-in screen, with an email box, a password box, Sign in, Continue with Google, and "or Play as guest" below the fold on a small phone. Nothing on it said what the games were. FIXED in 2.116.0.0: the share image's pitch line and a chip per game sit above the form, and Play as guest is the first button.
 
-**Guest access.** Guests can play the card games and Grand Prix with no account. Golf, Word Hunt, racing, the tycoon and warfare all ask for an account, and the ad promises exactly those. That is a wall between the click and the pitch.
+**Guest access.** As found: guests could play the card games and Grand Prix with no account; golf, Word Hunt, racing, the tycoon and warfare asked for one, and the ads promise mini golf first. FIXED in 2.116.0.0: golf's for-fun round is open to guests (Word Hunt's already was), with nothing saved and an account offered on the score screen. The daily, weekly and tournament golf, racing, the tycoon and warfare stay behind the account wall, which is where coins and leaderboards live.
 
 **Share image.** The OG image already carries the right pitch: the name, "A dozen games. One coin balance. Play against your friends." and the game chips. It shows when the link is pasted into a chat, but not on the page itself.
 
 **Speed.** The first load is 238 KB gzipped and the sign-in screen is in the entry chunk, so the page is on screen well inside the three seconds Google measures for landing-page experience.
 
-**What I would change before spending.** (1) Put the pitch line and the game chips above the sign-in form, so the page answers the ad. (2) Move "Play as guest" above the fold and open the guest gate for one round of mini golf and one Word Hunt for-fun board, so a stranger plays before creating anything. (3) Keep the account wall on coins, friends and leaderboards, which is where it belongs. All three are small changes; say the word and I will ship them before the campaign goes live.
+**What changed before spending.** The three landing-page changes shipped in 2.116.0.0: the pitch and chips above the form, Play as guest first, and golf for fun open to guests. The account wall stays on coins, friends and leaderboards, which is where it belongs.
 
 
 ## Measuring it
@@ -219,7 +219,7 @@ Re-render after any change with `node marketing/ads/render.mjs`.
 
 ## Launch checklist
 
-1. Decide on the landing-page changes above (or say no).
+1. Landing page: done (2.116.0.0). Open tuttlesgames.com once on the phone and check the pitch, the chips and Play as guest are the first things you see.
 2. Open ads.google.com on the phone, sign in with the Firebase project's Google account, and skip the "Smart campaign" prompt: choose "Switch to Expert Mode" at the bottom, then "Create a campaign without a goal's guidance".
 3. Campaign settings as in the table. Untick both networks.
 4. Ad groups: create three, paste the keywords for each in phrase match (type each as "keyword" with the quotes).

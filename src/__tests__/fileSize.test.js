@@ -102,7 +102,10 @@ const CEILINGS = {
   // RulesButton on the MENU. The existing one is in the in-round header, so the
   // walkthrough was only offered to somebody already playing their one official
   // round of the day — the round it exists to stop being their first.
-  'src/pages/games/dailyGolf/DailyGolfGame.jsx': 1062,
+  // 1062 -> 1084: the for-fun round opened to guests (2.116). A guest flag,
+  // five guarded writes the rules would refuse for a guest, a guest note and
+  // an account button on the score screen, and the note explaining why.
+  'src/pages/games/dailyGolf/DailyGolfGame.jsx': 1084,
   // 1091 -> 1092: one line, the import of BlackjackTutorial. The walkthrough
   // itself lives in its own file; this is the single import that reaches it.
   // +2: the Coin and coinText imports, when the coin emoji became an SVG.

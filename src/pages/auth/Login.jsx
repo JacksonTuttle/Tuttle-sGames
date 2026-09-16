@@ -9,6 +9,9 @@ import ProviderButtons from "./ProviderButtons";
 import AuthLayout from "./AuthLayout";
 import styles from "./Login.module.css";
 
+/** The games a stranger is told about, in the share image's order. */
+const GAME_CHIPS = ['3D Mini Golf', 'Word Hunt', 'Racing', 'Turtle Warfare', 'Idle Tycoon', 'Card Games'];
+
 export default function Login() {
   const navigate = useNavigate();
 
@@ -90,6 +93,27 @@ export default function Login() {
       <div className={styles.loginBox}>
         <h1 className={styles.title}>Tuttle's Games</h1>
 
+        {/* THE PITCH, ABOVE THE FORM. A stranger from an ad landed on a sign-in
+            box that said nothing about the games and put "Play as guest" below
+            the fold. This is the share image's own line and chips, and the
+            guest button is the first thing after them - the page answers the
+            ad before it asks for anything. No casino chip, on purpose: the ads
+            cannot name those games (marketing/ads/copy.mjs says why) and the
+            landing page is what their reviewer reads. */}
+        <p className={styles.pitch}>A dozen free games. One coin balance. Play against your friends.</p>
+        <ul className={styles.chips} aria-label="Games">
+          {GAME_CHIPS.map(g => <li key={g}>{g}</li>)}
+        </ul>
+        <button className={styles.guestButton} onClick={handleGuest} disabled={guestBusy}>
+          {guestBusy ? "STARTING…" : "PLAY AS GUEST"}
+        </button>
+        <p className={styles.guestHint}>
+          Mini golf, Word Hunt, the card games and Grand Prix — no account needed.
+          Coins, friends, daily boards and stats need a free account.
+        </p>
+
+        <div className={styles.guestDivider}><span>or sign in</span></div>
+
         {error && <p className={styles.errorText}>{error}</p>}
 
         {/* EMAIL */}
@@ -142,16 +166,6 @@ export default function Login() {
         <Link to="/forgot-password" className={styles.forgot}>
           Forgot Password?
         </Link>
-
-        <div className={styles.guestDivider}><span>or</span></div>
-
-        <button className={styles.guestButton} onClick={handleGuest} disabled={guestBusy}>
-          {guestBusy ? "STARTING…" : "PLAY AS GUEST"}
-        </button>
-        <p className={styles.guestHint}>
-          Try the card games and Grand Prix — no account needed. Coins, friends,
-          daily challenges and stats need a free account.
-        </p>
 
         <div className={styles.bottomText}>
           Don't have an account? <Link to="/create-account">Sign up</Link>

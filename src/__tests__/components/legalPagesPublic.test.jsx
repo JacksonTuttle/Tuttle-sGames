@@ -95,7 +95,12 @@ describe('the documents sign-up asks you to agree to', () => {
      * unlocking the whole app.
      */
     await openAt('/home');
-    expect(document.body.textContent,
-      'a signed-out visitor reached a protected page').not.toMatch(/Turtle Warfare|Word Hunt/i);
+    // The proof is the sign-in form being on screen, not the ABSENCE of game
+    // names: since 2.116 the sign-in screen itself lists the games above the
+    // form (the landing page for the ads), so "no Word Hunt on the page" is
+    // no longer something only the guard could produce.
+    await waitFor(() => expect(document.body.textContent,
+      'a signed-out visitor reached a protected page').toMatch(/Forgot password/i));
+    expect(document.body.textContent).not.toMatch(/Daily Bonus|Rejoin|Playing as a guest/i);
   });
 });

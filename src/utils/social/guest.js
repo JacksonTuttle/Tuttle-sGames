@@ -49,7 +49,7 @@ export const GUEST_LIMITS = {
   },
   daily: {
     title: 'Create an account to play the dailies',
-    reason: "Daily Golf, the Weekly course, Daily Time Trial and Word Hunt's daily board all post to global leaderboards, which need an account to keep your scores. Word Hunt's Play for Fun is open to everyone.",
+    reason: "Daily Golf, the Weekly course, Daily Time Trial and Word Hunt's daily board all post to global leaderboards, which need an account to keep your scores. Golf's Play for Fun and Word Hunt's Play for Fun are open to everyone.",
   },
   friends: {
     title: 'Create an account to add friends',

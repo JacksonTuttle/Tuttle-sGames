@@ -251,9 +251,12 @@ describe('it has its own way in from the Games page', () => {
   const app = fs.readFileSync('src/App.jsx', 'utf8');
   const page = fs.readFileSync('src/pages/games/dailyGolf/DailyGolfGame.jsx', 'utf8');
 
-  it('is a button on the Golf card', () => {
+  it('is a button on the Golf card, and one a guest may press', () => {
     expect(games).toContain('Play for Fun');
-    expect(games).toContain('go("/golf-for-fun", "daily")');
+    // Ungated since 2.116: the for-fun round is open to guests (see
+    // golfForFunGuest.test.jsx), so the button must not ask for an account.
+    expect(games).toContain('go("/golf-for-fun")');
+    expect(games).not.toContain('go("/golf-for-fun", "daily")');
   });
 
   it('has room to be seen — max-height is the clip, not just the animation', () => {
