@@ -1030,14 +1030,6 @@ h1, h2, h3, h4 {
   opacity: 0.95;
 }
 
-/* Room under the first-visit tutorial offer (RulesButton). The offer is a
-   fixed bar at the bottom; without this a page whose last element is its main
-   button — Grand Prix's Start Race — could not scroll that button clear of it.
-   Only while the offer is showing; RulesButton adds and removes the class. */
-body.tutorial-offer-open {
-  padding-bottom: calc(76px + env(safe-area-inset-bottom));
-}
-
 /* The drawn coin (components/Coin.jsx). Inline, on the emoji's baseline so
    nothing around it shifts, and never squeezed by a flex row. */
 .coin-mark { display: inline-block; vertical-align: -0.15em; flex-shrink: 0; }

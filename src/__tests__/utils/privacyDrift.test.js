@@ -69,6 +69,32 @@ describe('the privacy policy has not drifted from the code', () => {
     expect(policy).toMatch(/not when you delete your account/);
   });
 
+  it('describes guests, blocks, reports, custom tags and the jackpot draw while each exists', () => {
+    // Each of these was added after the page's first version and none was
+    // on it: a guest session (what it stores, that it is not an account), a
+    // block (readable by nobody else), a report (who reported whom, admin
+    // only), a bought name tag (held for approval, survives deletion), and
+    // the one Cloud Function a payout consults.
+    if (fs.existsSync('src/utils/social/guest.js')) {
+      expect(policy).toMatch(/playing as a guest/);
+      expect(policy).toMatch(/no account to delete/);
+    }
+    if (fs.existsSync('src/utils/social/blocks.js') || /match \/blocks\//.test(read('firestore.rules'))) {
+      expect(policy).toMatch(/who you have blocked/);
+      expect(policy).toMatch(/readable by nobody else/);
+    }
+    if (fs.existsSync('src/utils/social/photoReports.js')) {
+      expect(policy).toMatch(/reports you make/);
+      expect(policy).toMatch(/who reported whom/);
+    }
+    if (fs.existsSync('src/utils/economy/customTag.js')) {
+      expect(policy).toMatch(/custom name tag/);
+    }
+    if (read('functions/index.js').includes('rollSlotsJackpot')) {
+      expect(policy).toMatch(/slots jackpot/);
+    }
+  });
+
   it('mentions play time, the presence heartbeat, "Remember me" and the daily count', () => {
     if (fs.existsSync('src/utils/playtime.js')) expect(policy).toContain('play time');
     if (fs.existsSync('src/hooks/usePresence.js')) expect(policy).toContain('last seen');

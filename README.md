@@ -17,17 +17,20 @@ game runs on a server.** Nothing settles overnight; everything that looks like
 it happened while you were asleep was actually *derived from the date* the
 moment you opened the app.
 
-There is now exactly one exception, and it is worth naming up front so the rest
-of this document reads honestly: a `functions/` directory holding two callables
-that mail a six-digit sign-up code and check it back. It exists because a
+There are now exactly two exceptions, and they are worth naming up front so the
+rest of this document reads honestly. A `functions/` directory holds three
+callables. Two mail a six-digit sign-up code and check it back, because a
 verification code the browser invented is a code the person being verified
 already knows, which verifies nothing — see [Confirming an email
-address](#confirming-an-email-address). No game logic moved, and if those
-functions are switched off the app falls back and keeps working.
+address](#confirming-an-email-address). The third draws the **grand slots
+jackpot**, because a 25,000,000-coin prize was the one payout too large for
+any client-side bound to contain — see [The one prize the browser may not
+decide](#the-one-prize-the-browser-may-not-decide). Nothing else moved, and if
+the sign-up functions are switched off the app falls back and keeps working.
 
-That single constraint — **no server** — is still the reason for most of the
-design decisions in this repository, and the rest of this document is largely
-about what it costs and how it's paid for.
+That constraint — **no server**, with those two carve-outs — is still the
+reason for most of the design decisions in this repository, and the rest of
+this document is largely about what it costs and how it's paid for.
 
 ---
 
@@ -273,12 +276,25 @@ whole life of a listing nobody holds the item and two people can't claim it.
 
 <img src="docs/screens/dm-chat.png" width="240" alt="Direct messages: a conversation with a friend, with read state and timestamps">
 
+**Blocks and reports.** Any player can block another, and the block is a
+*rule*, not a filter: `blocks/{me}_{them}` is written by the blocker, readable
+by nobody else, and refuses a friend request, a game invite or a direct message
+between the pair in either direction. Any player can report another's photo or
+name from the avatar itself, and every profile photo is checked by Cloud Vision
+on upload with an admin gallery behind it for the ones the machine misses.
+
 **Guests** can play without an account. A guest is a Firebase *anonymous* auth
 user, not a parallel identity system, so they hold a real uid and can sit in
-real rooms — they just carry no balance, no stats and no leaderboard entries.
-What a guest may do lives in one table (`utils/guest.js`) that every screen
-asks, so the answer can't drift between the games list, the route guard and
-the thing being guarded.
+real rooms. What a guest gets is the taste of the app: golf and Word Hunt for
+fun, the card games and Grand Prix against AI, and a seat in any room a friend
+hosts. Everything that accumulates — coins, the casino, the dailies and their
+leaderboards, Tuttle's Challenges, the shop, friends, stats, hosting a room, a
+profile — asks for an account, and each locked door opens the same pitch
+saying what an account would unlock. What a guest may do lives in one table
+(`utils/social/guest.js`) that every screen asks, so the answer can't drift
+between the games list, the route guard and the thing being guarded. The
+rules hold the same line from the other side: a guest may write nothing on its
+own document but the `guest` flag, and no room may be created by one.
 
 **Admin** controls per-game rollout (`enabled` / `test-all` / `test-admin` /
 `disabled`), beta users, course and track overrides, daily resets, and coin
@@ -323,10 +339,12 @@ independently, and every client has to get the same answer.
 
 (The two email-verification functions are not an exception to this. They hold no
 game state, are never consulted by anything that pays, and could be deleted
-tomorrow without a single score, coin or leaderboard changing. What *is*
+tomorrow without a single score, coin or leaderboard changing. The jackpot
+function is the honest exception: it holds no state either, but a payout does
+consult it — one draw per paid spin, and only for the grand tier. What *is*
 scheduled now lives in GitHub Actions and watches the app from outside it — an
-uptime check and the error-log sweep, both further down — rather than
-participating in it.)
+uptime check, the nightly backup and the error-log sweep, all further down —
+rather than participating in it.)
 
 That shape shows up everywhere:
 
@@ -354,19 +372,21 @@ next two sections are about.
 
 ## Firestore as the entire backend
 
-`firestore.rules` is ~3,900 lines and is, functionally, the server. It's the
+`firestore.rules` is ~4,500 lines and is, functionally, the server. It's the
 only thing between a browser console and the database, so it's written to be
 read: every non-obvious clause carries a comment saying what attack it stops.
 
 Collections: `users`, `turtles`, `bases`, `raids`, `battles`, `listings`,
-`coinLog`, `casinoBets`, `slotsJackpot`, `challengeDays`, `challengeConfig`,
+`coinLog`, `casinoBets`, `challengeDays`, `challengeConfig`,
 `challengeBacklog`, `golfRooms`, `fivecrownRooms`, `grandPrixRooms`,
-`blackjackTables`, `friendCodes`, `friendRequests`, `friendships`,
-`gameInvites`, `dmThreads`, `shopTags`, `customTags`, `appConfig`,
-`dailyGolfScores`, `dailyGolfCourses`, `weeklyGolfScores`,
-`weeklyGolfCourses`, `golfTournamentScores`, `dailyRacerTimes`,
-`dailyRacerBests`, `dailyRacerGhosts`, `dailyRacerTracks`,
-`dailyWordHuntScores`, `dailyWordHuntBoards`, `clientErrors`, `errorTriage`.
+`wordHuntRooms`, `blackjackTables`, `friendCodes`, `friendRequests`,
+`friendships`, `gameInvites`, `dmThreads`, `blocks`, `photoReports`,
+`shopTags`, `customTags`, `appConfig`, `emailCodes`, `dailyGolfScores`,
+`dailyGolfCourses`, `weeklyGolfScores`, `weeklyGolfCourses`,
+`golfTournamentScores`, `dailyRacerTimes`, `dailyRacerBests`,
+`dailyRacerGhosts`, `dailyRacerTracks`, `dailyWordHuntScores`,
+`dailyWordHuntBoards`, `gamePlays`, `perfSamples`, `clientErrors`,
+`errorTriage`.
 
 Two Firestore facts shaped a lot of the code:
 
@@ -444,6 +464,32 @@ be compounded past.
 watermark field in the same write that pays them, so a replayed write is
 rejected by the rule rather than deduplicated by the client.
 
+**A daily bound keys on a server stamp, never on a date the client writes.** A
+sweep found five clauses — the daily bonus, the challenge claim, the golf and
+Word Hunt ledgers — that checked "same day" against a string the writer
+supplied, and every one was resettable by changing the string. They all now
+compare against the award's own `request.time`.
+
+**Becoming the host is not open.** Rooms are host-authoritative, so a player
+already in a game can cheat *within that game* (coins are not reachable that
+way — every payout goes through a bounded validator on `users/{uid}`). What is
+closed is taking the host's chair: `hostUid` may change only to yourself, and
+only once the current host's presence stamp is over twenty seconds stale, which
+is the client's own hand-off threshold.
+
+### The one prize the browser may not decide
+
+The slots pot climbs to 25,000,000 and the daily gambling ledger caps a day at
+1,000,000, so the grand tier could not sit under the one bound that cannot be
+compounded past. It was bounded by a *rate* — one a day — and a rate cannot
+tell a forged "five diamonds" from a real one; both are just a browser writing
+the claim. So the `rollSlotsJackpot` function draws it now, paid for by a stake
+the phone places before the reels turn, at the exact binomial the reels would
+have shown, and the rules no longer accept a client-written grand win at all.
+Mini, Minor and Major are small enough for the ledger and stay client-paid.
+The lesson is the general one: when a prize is too large for a bound, the
+browser must not be the one who decides it won.
+
 **Every coin that moves is logged.** `coinLog` records uid, source, amount and
 balance for every faucet and sink in the app — the daily bonus, golf, Word
 Hunt, placements, the shop, boxes, the marketplace, sell-backs, admin grants
@@ -464,9 +510,18 @@ and documents that it is safe to include in client code, which is unavoidable
 anyway — a browser app has to ship whatever it uses to reach the backend.
 
 What actually controls access is `firestore.rules`, which is why that file is
-~3,900 lines, has 437 tests against a real emulator, and deploys through its own
+~4,500 lines, has 600 tests against a real emulator, and deploys through its own
 gated workflow. A key with no rules behind it would be a disaster; rules are the
 security boundary, and here they are the thing under test.
+
+The second question in front of every rule is **App Check**: not "who are you"
+but "is this the real app". A reCAPTCHA Enterprise token rides on every request,
+and Firestore has *enforced* it since 13 September 2026 — a script that lifts
+the config and signs in with a real account is refused at the door, which is
+the twenty-line attack the rules alone could not stop. It was switched on only
+once seven days of traffic showed verified requests at 100%, because enforcing
+early locks out everybody at once, and Authentication is deliberately left in
+monitoring: its failure mode is nobody being able to sign in.
 
 The one credential in this project that **is** secret is the service account the
 rules workflow authenticates with. It lives in a GitHub Actions secret, holds
@@ -732,8 +787,9 @@ of it is done through web forms rather than a terminal — the credentials go in
 as repository *secrets* and the deploy workflow carries them into Google Secret
 Manager, because the documented `firebase functions:secrets:set` route needs a
 logged-in CLI and this project is run from a phone. The full list is at the top
-of `.github/workflows/deploy-functions.yml`. It is on now: both callables are
-deployed and answering.
+of `.github/workflows/deploy-functions.yml`. It is on now: all three callables
+are deployed and answering, and the workflow redeploys them on any push that
+touches `functions/`.
 
 **"Deploy complete!" is not the same as "reachable", and that gap cost a
 release.** A gen-2 Firebase function is a Cloud Run service, and deploying it is
@@ -791,8 +847,8 @@ at the same moment as whatever fix is waiting to go out.
 ## Testing
 
 ```
-6,316 unit tests    across 171 files          npm test
-  437 rules tests   against the emulator      npm run test:rules
+8,100 unit tests    across 269 files          npm test
+  600 rules tests   against the emulator      npm run test:rules
 ```
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) has three jobs, kept
@@ -971,7 +1027,7 @@ src/
 │   ├── casino/            slots, roulette, craps, jackpots, gamblingLedger
 │   ├── daily/             challenges, progress, the day's three
 │   ├── golf/              dates, tournament schedule, scoring vocabulary
-│   ├── social/            friends, DMs, guest, admin
+│   ├── social/            friends, DMs, blocks, photo reports, guest, admin
 │   ├── auth/              email verification and the six-digit code client
 │   ├── account/           deletion, and what it removes
 │   ├── turtle/ warfare/   the two idle games' models (base, raid, quests)
@@ -1005,7 +1061,9 @@ src/
 └── __tests__/             mirrors src/, plus repoIntegrity and desktopLayout
 
 firestore.rules            the backend
-functions/                 the two email-verification callables, and nothing else
+functions/                 the two email-verification callables and the jackpot draw
+marketing/ads/             a Google Ads kit - copy, keywords, banners, the brief -
+                           generated from one file; written, and not run
 scripts/
 ├── ship.mjs               the whole "make it go live" ritual, as one command
 ├── lint-gate.mjs          the lint baseline — imported by ship.mjs AND by CI
@@ -1013,6 +1071,8 @@ scripts/
 ├── shots.mjs              re-photograph every game (the README's pictures)
 ├── shot.mjs               render one component in Chromium and measure it
 ├── browser-check.mjs      load the real app in a real browser, phone-width
+├── phone-diff.mjs         every screen at a real 390px, before and after, compared
+├── perf-budget.mjs        the first-load budget, and what is in the entry chunk
 └── quality.mjs            file sizes, Sonar rules, copy-paste, orphaned exports
 docs/screens/              those photographs
 ```

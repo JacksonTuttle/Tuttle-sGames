@@ -121,7 +121,17 @@ export default function App() {
   useEffect(() => onAuthStateChanged(auth, (user) => {
     // The block list follows the signed-in user, and empties on sign-out —
     // RoomChat and the Friends page read it synchronously (blocks.js).
-    import("./utils/social/blocks").then(m => m.startBlockWatch(user?.uid || null));
+    // With a handler on the rejection: this runs on EVERY route the moment
+    // auth resolves, so a tab booted from cache after a deploy - whose blocks
+    // chunk no longer exists on the server - filed "Importing a module
+    // script failed." under `promise` from /home and /word-hunt alike, on
+    // builds that had been replaced hours before. Nothing is lost by
+    // swallowing it: the block list only hides what the blocker sees, the
+    // rules do the refusing, and lazyRoute reloads the tab the moment they
+    // navigate. See prefetchModule.js for the same fault on the home screen.
+    import("./utils/social/blocks")
+      .then(m => m.startBlockWatch(user?.uid || null))
+      .catch(() => {});
     if (!user) return;
     syncDisplayName(user);
     // Your own friendUids, rebuilt from the friendship documents, so a friend
@@ -256,27 +266,35 @@ export default function App() {
             </Route>
           </Route>
 
-          {/* Casino — coin games, closed to guests entirely */}
+          {/* Casino — coin games, closed to guests entirely. The RULES pages
+              sit outside that gate: they are static text, and a guest reading
+              how blackjack pays before deciding on an account is the pitch
+              working, not a hole in it. */}
           <Route element={<GuestGate need="casino" />}>
             <Route element={<GameGate game="blackjack" />}>
               <Route path="/blackjack/table" element={<BlackjackTable />} />
-              <Route path="/blackjack/how-to-play" element={<BlackjackHowToPlay />} />
             </Route>
-
             <Route element={<GameGate game="craps" />}>
               <Route path="/craps/table" element={<CrapsGame />} />
-              <Route path="/craps/how-to-play" element={<CrapsHowToPlay />} />
             </Route>
-
             <Route element={<GameGate game="roulette" />}>
               <Route path="/roulette/table" element={<RouletteGame />} />
-              <Route path="/roulette/how-to-play" element={<RouletteHowToPlay />} />
             </Route>
-
             <Route element={<GameGate game="slots" />}>
               <Route path="/slots/table" element={<SlotsGame />} />
-              <Route path="/slots/how-to-play" element={<SlotsHowToPlay />} />
             </Route>
+          </Route>
+          <Route element={<GameGate game="blackjack" />}>
+            <Route path="/blackjack/how-to-play" element={<BlackjackHowToPlay />} />
+          </Route>
+          <Route element={<GameGate game="craps" />}>
+            <Route path="/craps/how-to-play" element={<CrapsHowToPlay />} />
+          </Route>
+          <Route element={<GameGate game="roulette" />}>
+            <Route path="/roulette/how-to-play" element={<RouletteHowToPlay />} />
+          </Route>
+          <Route element={<GameGate game="slots" />}>
+            <Route path="/slots/how-to-play" element={<SlotsHowToPlay />} />
           </Route>
 
           {/* Dailies & weekly — leaderboard games, closed to guests */}
@@ -301,9 +319,17 @@ export default function App() {
             <Route element={<GameGate game="dailyRacer" />}>
               <Route path="/daily-racer" element={<DailyRacerGame />} />
             </Route>
-            {/* Turtle Traveler Tycoon. Behind the same guest gate as the other
-                earners — a turtle is a coin balance with legs, and guests hold
-                no balance. Admin-only for now via appConfig, not via the code. */}
+          </Route>
+
+          {/* The two idle games, behind their own gate. They used to share the
+              dailies' gate, so a guest tapping "Open the Hatchery" was told
+              about Daily Golf, the Weekly course and the Time Trial - none of
+              which is a turtle. Same reason as the earners, said in the idle
+              games' own words (GUEST_LIMITS.idle): a turtle is a coin balance
+              with legs, a base is one with walls, and guests hold no balance. */}
+          <Route element={<GuestGate need="idle" />}>
+            {/* Turtle Traveler Tycoon. Admin-only for now via appConfig, not
+                via the code. */}
             <Route element={<GameGate game="turtleTycoon" />}>
               <Route path="/turtle" element={<TurtleTycoonGame />} />
             </Route>

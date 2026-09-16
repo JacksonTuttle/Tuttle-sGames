@@ -679,7 +679,7 @@ export default function GamesPage({ onOpenSettings }) {
               Your turtle finds coins while you're away and goes on quests that take real
               hours — and once he is back, a tiger to hunt with while you wait.
             </div>
-            <button className={btnCls("daily")} onClick={go("/turtle", "daily")}>
+            <button className={btnCls("idle")} onClick={go("/turtle", "idle")}>
               Open the Hatchery
             </button>
           </div>
@@ -721,7 +721,7 @@ export default function GamesPage({ onOpenSettings }) {
               towers fight off whoever comes for it. Then go and take somebody
               else's — only treasuries are ever at stake, never your coins.
             </div>
-            <button className={btnCls("daily")} onClick={go("/warfare", "daily")}>
+            <button className={btnCls("idle")} onClick={go("/warfare", "idle")}>
               Build. Train. Conquer.
             </button>
           </div>
@@ -850,7 +850,7 @@ export default function GamesPage({ onOpenSettings }) {
               Play
             </button>
 
-            <button className={btnCls("casino")} onClick={go("/slots/how-to-play", "casino")}>
+            <button className="game-btn" onClick={() => navigate("/slots/how-to-play")}>
               How to Play
             </button>
           </div>
@@ -887,7 +887,7 @@ export default function GamesPage({ onOpenSettings }) {
               Join Table
             </button>
 
-            <button className={btnCls("casino")} onClick={go("/blackjack/how-to-play", "casino")}>
+            <button className="game-btn" onClick={() => navigate("/blackjack/how-to-play")}>
               How to Play
             </button>
           </div>
@@ -924,7 +924,7 @@ export default function GamesPage({ onOpenSettings }) {
               Play
             </button>
 
-            <button className={btnCls("casino")} onClick={go("/roulette/how-to-play", "casino")}>
+            <button className="game-btn" onClick={() => navigate("/roulette/how-to-play")}>
               How to Play
             </button>
           </div>
@@ -961,7 +961,7 @@ export default function GamesPage({ onOpenSettings }) {
               Play
             </button>
 
-            <button className={btnCls("casino")} onClick={go("/craps/how-to-play", "casino")}>
+            <button className="game-btn" onClick={() => navigate("/craps/how-to-play")}>
               How to Play
             </button>
           </div>

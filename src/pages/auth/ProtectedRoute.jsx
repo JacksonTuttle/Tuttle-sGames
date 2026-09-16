@@ -5,6 +5,7 @@ import { doc } from 'firebase/firestore';
 import { auth, db } from '../../firebase';
 import { syncFounderFlag } from '../../utils/social/admin';
 import { needsEmailVerification } from '../../utils/auth/emailVerification';
+import { guestSignupPending } from '../../utils/social/guest';
 import { usePresence } from '../../hooks/usePresence';
 
 /**
@@ -85,7 +86,12 @@ export default function ProtectedRoute() {
   }
 
   if (authState === 'out') {
-    return <Navigate to="/" replace />;
+    // A guest who tapped "Create Free Account" was signed out on purpose and
+    // is on their way to the form. Sending them to the sign-in page instead
+    // is the race described at markGuestSignup; this is the other half of
+    // closing it. Read, not consumed: StrictMode renders twice and the form
+    // clears the marker itself.
+    return <Navigate to={guestSignupPending() ? '/create-account' : '/'} replace />;
   }
 
   // ── A NEW ACCOUNT WAITS UNTIL ITS ADDRESS IS CONFIRMED ────────────────────

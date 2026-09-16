@@ -287,3 +287,15 @@
   font-size: 0.66rem;
   color: rgba(255, 255, 255, 0.45);
 }
+
+/* Under a guest's locked Host button: where joining lives, since this screen
+   deliberately has no join of its own and the pitch talks about joining.
+   NOT `.wh-friends-note`: the card's own copy already carries that class
+   (unstyled), and a rule by that name shrank a member's copy - caught by the
+   phone diff, not by any test. */
+.wh-friends-join-note {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.6);
+  text-align: center;
+}

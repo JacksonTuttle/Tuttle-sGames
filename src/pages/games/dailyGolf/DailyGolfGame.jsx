@@ -653,7 +653,7 @@ export default function DailyGolfGame({ startInFun = false }) {
       <div className="dg-screen">
         <div className="dg-header">
           <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-          <h2>Golf — Daily</h2>
+          <h2>{isFunRef.current ? 'Golf — Play for Fun' : 'Golf — Daily'}</h2>
           <span className="dg-date">{dateStr.current}</span>
           {/* ON THE MENU, NOT ONLY MID-ROUND.
               The other RulesButton in this file lives in the in-round header,
@@ -776,7 +776,7 @@ export default function DailyGolfGame({ startInFun = false }) {
       <div className="dg-screen">
         <div className="dg-header">
           <button aria-label="Back" className="dg-back-btn" onClick={() => setBootState(lbFrom)}>&#8592;</button>
-          <h2>Golf — Daily</h2>
+          <h2>{isFunRef.current ? 'Golf — Play for Fun' : 'Golf — Daily'}</h2>
           <span className="dg-date">{dateStr.current}</span>
         </div>
         <div className="dg-scroll">
@@ -833,7 +833,7 @@ export default function DailyGolfGame({ startInFun = false }) {
       <div className="dg-screen">
         <div className="dg-header">
           <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-          <h2>Golf — Daily</h2>
+          <h2>{isFunRef.current ? 'Golf — Play for Fun' : 'Golf — Daily'}</h2>
           <span className="dg-date">{dateStr.current}</span>
         </div>
         <div className="dg-scroll">
@@ -917,7 +917,7 @@ export default function DailyGolfGame({ startInFun = false }) {
       <div className="dg-header">
         <button aria-label="Back" className="dg-back-btn" onClick={() => setShowQuit(true)}>&#8592;</button>
         <div className="dg-header-title">
-          <span className="dg-header-game">Golf — Daily</span>
+          <span className="dg-header-game">{isFunRef.current ? 'Golf — Fun' : 'Golf — Daily'}</span>
           <span className="dg-header-holename">{hole?.name || ''}</span>
         </div>
         <div className="dg-header-right">

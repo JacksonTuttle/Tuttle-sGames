@@ -45,6 +45,8 @@ vi.mock('firebase/auth', () => ({
 }));
 vi.mock('../../utils/social/guest', () => ({
   signInAsGuest: vi.fn(), isGuestModeDisabled: () => false,
+  // The sign-up form clears the guest hand-off marker on mount.
+  clearGuestSignup: () => {},
 }));
 vi.mock('../../utils/social/authProviders', async (io) => {
   const real = await io();

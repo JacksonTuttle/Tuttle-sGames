@@ -5,7 +5,7 @@
  * Self-contained styling (inline) so it drops into any game's header
  * regardless of which game CSS is loaded.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const btnStyle = {
   width: 30, height: 30, borderRadius: '50%', flexShrink: 0,
@@ -92,13 +92,45 @@ function alreadySeen(game) {
   try { return localStorage.getItem(seenKey(game)) === '1'; } catch { return true; }
 }
 
+/**
+ * ANCHORED UNDER THE "?" BUTTON, NOT PINNED TO THE BOTTOM OF THE SCREEN.
+ *
+ * It used to be a fixed bar across the bottom. On every card game that put
+ * it over the player's OWN HAND: at 390x844 the bar sat at y=774-832 and
+ * Five Crowns' hand at 758-836, so 58 of the hand's 78 pixels were covered
+ * on a first visit - while the screen said "Tap 2 of your cards to peek at
+ * them". Those boards are fixed-height, so the body padding that had solved
+ * Grand Prix's "Start Race" case could not scroll the cards clear. And every
+ * stranger is a first-timer, so every stranger got it.
+ *
+ * The "?" this button draws is in every game's header, top right, so a
+ * bubble hanging off it lands over the top of the board - a score strip, an
+ * opponent's face-down cards - and never over the thing the player is about
+ * to touch. Absolute, inside a relative wrapper around the button, so it
+ * follows the header wherever a game puts it. Right-aligned to the button
+ * and no wider than the viewport minus the gutters, so a narrow phone never
+ * pushes it off the left edge.
+ */
+const offerWrapStyle = { position: 'relative', display: 'inline-block' };
+/**
+ * FIXED, FULL WIDTH, AND THE TOP IS MEASURED, not absolute-right-of-the-button:
+ * the first anchored version right-aligned a 300px bubble to the "?", and
+ * Grand Prix puts its "?" straight after the title rather than at the right
+ * edge, so the bubble hung 12px off the LEFT of the screen with its border
+ * cut. A gutter on both sides cannot be expressed relative to a button
+ * whose position varies per game, so the bubble spans the viewport minus
+ * the gutters and only its `top` comes from the button - set in a layout
+ * effect from the wrapper's rect, straight onto the element, which is the
+ * one measurement this needs and costs no render.
+ */
 const offerStyle = {
-  position: 'fixed', left: 12, right: 12, bottom: 'calc(12px + env(safe-area-inset-bottom))',
-  zIndex: 1400, margin: '0 auto', maxWidth: 420,
+  position: 'fixed', left: 12, right: 12, top: 72,
+  zIndex: 1400,
   display: 'flex', alignItems: 'center', gap: 10,
-  padding: '11px 13px', borderRadius: 12,
+  padding: '10px 12px', borderRadius: 12,
   background: 'rgba(12,32,42,0.96)', border: '1px solid rgba(74,222,128,0.35)',
   boxShadow: '0 10px 30px rgba(0,0,0,0.45)',
+  textAlign: 'left',
 };
 
 export default function RulesButton({
@@ -120,39 +152,30 @@ export default function RulesButton({
   );
   useEffect(() => { if (offering) markSeen(gameKey); }, [offering, gameKey]);
 
-  /**
-   * ROOM UNDER THE OFFER, while it is up.
-   *
-   * The offer is position: fixed at the bottom of the screen and nothing
-   * reserved space for it, so on any screen whose main button is the LAST
-   * thing on the page — Grand Prix's "Start Race" is one — a first-time
-   * visitor at phone height found that button half under "First time here?"
-   * and could not scroll it clear, because the page had no room below it to
-   * scroll into. Found by the site QA pass, in a 390px screenshot.
-   *
-   * A class on <body> while the offer shows, and one rule in index.css that
-   * pads the bottom by the offer's height, gives the page that room. It comes
-   * off with the offer, so nothing else ever pays for it.
-   */
-  useEffect(() => {
-    if (!offering) return undefined;
-    document.body.classList.add('tutorial-offer-open');
-    return () => document.body.classList.remove('tutorial-offer-open');
+  // (The body padding that used to reserve room under a bottom bar is gone
+  // with the bottom bar - see offerStyle. Grand Prix's "Start Race" is no
+  // longer under anything.)
+  const wrapRef = useRef(null);
+  const offerRef = useRef(null);
+  useLayoutEffect(() => {
+    if (!offering || !wrapRef.current || !offerRef.current) return;
+    const r = wrapRef.current.getBoundingClientRect();
+    offerRef.current.style.top = `${Math.round(r.bottom + 8)}px`;
   }, [offering]);
 
   if (walking && Tutorial) return <Tutorial onClose={() => setWalking(false)} />;
 
   return (
-    <>
+    <span style={offerWrapStyle} ref={wrapRef}>
       <button style={btnStyle} onClick={() => setOpen(true)} title="How to play" aria-label="How to play">?</button>
 
-      {/* A BAR, NOT A MODAL. The player has just arrived at a game they chose
-          to open; blocking the screen to ask whether they would like a lesson
-          is the behaviour of a thing people learn to dismiss without reading.
-          This sits at the bottom, over nothing that matters, and both buttons
-          make it go away for good. */}
+      {/* A BUBBLE, NOT A MODAL. The player has just arrived at a game they
+          chose to open; blocking the screen to ask whether they would like a
+          lesson is the behaviour of a thing people learn to dismiss without
+          reading. This hangs off the "?" it belongs to, over nothing the
+          player is about to touch, and both buttons make it go away for good. */}
       {offering && (
-        <div style={offerStyle}>
+        <div style={offerStyle} data-testid="tutorial-offer" ref={offerRef}>
           <span style={{ flex: 1, fontSize: '0.82rem', color: '#dbeafe' }}>
             First time here? Have a quick walk-through.
           </span>
@@ -204,6 +227,6 @@ export default function RulesButton({
           </div>
         </div>
       )}
-    </>
+    </span>
   );
 }

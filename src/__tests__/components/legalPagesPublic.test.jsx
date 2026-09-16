@@ -49,10 +49,12 @@ vi.mock('../../utils/social/friends', () => ({
 vi.mock('../../utils/social/guest', () => ({
   syncGuestFlag: () => {}, isGuest: () => false, signInAsGuest: vi.fn(),
   isGuestModeDisabled: () => false,
+  // ProtectedRoute reads the guest hand-off marker; the form clears it.
+  guestSignupPending: () => false, clearGuestSignup: () => {},
 }));
 vi.mock('../../utils/social/admin', () => ({ syncFounderFlag: () => {} }));
 vi.mock('../../hooks/usePlaytimeTracker', () => ({ usePlaytimeTracker: () => {} }));
-vi.mock('../../utils/errorLog', () => ({ installGlobalErrorLogging: () => {} }));
+vi.mock('../../utils/errorLog', () => ({ installGlobalErrorLogging: () => {}, logClientError: () => {} }));
 
 const { default: App } = await import('../../App');
 

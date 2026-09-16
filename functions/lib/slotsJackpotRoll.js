@@ -67,6 +67,34 @@ export function isAdminEmail(token) {
 }
 
 /**
+ * A cryptographic uniform in [0, 1), built on node:crypto's randomInt.
+ *
+ * ── THE RANGE IS 2^48 - 1, NOT 2^48, AND THE DIFFERENCE WAS EVERY DRAW ──────
+ *
+ * randomInt(min, max) refuses a range of 2^48 or more: "The value of
+ * 'max - min' is out of range. It must be <= 281474976710655" - and the
+ * first version asked for exactly 2^48, one past the line. It threw on
+ * EVERY call, so from the day the function shipped no grand draw was ever
+ * made: the phone staked, the function refused with `aborted`, the retry
+ * refused too, and the log said "The draw could not be made (The value of
+ * 'max - min' is out of range...)" under slots-roll. The pot could not be
+ * won by anyone. Nothing in the suite caught it because the function's own
+ * `rand` was an inline closure in index.js that no test could reach; the
+ * unit tests fed planRoll a seeded stand-in. So the uniform lives here,
+ * takes `randomInt` as an argument, and slotsJackpot.test.js calls it with
+ * the REAL node:crypto randomInt - which is the only thing that fails when
+ * the range is wrong again.
+ *
+ * (2^48 - 1) / (2^48 - 1) is never produced because randomInt's upper bound
+ * is exclusive, so the result stays strictly below 1, which is what
+ * `rand() < chance` needs to keep a chance of 1 a certain hit.
+ */
+export const UNIFORM_RANGE = 2 ** 48 - 1;
+export function cryptoUniform(randomInt) {
+  return randomInt(0, UNIFORM_RANGE) / UNIFORM_RANGE;
+}
+
+/**
  * Decide one roll.
  *
  * @param {object|null} user  users/{uid} as stored

@@ -32,7 +32,7 @@ import './Legal.css';
  * that claims to have been reviewed today because it re-rendered today is a lie
  * with a timestamp on it.
  */
-export const LAST_UPDATED = '15 September 2026';
+export const LAST_UPDATED = '16 September 2026';
 
 export default function PrivacyPolicy() {
   // Not navigate(-1) directly: these two are opened in a NEW TAB from the
@@ -52,6 +52,17 @@ export default function PrivacyPolicy() {
           business, it sells nothing, and it has no advertising. This policy
           describes everything it stores about you, which is less than you might
           expect and all of which you can delete yourself.
+        </p>
+
+        <h2>Playing as a guest</h2>
+        <p>
+          You can play without an account. A guest session is a temporary
+          anonymous sign-in with no email address: the site stores a made-up
+          name and a flag saying the session is a guest, and nothing else. A
+          guest earns no coins, keeps no scores, is not counted in the daily
+          player count, and cannot be added as a friend or messaged. The
+          session ends when you sign out, and nothing from it is kept &mdash;
+          there is no account to delete.
         </p>
 
         <h2>What it stores</h2>
@@ -83,6 +94,23 @@ export default function PrivacyPolicy() {
             Crowns, Grand Prix or Word Hunt room, or at the blackjack table, is
             stored with the room or table and visible to everyone in it. It goes away when the room does, not when you
             delete your account.
+          </li>
+          <li>
+            <strong>A custom name tag</strong>, if you buy one: the text you
+            chose and your name, held for the site&rsquo;s admin to approve
+            before other players see it.
+          </li>
+          <li>
+            <strong>Who you have blocked.</strong> A block is stored under your
+            account and is readable by nobody else, not even the person you
+            blocked. It stops friend requests, game invites and messages
+            between the two of you in both directions.
+          </li>
+          <li>
+            <strong>Reports you make.</strong> Reporting another player&rsquo;s
+            photo or name records who reported whom, the reason you gave, and
+            when. Only the site&rsquo;s admin can read a report, and the
+            player reported is never told who reported them.
           </li>
           <li>
             <strong>Errors the app hits</strong> — the message, where in the app
@@ -130,7 +158,11 @@ export default function PrivacyPolicy() {
           The site is built on Google Firebase, which stores the data and
           handles sign-in. Google&rsquo;s own privacy terms apply to that, and
           to the photo check and the reCAPTCHA script above; nothing else is
-          involved.
+          involved. Three small pieces of code run on Google&rsquo;s servers
+          rather than in your browser: two send and check the sign-up code,
+          and one draws the big slots jackpot. None of them keeps anything
+          about you beyond the coins it pays, which appear in your coin
+          history like any other win.
         </p>
 
         <h2>Deleting your account</h2>
@@ -148,10 +180,14 @@ export default function PrivacyPolicy() {
           and nobody can restore the account for you.
         </p>
         <p>
-          Three things can outlive it, and all three are worth stating plainly.
+          Four things can outlive it, and all four are worth stating plainly.
           A message you sent to a friend also exists in that friend&rsquo;s copy
           of the conversation until the conversation is deleted from their side.
-          Chat in a game room stays with the room until the room is gone. And
+          Chat in a game room stays with the room until the room is gone. A
+          report you made about another player, and a custom name tag you
+          bought, are not removed &mdash; the report because it is about
+          someone else, the tag because its text is reserved &mdash; though
+          neither can be traced back to a profile that no longer exists. And
           the database is backed up once a day, so a copy of your data exists in
           those backups for up to 30 days after you delete it, after which it is
           gone from there too. Backups exist to survive a disaster, and are not

@@ -4,12 +4,17 @@ import { createUserWithEmailAndPassword, updateProfile, fetchSignInMethodsForEma
 import { sendVerification } from "../../utils/auth/verificationCode";
 import { signupErrors, passwordStrength as strengthOf } from "../../utils/auth/signupValidation";
 import { auth } from "../../firebase";
+import { clearGuestSignup } from "../../utils/social/guest";
 import ProviderButtons from "./ProviderButtons";
 import AuthLayout from "./AuthLayout";
 import styles from "./Login.module.css";
 
 export default function CreateAccount() {
   const navigate = useNavigate();
+  // A guest arriving from "Create Free Account" set a marker so the sign-out
+  // on the way here could not bounce them to the sign-in page (see
+  // markGuestSignup). This form is where it is consumed.
+  useEffect(() => { clearGuestSignup(); }, []);
 
   const [form, setForm] = useState({
     firstName: "",

@@ -522,8 +522,8 @@ export default function DailyChallenges() {
       <>
         <button className="games-join-card guest-locked dc-locked" onClick={() => setUpsell('challenges')}>
           <span className="games-join-text">
-            <span>🎯 <strong>Tuttle&apos;s Challenges</strong></span>
-            <span>Members only - create a free account to take them on</span>
+            <span>🔒 <strong>Tuttle&apos;s Challenges</strong></span>
+            <span>Members only — create a free account to take them on</span>
           </span>
           <span className="games-stats-chevron">›</span>
         </button>

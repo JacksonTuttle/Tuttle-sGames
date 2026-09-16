@@ -430,8 +430,17 @@ export default function WordHuntFriendsGame() {
               Everyone starts together.
             </p>
             <button className={`dg-btn primary${can('hostRoom') ? '' : ' guest-locked'}`} disabled={busy} onClick={handleHost}>
-              Host a room
+              {/* Said in words, not only by opacity: on this green the dimmed
+                  button read as fully enabled in a 390px screenshot, and the
+                  pitch it opened talks about joining on a screen that has no
+                  join - so the note below says where joining lives. */}
+              {can('hostRoom') ? 'Host a room' : '🔒 Host a room — Members Only'}
             </button>
+            {!can('hostRoom') && (
+              <p className="wh-friends-join-note">
+                Got a code from a friend? Join from <strong>Join a Game</strong> on the games screen.
+              </p>
+            )}
           </div>
           {upsell && <GuestUpsell capability={upsell} onDismiss={() => setUpsell(null)} />}
           {/* ── NOTHING HERE JOINS A ROOM. NOT EVEN A SIGNPOST. ─────────────

@@ -233,3 +233,12 @@
   font-size: 0.62rem;
 }
 .dc-fill-thanks { background: #a78bfa; }
+
+/* The locked row a guest gets in the card's place. `.guest-locked` dims to
+   0.5, which on this dark card measured 2.3:1 for the subtext and 2.6:1 for
+   the title - the least readable thing on the home screen, and the one row
+   whose only job is to sell an account. The lock says "locked"; the row does
+   not have to whisper it. */
+.dc-locked.guest-locked { opacity: 0.85; }
+.dc-locked .games-join-text strong { color: rgba(255, 255, 255, 0.92); }
+.dc-locked .games-join-text span { color: rgba(255, 255, 255, 0.72); }

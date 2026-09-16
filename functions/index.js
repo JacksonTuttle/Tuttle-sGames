@@ -55,7 +55,7 @@ import {
 import {
   parseDataUrl, verdictFor as photoVerdictFor,
 } from './lib/photoCheck.js';
-import { planRoll, isAdminEmail, asCallableError, JACKPOT_BASE } from './lib/slotsJackpotRoll.js';
+import { planRoll, isAdminEmail, asCallableError, cryptoUniform, JACKPOT_BASE } from './lib/slotsJackpotRoll.js';
 
 const SMTP_HOST = defineSecret('SMTP_HOST');
 const SMTP_USER = defineSecret('SMTP_USER');
@@ -339,7 +339,10 @@ export const rollSlotsJackpot = onCall(
 
     // randomInt rather than Math.random for the same reason the email codes
     // use it: a predictable generator on a prize this size is an invitation.
-    const rand = () => randomInt(0, 2 ** 48) / 2 ** 48;
+    // The range lives in lib/slotsJackpotRoll.js, where a test can call it
+    // with the real randomInt: the first version asked for one more than
+    // randomInt allows and threw on every draw. See cryptoUniform.
+    const rand = () => cryptoUniform(randomInt);
 
     return db.runTransaction(async (tx) => {
       const [userSnap, potSnap] = await Promise.all([tx.get(userRef), tx.get(potRef)]);

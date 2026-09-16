@@ -10,9 +10,41 @@
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
+import { randomInt } from 'node:crypto';
 import {
-  planRoll, isAdminEmail, appDayStr, toMillis, asCallableError, JACKPOT_BASE, ADMIN_EMAILS,
+  planRoll, isAdminEmail, appDayStr, toMillis, asCallableError, cryptoUniform, UNIFORM_RANGE,
+  JACKPOT_BASE, ADMIN_EMAILS,
 } from '../../../functions/lib/slotsJackpotRoll.js';
+
+describe('the cryptographic uniform the draw is made with', () => {
+  it('WORKS WITH THE REAL randomInt - the first version threw on every draw', () => {
+    // "The draw could not be made (The value of 'max - min' is out of range.
+    // It must be <= 281474976710655. Received 281_474_976_710_656)" - under
+    // slots-roll, from a phone, on a build that had been live for a day. The
+    // inline closure in index.js asked randomInt for a range of 2^48, one
+    // past its limit, so no grand draw was ever made. Only the real
+    // node:crypto function can catch that, so it is what this case uses.
+    for (let i = 0; i < 1000; i++) {
+      const u = cryptoUniform(randomInt);
+      expect(u).toBeGreaterThanOrEqual(0);
+      expect(u).toBeLessThan(1);
+    }
+  });
+
+  it('asks for a range randomInt accepts, and never reaches 1', () => {
+    expect(UNIFORM_RANGE).toBeLessThanOrEqual(281474976710655);
+    // The largest value randomInt(0, RANGE) can return is RANGE - 1, so the
+    // uniform stays strictly below 1 - a chance of 1 must be a certain hit.
+    expect(cryptoUniform(() => UNIFORM_RANGE - 1)).toBeLessThan(1);
+    expect(cryptoUniform(() => 0)).toBe(0);
+  });
+
+  it('is what index.js hands planRoll', () => {
+    const src = fs.readFileSync('functions/index.js', 'utf8');
+    expect(src).toMatch(/const rand = \(\) => cryptoUniform\(randomInt\);/);
+    expect(src, 'an inline range is back in index.js, where no test can reach it').not.toMatch(/randomInt\(0, 2 \*\* 48\)/);
+  });
+});
 import {
   grandJackpotChance, jackpotCellChance, binomialTail,
   JACKPOT_CELL_CHANCE, JACKPOT_FULL_ODDS_BET, JACKPOT_MIN_ODDS_SHARE,

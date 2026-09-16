@@ -11,7 +11,7 @@ import './Legal.css';
  * they are play money with no value — because that is the one thing a player
  * could otherwise reasonably misunderstand.
  */
-export const LAST_UPDATED = '27 August 2026';
+export const LAST_UPDATED = '16 September 2026';
 
 export default function Terms() {
   // Not navigate(-1) directly: these two are opened in a NEW TAB from the
@@ -34,10 +34,18 @@ export default function Terms() {
 
         <h2>Your account</h2>
         <p>
-          Keep your sign-in to yourself, and be the person you say you are.
-          Accounts that harass other players, cheat, or try to break the games
-          for everybody else can be removed. You can delete your own account at
-          any time in Settings.
+          You must be 13 or older to make an account. Keep your sign-in to
+          yourself, and be the person you say you are. Accounts that harass
+          other players, cheat, or try to break the games for everybody else
+          can be removed. You can delete your own account at any time in
+          Settings.
+        </p>
+        <p>
+          You can also play as a guest, without an account. A guest session is
+          temporary: it earns nothing, keeps nothing, and ends when you sign
+          out. Guests can play the games for fun and join a friend&rsquo;s
+          room; everything that is saved &mdash; coins, scores, leaderboards,
+          challenges, the shop, friends &mdash; needs an account.
         </p>
 
         <h2>Coins are not money</h2>
@@ -51,15 +59,20 @@ export default function Terms() {
         <p>
           Balances can be corrected. If a bug pays out coins that were not
           earned, they may be taken back, and an account made to exploit one may
-          be reset.
+          be reset. There are no purchases and no advertising, and there never
+          will be a way to buy coins.
         </p>
 
         <h2>What you post</h2>
         <p>
-          You are responsible for your display name, your profile photo, and
-          anything you send in chat or messages. Keep it civil. Content that is
-          abusive, hateful, obscene, or somebody else&rsquo;s to publish may be
-          removed along with the account that posted it.
+          You are responsible for your display name, your profile photo, a
+          custom name tag you buy, and anything you send in chat or messages.
+          Keep it civil. Content that is abusive, hateful, obscene, or somebody
+          else&rsquo;s to publish may be removed along with the account that
+          posted it. Profile photos are checked by a machine before they are
+          shown, custom tags are approved by a person before they are shown,
+          and any player can block another or report a photo or name from the
+          avatar itself.
         </p>
 
         <h2>No promises about uptime</h2>

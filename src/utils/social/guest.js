@@ -51,6 +51,10 @@ export const GUEST_LIMITS = {
     title: 'Create an account to play the dailies',
     reason: "Daily Golf, the Weekly course, Daily Time Trial and Word Hunt's daily board all post to global leaderboards, which need an account to keep your scores. Golf's Play for Fun and Word Hunt's Play for Fun are open to everyone.",
   },
+  idle: {
+    title: 'Create an account to raise a turtle',
+    reason: 'Turtle Traveler Tycoon and Turtle Warfare run for days at a time: your turtle keeps travelling and your base keeps mining while the app is shut, and there has to be an account to come back to. Create a free one and start hatching.',
+  },
   friends: {
     title: 'Create an account to add friends',
     reason: 'Friends, invites and messages are tied to an account. Create a free one to add people and challenge them directly.',
@@ -144,6 +148,31 @@ export async function signInAsGuest() {
   // Best-effort: a nameless guest still plays fine, it just reads worse.
   try { await updateProfile(cred.user, { displayName: randomGuestName() }); } catch { /* keep going */ }
   return cred.user;
+}
+
+/**
+ * The hand-off from a guest session to the sign-up form.
+ *
+ * GuestUpsell signs the guest out (Firebase will not create an email account
+ * over an anonymous session) and navigates to /create-account. Those two
+ * race: ProtectedRoute answers the sign-out with <Navigate to="/" replace/>,
+ * an urgent update, while React Router runs the navigation as a transition -
+ * so a task's difference decided whether the guest landed on the form they
+ * asked for or on the sign-in page, and in a headless walk-through it went
+ * both ways. The marker is what makes the race harmless: whichever side
+ * wins, ProtectedRoute sends a signed-out session carrying it to
+ * /create-account, and the form clears it on mount. sessionStorage, so it
+ * dies with the tab and can never redirect a later, unrelated sign-out.
+ */
+const SIGNUP_KEY = 'tg:guestSignup';
+export function markGuestSignup() {
+  try { sessionStorage.setItem(SIGNUP_KEY, '1'); } catch { /* private mode: the navigate still runs */ }
+}
+export function guestSignupPending() {
+  try { return sessionStorage.getItem(SIGNUP_KEY) === '1'; } catch { return false; }
+}
+export function clearGuestSignup() {
+  try { sessionStorage.removeItem(SIGNUP_KEY); } catch { /* nothing to clear */ }
 }
 
 /** True when a failed guest sign-in was "the provider is switched off". */

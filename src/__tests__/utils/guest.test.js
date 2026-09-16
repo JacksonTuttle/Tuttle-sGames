@@ -69,6 +69,9 @@ describe('can', () => {
     // "Guests shouldn't be able to see the shop or leaderboards."
     expect(can('shop', guest)).toBe(false);
     expect(can('leaderboards', guest)).toBe(false);
+    // The two idle games sold themselves with the dailies' pitch - "Daily
+    // Golf, the Weekly course, Daily Time Trial" - none of which is a turtle.
+    expect(can('idle', guest)).toBe(false);
   });
 
   it('leaves the free taste of the app open to guests', () => {

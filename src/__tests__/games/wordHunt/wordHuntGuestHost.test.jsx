@@ -54,13 +54,20 @@ describe('hosting a Word Hunt room', () => {
   it('A GUEST GETS THE ACCOUNT PITCH AND NO ROOM', async () => {
     h.anonymous = true;
     await mount();
-    await act(async () => { fireEvent.click(screen.getByText('Host a room')); });
+    // Said in words: on the green the dimmed button read as enabled in a
+    // screenshot, so a guest's button carries the lock and "Members Only".
+    const btn = screen.getByText(/Host a room/);
+    expect(btn.textContent).toMatch(/Members Only/);
+    expect(btn.className).toMatch(/guest-locked/);
+    expect(screen.getByText(/Join from/), 'no pointer to where joining lives').toBeTruthy();
+    await act(async () => { fireEvent.click(btn); });
     expect(h.created, 'a guest created a room').toEqual([]);
     expect(screen.getByText(/Create an account to host/)).toBeTruthy();
   });
 
   it('a member still hosts', async () => {
     await mount();
+    expect(screen.queryByText(/Members Only/), 'a member saw the lock').toBeNull();
     await act(async () => { fireEvent.click(screen.getByText('Host a room')); });
     expect(h.created).toEqual(['me']);
     expect(screen.queryByText(/Create an account to host/)).toBeNull();
