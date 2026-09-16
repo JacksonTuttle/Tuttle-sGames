@@ -63,6 +63,10 @@ export const GUEST_LIMITS = {
     title: 'Create an account to earn coins',
     reason: 'Guest games don\'t pay out. Create a free account and every win starts counting.',
   },
+  challenges: {
+    title: 'Create an account to take on challenges',
+    reason: 'Tuttle\'s Challenges pay loot boxes, and the progress they track is saved to your account. Create a free one and today\'s three are yours.',
+  },
   account: {
     title: 'Create an account to have a profile',
     reason: 'A guest session is temporary: its name is made up, nothing in it is saved, and it ends when you sign out. There is no profile to edit and no account to delete. Create a free one to choose your name and photo.',

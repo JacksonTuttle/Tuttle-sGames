@@ -15,6 +15,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { auth, db } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { isGuest } from '../utils/social/guest';
+import GuestUpsell from './GuestUpsell';
 import { isAdmin } from '../utils/social/admin';
 import { todayDateStr } from '../utils/golf/dailyGolf';
 import {
@@ -165,6 +166,9 @@ export default function DailyChallenges() {
   });
   const [toast, setToast] = useState(null);
   const [opening, setOpening] = useState(null);   // { tier, result }
+  // The account pitch a guest gets in place of the card (see the guest
+  // branch before the return).
+  const [upsell, setUpsell] = useState(null);
 
   // The day's three are PINNED the first time anyone opens the app on a given
   // date — see resolveDayChallenges. Recomputing them on every load is what
@@ -172,6 +176,9 @@ export default function DailyChallenges() {
   // part-way through, mid-afternoon.
   const [today, setToday] = useState(null);
   useEffect(() => {
+    // A guest never sees the day's three (members only), so the two reads
+    // that pin them are not made on a guest's behalf.
+    if (guest) return undefined;
     let live = true;
     fetchChallengeEdits()
       .then(async (e) => {
@@ -181,7 +188,7 @@ export default function DailyChallenges() {
       })
       .catch(() => { if (live) setToday(null); });
     return () => { live = false; };
-  }, [date]);
+  }, [date, guest]);
 
   // Live, so progress ticks over as you play in another tab and so a claim
   // reflects immediately without a refetch.
@@ -502,6 +509,29 @@ export default function DailyChallenges() {
       ? <span className="clps-summary is-live">{ready} to claim</span>
       : `${counts.done}/${counts.total} done`;
 
+  // ── MEMBERS ONLY ──────────────────────────────────────────────────────────
+  // "Tuttle's Challenges should only be available to members, no guests." A
+  // guest used to get the whole card: today's three, each at 0% with a Locked
+  // button, a note saying to create an account, and the day's two reads made
+  // for nothing. Now a guest gets one row in the card's place - present, so
+  // they know what an account unlocks, like every other locked entry point
+  // (see .guest-locked) - and tapping it opens the pitch. After every hook,
+  // because it is a branch of the render, not of the component.
+  if (guest) {
+    return (
+      <>
+        <button className="games-join-card guest-locked dc-locked" onClick={() => setUpsell('challenges')}>
+          <span className="games-join-text">
+            <span>🎯 <strong>Tuttle&apos;s Challenges</strong></span>
+            <span>Members only - create a free account to take them on</span>
+          </span>
+          <span className="games-stats-chevron">›</span>
+        </button>
+        {upsell && <GuestUpsell capability={upsell} onDismiss={() => setUpsell(null)} />}
+      </>
+    );
+  }
+
   return (
     <Collapsible
       id="challenges"
@@ -519,14 +549,10 @@ export default function DailyChallenges() {
         <span className="dc-sub">Resets at midnight</span>
       </div>
 
-      {guest && (
-        <div className="dc-guest">Create an account to take on challenges and win loot boxes.</div>
-      )}
-
       {/* Nothing is drawn until the day has been resolved. Rendering the
           computed set first and swapping to the pinned one a moment later
           would be the very flicker this whole mechanism exists to remove. */}
-      {!guest && !today && (
+      {!today && (
         <div className="dc-guest"><LoadingDots label="Loading today's challenges" /></div>
       )}
 
