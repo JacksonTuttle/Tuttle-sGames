@@ -1490,33 +1490,11 @@ service cloud.firestore {
     }
 
     // -- A PAID BOX CAN NEVER LEAVE YOU WITH MORE COINS THAN YOU STARTED ------
-    //
-    // THE HOLE THIS CLOSES. This used to read `dCoins >= -1500000 && dCoins
-    // <= 3000000` - the dearest box's price at one end and the dearest box's
-    // reward CEILING at the other. Nothing anywhere required the two to be
-    // related, and nothing required an item to be granted at all, so the
-    // cheapest exploit in the whole app was a bare updateDoc that bumped
-    // `lootOpens` by one, set `lootLastOpenAt` to the server clock and added
-    // 3,000,000 coins, granting nothing. Once every 3 seconds, forever: sixty
-    // million a minute out of a browser console.
-    //
-    // WHY IT CANNOT BE FIXED BY CHECKING THE PAYOUT INSTEAD. The only write
-    // that can pay coins is a DUPLICATE, and a duplicate is the one outcome
-    // that names nothing: the inventory does not change, so there is no id in
-    // the write for a rule to price. Pricing it would need shopItemPrices(),
-    // which is 199 entries and already blew this path past Firestore's
-    // 1000-expression ceiling once (see the note above). There is no check
-    // available here. There is only a bound.
-    //
-    // SO THE BOUND MOVED INTO THE GAME. `rollLootBox` now refunds a duplicate
-    // at `min(item.price, tier.price)` rather than the item's full price, which
-    // makes "a paid open never pays out more than it cost" true of the game
-    // and therefore checkable as `dCoins <= 0`. That is a real nerf and it is
-    // worth stating plainly: on a tier you have COMPLETED - the only state
-    // that can still produce a duplicate at all, because reachUpItems hands
-    // over a missing item otherwise - a lucky duplicate used to be able to pay
-    // back more than the box cost. It no longer can. The trade is that a loot
-    // box has stopped being a coin faucet of any size.
+    // `dCoins <= 0`, because the old range (-1500000..3000000) let a bare
+    // write add 3,000,000 coins every 3 seconds granting nothing, and the one
+    // write that can pay - a duplicate - names no item a rule could price.
+    // So rollLootBox refunds a duplicate at min(item.price, tier.price) and
+    // the bound became checkable. docs/firestore-rules-notes.md#loot-boxes.
     function isValidLootBoxOpen(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let paid = -dCoins;
@@ -1810,35 +1788,14 @@ service cloud.firestore {
             || (grown > 25000000 && request.resource.data.get('amount', 0) == 25000000));
     }
 
-    // -- THE GRAND TIER IS NO LONGER A CLIENT WRITE AT ALL ----
-    //
-    // It used to be isValidJackpotGrandWin here: the client wrote itself the
-    // live pot's amount, reset the pot, and the rule bounded it to one win a
-    // day. That was the hole the 2026-09-14 sweep could not close from a rule.
-    // The pot climbs to 25,000,000 and the daily gambling ledger caps a day at
-    // 1,000,000, so the grand tier could not sit under the one bound that
-    // cannot be compounded past - and a rate bound cannot tell a forged
-    // "five diamonds" from a real one, because both are just a browser saying
-    // so. Any player who wrote the claim was paid the pot, once a day, for
-    // ever.
-    //
-    // So the browser no longer decides it. The rollSlotsJackpot Cloud Function
-    // draws the tier, pays it with the Admin SDK (which bypasses these rules),
-    // and resets the pot - and `slotsGrandWins`/`slotsGrandAt` stay on
-    // protectedUserFields with no self-update clause, so a client write of them
-    // is refused outright. See functions/lib/slotsJackpotRoll.js.
-    //
-    // -- THE STAKE THE SERVER'S DRAW IS PAID FOR ----
-    //
-    // A free draw would be a free lottery ticket at the pot. So the phone takes
-    // the spin's cost BEFORE spinning, in this clause, and the function refuses
-    // to roll unless the stamp it writes here is newer than its own last roll.
-    // `slotsLastBet` is the base bet the odds scale on, and the debit must be
-    // at LEAST that (`dCoins <= -bet`): a boost or a bought feature costs more
-    // than the bet, an ordinary spin exactly the bet, and none can claim a
-    // higher bet than the coins that actually left. It rides the daily gambling
-    // ledger like every other casino write - a stake is a loss, so it only ever
-    // pulls gambNet down.
+    // -- THE GRAND TIER IS NO LONGER A CLIENT WRITE AT ALL ---- The pot
+    // (to 25,000,000) could not sit under the 1,000,000-a-day ledger and a
+    // rate bound cannot tell a forged five diamonds from a real one, so the
+    // rollSlotsJackpot function draws it and pays with the Admin SDK;
+    // slotsGrandWins/slotsGrandAt have no self-update clause. THE STAKE below
+    // is what the draw is paid for: the phone debits at least slotsLastBet
+    // BEFORE spinning, at server time, and the function rolls only for a
+    // stamp newer than its last roll. docs/firestore-rules-notes.md#slots.
     function isValidSlotsBet(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let bet = after.get('slotsLastBet', 0);
@@ -3689,16 +3646,10 @@ service cloud.firestore {
     function roomWriteOk() {
       return request.auth != null && roomHostOk() && roomPresenceOk();
     }
-    // -- WHO MAY WRITE A ROOM, AND WHAT ----
-    // The rooms were `allow update` to any signed-in player, whole document:
-    // a player not on turn could rewrite the deck, every hand and the scores.
-    // Rooms pay no coins, so that was accepted as "cheating within the game"
-    // - until the site was about to be posted publicly. There is no server
-    // to judge a move, so the rules say WHO may write WHAT: the host anything
-    // (AI turns, deals, kicks, the reveal - the host's own honesty is the
-    // remainder), everybody else only the shapes a real client sends. The
-    // full list, and what stays open on purpose, is in
-    // docs/firestore-rules-notes.md#rooms.
+    // -- WHO MAY WRITE A ROOM, AND WHAT ---- Rooms were writable whole by any
+    // player; a player not on turn could rewrite the deck. No server judges
+    // a move, so these say WHO may write WHAT: the host anything, everybody
+    // else only the shapes a real client sends. docs/firestore-rules-notes.md#rooms.
     function isRoomHost() {
       return resource.data.get('hostUid', '') == request.auth.uid;
     }
@@ -3711,23 +3662,64 @@ service cloud.firestore {
     function gsB() { return resource.data.get('gameState', {}); }
     function gsA() { return request.resource.data.get('gameState', {}); }
     function gsKeys() { return gsA().diff(gsB()).affectedKeys(); }
+    // A lobby roster changes only by you joining (appended, own uid) or by
+    // somebody leaving (one fewer, a subset) - never a rename or a stranger.
+    function rosterJoinOrLeave(f) {
+      let b = resource.data.get(f, []); let a = request.resource.data.get(f, []);
+      return a == b
+        // Joining: everybody who was there, in order, then you.
+        || (a.size() == b.size() + 1 && b.concat([a[b.size()]]) == a
+            && a[b.size()].get('uid', '') == request.auth.uid)
+        || (a.size() == b.size() - 1 && b.hasAll(a));
+    }
+    // In-game seats: the same people in the same order with the same names,
+    // and the only entry that may change at all is your own (to AI on leave,
+    // back on return). Eight seats is the room's maximum; a rule cannot loop.
+    function seat(i) {
+      let b = gsB().get('players', []); let a = gsA().get('players', []);
+      return b.size() <= i
+        || (a[i].get('uid', '') == b[i].get('uid', '') && a[i].get('name', '') == b[i].get('name', '')
+            && (b[i].get('uid', '') == request.auth.uid || a[i] == b[i]));
+    }
+    function seatsOwnOnly() {
+      let b = gsB().get('players', []); let a = gsA().get('players', []);
+      return a.size() == b.size() && b.size() <= 8
+        && seat(0) && seat(1) && seat(2) && seat(3) && seat(4) && seat(5) && seat(6) && seat(7);
+    }
+    // A peek turns cards face up; it never changes what they are. The first
+    // version let a member write their own hand entry whole, which was a
+    // re-deal of any six cards they liked.
+    function card(i) {
+      let b = gsB().get('hands', {}).get(request.auth.uid, []); let a = gsA().get('hands', {}).get(request.auth.uid, []);
+      return a[i].diff(b[i]).affectedKeys().hasOnly(['faceUp']);
+    }
+    function ownPeekOnly() {
+      let bh = gsB().get('hands', {}); let ah = gsA().get('hands', {});
+      return bh.keys().hasAny([request.auth.uid])
+        && ah.diff(bh).affectedKeys().hasOnly([request.auth.uid])
+        && ah.get(request.auth.uid, []).size() == bh.get(request.auth.uid, []).size()
+        && bh.get(request.auth.uid, []).size() == 6
+        && card(0) && card(1) && card(2) && card(3) && card(4) && card(5)
+        && gsA().get('setupFlips', {}).diff(gsB().get('setupFlips', {})).affectedKeys().hasOnly([request.auth.uid]);
+    }
     // A non-host member of a card room: 1 lobby bookkeeping (own ready and
-    // leftPlayers; the roster while waiting), 2 the move on turn, 3 in setup
-    // a peek at OWN cards only, 4 leaving and coming back (own seat to AI and
-    // back - players only), 5 the last human out or the idle sweep closing it.
+    // leftPlayers; join or leave the roster while waiting), 2 the move on
+    // turn, 3 in setup a peek at OWN cards (face up only; the host moves the
+    // phase on), 4 leaving and coming back (own seat to AI and back, nothing
+    // else on the roster), 5 the last human out or the idle sweep closing it.
     function cardMemberOk() {
       return (roomKeys().hasOnly(['ready', 'presence', 'leftPlayers', 'players'])
           && ownEntriesOnly('ready') && ownEntriesOnly('leftPlayers')
-          && (!roomKeys().hasAny(['players']) || resource.data.get('status', '') == 'waiting'))
+          && (!roomKeys().hasAny(['players'])
+            || (resource.data.get('status', '') == 'waiting' && rosterJoinOrLeave('players'))))
         || (roomKeys().hasOnly(['gameState', 'lastActivityAt'])
           && gsB().get('currentPlayerUid', '') == request.auth.uid)
         || (roomKeys().hasOnly(['gameState'])
           && gsB().get('phase', '') == 'setup'
-          && gsKeys().hasOnly(['hands', 'setupFlips', 'phase', 'players'])
-          && gsA().get('hands', {}).diff(gsB().get('hands', {})).affectedKeys().hasOnly([request.auth.uid])
-          && gsA().get('setupFlips', {}).diff(gsB().get('setupFlips', {})).affectedKeys().hasOnly([request.auth.uid]))
+          && gsKeys().hasOnly(['hands', 'setupFlips', 'players'])
+          && ownPeekOnly() && seatsOwnOnly())
         || (roomKeys().hasOnly(['leftPlayers', 'gameState'])
-          && ownEntriesOnly('leftPlayers') && gsKeys().hasOnly(['players']))
+          && ownEntriesOnly('leftPlayers') && gsKeys().hasOnly(['players']) && seatsOwnOnly())
         || (roomKeys().hasOnly(['status', 'leftPlayers', 'cancelReason'])
           && ownEntriesOnly('leftPlayers')
           && request.resource.data.get('status', '') == 'cancelled');
@@ -3742,7 +3734,8 @@ service cloud.firestore {
       return roomWriteOk() && (isRoomHost() || roomKeys().hasOnly(['hostUid'])
         || (roomKeys().hasOnly(['ready', 'presence', 'loaded', 'players'])
           && ownEntriesOnly('ready') && ownEntriesOnly('loaded')
-          && (!roomKeys().hasAny(['players']) || resource.data.get('status', '') == 'waiting')));
+          && (!roomKeys().hasAny(['players'])
+            || (resource.data.get('status', '') == 'waiting' && rosterJoinOrLeave('players')))));
     }
     // HOSTING IS FOR MEMBERS. The client gates the golf, Five Crowns and Grand
     // Prix host screens, and Word Hunt's host button gated nothing - a guest
@@ -3816,7 +3809,11 @@ service cloud.firestore {
         && request.resource.data.get('hostUid', '') == resource.data.get('hostUid', '')
         && (isRoomHost()
           || (roomKeys().hasOnly(['loaded', 'ready', 'players'])
-            && ownEntriesOnly('loaded') && ownEntriesOnly('ready')));
+            && ownEntriesOnly('loaded') && ownEntriesOnly('ready')
+            // The roster only in the lobby, and only by joining or leaving:
+            // mid-round a dropped rival forced the reveal before they submitted.
+            && (!roomKeys().hasAny(['players'])
+              || (resource.data.get('phase', '') == 'lobby' && rosterJoinOrLeave('players')))));
       allow delete: if request.auth != null && resource.data.get('hostUid', '') == request.auth.uid;
     }
 
