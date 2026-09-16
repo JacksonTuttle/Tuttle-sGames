@@ -157,6 +157,9 @@ export default function WordHuntGame() {
   const guest = isGuest(user);
   const canDaily = can('daily', user);
   const [dailyPitch, setDailyPitch] = useState(false);
+  // "Guests shouldn't be able to see the shop or leaderboards." The board used
+  // to stay readable for guests as the pitch; now the pitch is the pitch.
+  const [lbPitch, setLbPitch] = useState(false);
   const [todayStr] = useState(todayDateStr); // frozen for the session — a midnight rollover mid-visit keeps the board consistent
   const [boardNonce, setBoardNonceState] = useState('');
   const [adminConfirm, setAdminConfirm] = useState(null); // 'scores' | 'board'
@@ -532,6 +535,10 @@ export default function WordHuntGame() {
   }, [bootState, lbDate]);
 
   const openLeaderboard = () => {
+    // Gated HERE, not only on the button: the leaderboard screen is reached
+    // only through this function, so a guest can no more get there by a
+    // second door than by the first.
+    if (!can('leaderboards', user)) { setLbPitch(true); return; }
     setLbDate(todayStr);
     setLbLoaded(false);
     setBootState('leaderboard');
@@ -936,10 +943,11 @@ export default function WordHuntGame() {
               : "Play Today's Board"}
           </button>
         )}
-        {/* The leaderboard stays readable for guests on purpose — seeing the
-            board they can't be on is the pitch. */}
-        <button className="dg-btn" style={{ marginBottom: 16 }} onClick={openLeaderboard}>
-          View Leaderboard
+        {/* The board used to stay readable for guests, as the pitch. The owner
+            asked for guests not to see leaderboards at all, so the button is
+            locked for a guest and opens the account pitch (openLeaderboard). */}
+        <button className={`dg-btn${guest ? ' guest-locked' : ''}`} style={{ marginBottom: 16 }} onClick={openLeaderboard}>
+          {guest ? '🔒 Leaderboard — Members Only' : 'View Leaderboard'}
         </button>
 
         {/* ── PLAY FOR FUN USED TO HAVE A CARD HERE ──────────────────────────
@@ -973,6 +981,13 @@ export default function WordHuntGame() {
         )}
       </div>
       {shareToast && <div className="dg-share-toast">Copied to clipboard!</div>}
+      {lbPitch && (
+        <div className="games-bonus-overlay" onClick={() => setLbPitch(false)}>
+          <div onClick={(e) => e.stopPropagation()}>
+            <GuestUpsell capability="leaderboards" onDismiss={() => setLbPitch(false)} />
+          </div>
+        </div>
+      )}
       {dailyPitch && (
         <div className="games-bonus-overlay" onClick={() => setDailyPitch(false)}>
           <div onClick={(e) => e.stopPropagation()}>

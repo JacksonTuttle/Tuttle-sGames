@@ -66,6 +66,9 @@ describe('can', () => {
     expect(can('account', guest)).toBe(false);
     // "Tuttle's Challenges should only be available to members, no guests."
     expect(can('challenges', guest)).toBe(false);
+    // "Guests shouldn't be able to see the shop or leaderboards."
+    expect(can('shop', guest)).toBe(false);
+    expect(can('leaderboards', guest)).toBe(false);
   });
 
   it('leaves the free taste of the app open to guests', () => {

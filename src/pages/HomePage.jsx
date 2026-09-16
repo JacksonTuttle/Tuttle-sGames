@@ -239,7 +239,13 @@ export default function HomePage() {
           ? <GuestUpsell capability="friends" page onDismiss={() => setTab("games")} />
           : <FriendsPage />)}
         {tab === "games" && <GamesPage onOpenSettings={() => setTab("settings")} />}
-        {tab === "shop" && <ShopPage />}
+        {/* "Guests shouldn't be able to see the shop." A guest used to browse
+            the whole catalogue with a zero balance and a banner. Same shape as
+            the Friends tab: the pitch in the tab's place, and dismissing it
+            moves the tab, because navigating home from home does nothing. */}
+        {tab === "shop" && (isGuest(auth.currentUser)
+          ? <GuestUpsell capability="shop" page onDismiss={() => setTab("games")} />
+          : <ShopPage />)}
         {tab === "settings" && <SettingsPage />}
         </Suspense>
       </div>

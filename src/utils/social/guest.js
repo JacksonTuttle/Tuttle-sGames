@@ -55,9 +55,17 @@ export const GUEST_LIMITS = {
     title: 'Create an account to add friends',
     reason: 'Friends, invites and messages are tied to an account. Create a free one to add people and challenge them directly.',
   },
+  shop: {
+    title: 'Create an account to visit the shop',
+    reason: 'The shop runs on coins, and guests don\'t have a coin balance. Create a free account to earn coins and spend them on looks, tags and loot boxes.',
+  },
   shopBuy: {
     title: 'Create an account to shop',
-    reason: 'Guests can browse, but coins need an account. Create a free one to start earning and spend them here.',
+    reason: 'Coins need an account. Create a free one to start earning and spend them here.',
+  },
+  leaderboards: {
+    title: 'Create an account to see the leaderboards',
+    reason: 'The daily boards rank members by their scores. Create a free account to post yours and see where you stand.',
   },
   earnCoins: {
     title: 'Create an account to earn coins',
