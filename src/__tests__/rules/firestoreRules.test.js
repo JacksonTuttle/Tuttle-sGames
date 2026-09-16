@@ -27,7 +27,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import fs from 'fs';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  doc, getDoc, setDoc, updateDoc, deleteDoc, increment, serverTimestamp,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, increment, serverTimestamp, deleteField,
   arrayUnion, arrayRemove, collection, query, where, limit, getDocs, writeBatch,
 } from 'firebase/firestore';
 
@@ -6865,17 +6865,24 @@ describe('who may write a room, and what', () => {
    */
   const ROOM = 'CARD01';
   const HOST = 'host1';
+  /** Six face-down cards, the way dealMultiplayer lays them. */
+  const hand = (v) => Array.from({ length: 6 }, (_, i) => ({ value: `${v}${i}`, suit: 's', faceUp: false }));
+  const ROSTER = [{ uid: HOST, name: 'H' }, { uid: PLAYER, name: 'P' }, { uid: OTHER, name: 'O' }];
+  const SEATS = [{ uid: HOST, name: 'H', isAI: false }, { uid: PLAYER, name: 'P', isAI: false }, { uid: OTHER, name: 'O', isAI: false }];
   const playing = (over = {}) => ({
     code: ROOM, hostUid: HOST, status: 'playing',
-    players: [{ uid: HOST, name: 'H' }, { uid: PLAYER, name: 'P' }, { uid: OTHER, name: 'O' }],
+    players: ROSTER,
     ready: {}, presence: {}, leftPlayers: {},
     gameState: {
       phase: 'playing', currentPlayerUid: PLAYER, round: 1,
-      hands: { [HOST]: [1], [PLAYER]: [2], [OTHER]: [3] }, setupFlips: { [HOST]: 2, [PLAYER]: 2, [OTHER]: 2 },
-      deck: [9, 8], discard: [7], players: [{ uid: HOST }, { uid: PLAYER }, { uid: OTHER }],
+      hands: { [HOST]: hand('h'), [PLAYER]: hand('p'), [OTHER]: hand('o') }, setupFlips: { [HOST]: 2, [PLAYER]: 2, [OTHER]: 2 },
+      deck: [9, 8], discard: [7], players: SEATS,
     },
     ...over,
   });
+  const setup = () => playing({ gameState: { ...playing().gameState, phase: 'setup', setupFlips: { [HOST]: 2, [PLAYER]: 0, [OTHER]: 0 } } });
+  /** OTHER's hand with card `idx` turned face up - the peek. */
+  const peeked = (idx) => hand('o').map((c, i) => (i === idx ? { ...c, faceUp: true } : c));
 
   it('A PLAYER NOT ON TURN CANNOT TOUCH THE GAME; the player on turn and the host can', async () => {
     for (const col of ['golfRooms', 'fivecrownRooms']) {
@@ -6899,9 +6906,19 @@ describe('who may write a room, and what', () => {
     expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`ready.${PLAYER}`]: true }),
       'a member readied somebody else').toBe('denied');
     expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`presence.${OTHER}`]: 5 })).toBe('allowed');
-    // The roster: join and leave while waiting, never once the cards are out.
-    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { players: [{ uid: HOST, name: 'H' }] }),
+    // The roster: join (appended, under your own uid) and leave (one fewer)
+    // while waiting - never a rename, never a stranger, never mid-game. The
+    // review of the first version rewrote the lobby roster whole.
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { players: [ROSTER[0], ROSTER[1]] }),
       'a member could not leave the lobby').toBe('allowed');
+    await seed('golfRooms', ROOM, playing({ status: 'waiting', players: [ROSTER[0], ROSTER[1]] }));
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { players: [ROSTER[0], ROSTER[1], { uid: OTHER, name: 'Me' }] }),
+      'a member could not join the lobby').toBe('allowed');
+    await seed('golfRooms', ROOM, playing({ status: 'waiting', players: [ROSTER[0], ROSTER[1]] }));
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { players: [ROSTER[0], ROSTER[1], { uid: 'ghost', name: 'G' }] }),
+      'a member seated a stranger').toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { players: [ROSTER[0], { uid: PLAYER, name: 'Loser' }] }),
+      'a member renamed a rival').toBe('denied');
     await seed('golfRooms', ROOM, playing());
     expect(await attempt(as(OTHER), 'golfRooms', ROOM, { players: [{ uid: OTHER, name: 'O' }] }),
       'a member rewrote the roster mid-game').toBe('denied');
@@ -6909,25 +6926,51 @@ describe('who may write a room, and what', () => {
       'the host could not kick').toBe('allowed');
   });
 
-  it('IN SETUP A PLAYER MAY PEEK AT THEIR OWN CARDS, and nobody else\'s', async () => {
-    const setup = () => playing({ gameState: { ...playing().gameState, phase: 'setup', setupFlips: { [HOST]: 2, [PLAYER]: 0, [OTHER]: 0 } } });
+  it('IN SETUP A PLAYER MAY TURN THEIR OWN CARDS FACE UP - never change them, never anybody else\'s', async () => {
     await seed('golfRooms', ROOM, setup());
-    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { 'gameState.hands': { [HOST]: [1], [PLAYER]: [2], [OTHER]: [3, 3] }, 'gameState.setupFlips': { [HOST]: 2, [PLAYER]: 0, [OTHER]: 1 } }),
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`gameState.hands.${OTHER}`]: peeked(2), [`gameState.setupFlips.${OTHER}`]: 1 }),
       'a player could not peek at their own cards').toBe('allowed');
     await seed('golfRooms', ROOM, setup());
-    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { 'gameState.hands': { [HOST]: [1], [PLAYER]: [5, 5], [OTHER]: [3] } }),
+    // THE RE-DEAL. The first version let a member write their own entry
+    // whole: six cards of their choosing, repeatable. Found by the review.
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`gameState.hands.${OTHER}`]: hand('ace') }),
+      'a player dealt themselves a hand').toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`gameState.hands.${OTHER}`]: peeked(0).slice(0, 5) }),
+      'a player shortened their hand').toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { 'gameState.hands.stranger9': hand('x') }),
+      'a player seated a hand under a uid that was never dealt').toBe('denied');
+    expect(await attempt(as('stranger9'), 'golfRooms', ROOM, { 'gameState.hands.stranger9': hand('x') }),
+      'a stranger dealt themselves in').toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`gameState.hands.${PLAYER}`]: hand('ace') }),
       "a player changed somebody else's hand in setup").toBe('denied');
     expect(await attempt(as(OTHER), 'golfRooms', ROOM, { 'gameState.deck': [1] }),
       'a player touched the deck in setup').toBe('denied');
-    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { 'gameState.setupFlips': { [HOST]: 2, [PLAYER]: 2, [OTHER]: 0 } }),
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`gameState.setupFlips.${PLAYER}`]: 2 }),
       "a player flipped somebody else's cards for them").toBe('denied');
+    // The phase is the host's to move: a non-host skipping everyone's peek
+    // was an information edge. The host effect advances it.
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`gameState.hands.${OTHER}`]: peeked(2), [`gameState.setupFlips.${OTHER}`]: 1, 'gameState.phase': 'playing' }),
+      'a non-host moved the phase on').toBe('denied');
+    expect(await attempt(as(HOST), 'golfRooms', ROOM, { 'gameState.phase': 'playing' }),
+      'the host could not move the phase on').toBe('allowed');
   });
 
   it('leaving hands your own seat to AI and nothing else; the last human out closes the room', async () => {
     await seed('golfRooms', ROOM, playing());
-    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`leftPlayers.${OTHER}`]: true, 'gameState.players': [{ uid: OTHER, isAI: true }] }),
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`leftPlayers.${OTHER}`]: true, 'gameState.players': [SEATS[0], SEATS[1], { ...SEATS[2], isAI: true, wasHuman: true }] }),
       'a member could not leave').toBe('allowed');
     await seed('golfRooms', ROOM, playing());
+    // THE ROSTER REWRITE. Golf's winner is the minimum over gameState.players,
+    // so dropping rivals won every game; a renamed rival is the name-forgery
+    // the chat rules were hardened against. Found by the review.
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`leftPlayers.${OTHER}`]: false, 'gameState.players': [SEATS[2]] }),
+      'a member dropped their rivals from the game').toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`leftPlayers.${OTHER}`]: false, 'gameState.players': [SEATS[0], { ...SEATS[1], name: 'Loser' }, SEATS[2]] }),
+      'a member renamed a rival').toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`leftPlayers.${OTHER}`]: false, 'gameState.players': [SEATS[0], { ...SEATS[1], isAI: true }, SEATS[2]] }),
+      "a member handed a rival's seat to AI").toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`leftPlayers.${OTHER}`]: false, 'gameState.players': [SEATS[2], SEATS[1], SEATS[0]] }),
+      'a member reordered the seats').toBe('denied');
     expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`leftPlayers.${OTHER}`]: true, 'gameState.deck': [1] }),
       'leaving was a way to touch the deck').toBe('denied');
     expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`leftPlayers.${PLAYER}`]: true }),
@@ -7008,16 +7051,40 @@ describe('word hunt friends rooms', () => {
       'a non-host advanced the room').toBe('denied');
     expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { boardSeed: 'mine' }),
       'a non-host reseeded the board').toBe('denied');
-    expect(await attempt(as(PLAYER), 'wordHuntRooms', ROOM, { phase: 'playing' }),
-      'the host could not advance').toBe('allowed');
     expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { [`ready.${OTHER}`]: true, [`loaded.${OTHER}`]: true }),
       'a member could not ready up').toBe('allowed');
     expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { [`ready.${PLAYER}`]: true }),
       "a member readied somebody else").toBe('denied');
+    // Joining is a lobby write, so it comes before the host deals: the first
+    // draft advanced the room first and then wondered why the join was refused.
     expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { players: [{ uid: OTHER, name: 'O' }] }),
       'a member could not join the roster').toBe('allowed');
+    expect(await attempt(as(PLAYER), 'wordHuntRooms', ROOM, { phase: 'playing' }),
+      'the host could not advance').toBe('allowed');
     expect(await attempt(env.unauthenticatedContext().firestore(),
       'wordHuntRooms', ROOM, { [`ready.${OTHER}`]: true })).toBe('denied');
+  });
+
+  it('THE ROSTER IS THE LOBBY\'S - mid-round a dropped rival forced the reveal before they submitted', async () => {
+    // Found by the review of the first version: the roster was writable at
+    // any phase, and revealRoom fires once every listed player is done.
+    const roster = [{ uid: PLAYER, name: 'P' }, { uid: OTHER, name: 'O' }, { uid: 'third', name: 'T' }];
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'playing', loaded: {}, ready: {}, players: roster });
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { players: [roster[0], roster[1]] }),
+      'a member dropped a rival mid-round').toBe('denied');
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { players: [roster[0], { uid: OTHER, name: 'Winner' }, roster[2]] }),
+      'a member renamed themselves mid-round').toBe('denied');
+    // Leaving mid-round takes only your own flags (leaveRoom skips the roster).
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { [`loaded.${OTHER}`]: deleteField(), [`ready.${OTHER}`]: deleteField() }),
+      'a member could not leave mid-round').toBe('allowed');
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'lobby', loaded: {}, ready: {}, players: roster });
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { players: [roster[0], roster[2]] }),
+      'a member could not leave the lobby').toBe('allowed');
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'lobby', loaded: {}, ready: {}, players: roster });
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { players: [roster[0], { uid: 'third', name: 'Loser' }, roster[1]] }),
+      'a member renamed a rival in the lobby').toBe('denied');
+    expect(await attempt(as(PLAYER), 'wordHuntRooms', ROOM, { players: [roster[0]] }),
+      'the host could not clear the lobby').toBe('allowed');
   });
 
   it('REFUSES AN ENTRY WRITTEN UNDER SOMEBODY ELSE\'S NAME', async () => {

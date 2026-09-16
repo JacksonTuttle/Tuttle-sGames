@@ -245,9 +245,28 @@ export default function GolfMultiplayerGame() {
       );
       const newGs = { ...flippedGs, players: newPlayers };
       const allDone = curPlayers.every(p => (newGs.setupFlips[p.uid] || 0) >= 2);
-      t.update(roomRef, { gameState: { ...newGs, phase: allDone ? 'playing' : 'setup' } });
+      // THE HOST MOVES THE PHASE ON, nobody else. A non-host's setup write is
+      // allowed by the rules only for their own cards (face up, never
+      // re-dealt) and their own seat; a phase change in it is refused, so a
+      // non-host leaves the phase alone and the host's effect below advances
+      // it the moment every peek is in.
+      const host = roomDataRef.current?.hostUid === myUid;
+      t.update(roomRef, { gameState: { ...newGs, phase: allDone && host ? 'playing' : cur.phase } });
     });
-  }, [roomRef, players]);
+  }, [roomRef, players, myUid]);
+
+  // The host advances setup -> playing once every seat has peeked. This used
+  // to be written by whoever made the last peek, which the rules no longer
+  // let a non-host do (see runSetupAutoFlip).
+  useEffect(() => {
+    if (!isHost || gs?.phase !== 'setup') return;
+    // gameState.players is set by the deal that starts setup, so there is no
+    // fallback to the lobby roster here - and none wanted, because the lobby
+    // roster is a `||` expression the lint gate refuses as an effect dep.
+    const seats = gs.players || [];
+    const all = seats.length > 0 && seats.every(p => (gs.setupFlips?.[p.uid] || 0) >= 2);
+    if (all) updateDoc(roomRef, { 'gameState.phase': 'playing' }).catch(() => {});
+  }, [isHost, gs?.phase, gs?.setupFlips, gs?.players, roomRef]);
 
   useEffect(() => {
     if (!gs || gs.phase !== 'setup' || !gs.setupStartedAt) return;
@@ -490,16 +509,17 @@ export default function GolfMultiplayerGame() {
       const myFlips = (cur.setupFlips?.[myUid] || 0) + 1;
       const newFlips = { ...cur.setupFlips, [myUid]: myFlips };
       const allDone = curPlayers.every(p => (newFlips[p.uid] || 0) >= 2);
+      // Phase: the host's to move (see runSetupAutoFlip and the effect after it).
       t.update(roomRef, {
         gameState: {
           ...cur,
           hands: { ...cur.hands, [myUid]: newHand },
           setupFlips: newFlips,
-          phase: allDone ? 'playing' : 'setup',
+          phase: allDone && isHost ? 'playing' : cur.phase,
         },
       });
     });
-  }, [gs, myUid, players, roomRef]);
+  }, [gs, myUid, players, roomRef, isHost]);
 
   // ── DRAW FROM DECK ────────────────────────────────────────────────────────
   const handleDrawDeck = useCallback(async () => {

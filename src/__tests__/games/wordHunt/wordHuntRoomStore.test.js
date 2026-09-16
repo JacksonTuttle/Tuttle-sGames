@@ -209,3 +209,31 @@ describe('the host closes the room mid-write', () => {
       .rejects.toThrow('Missing or insufficient permissions.');
   });
 });
+
+describe('leaving mid-round', () => {
+  // The rules let a non-host change the roster only in the lobby: mid-round a
+  // dropped rival forced the reveal before they had submitted (found by the
+  // security review). So a leaver mid-round takes only their own flags, and
+  // the reveal waits its grace for them like any straggler. In the lobby the
+  // roster still shrinks, or the lobby would show a ghost.
+  const room = (phase) => ({
+    exists: () => true,
+    data: () => ({ phase, players: [{ uid: 'ann', name: 'A' }, { uid: 'bo', name: 'B' }] }),
+  });
+
+  it('TAKES ONLY YOUR OWN FLAGS - the roster is not written', async () => {
+    mockGetDoc.mockResolvedValueOnce(room('playing'));
+    await store.leaveRoom('NS7A5T', 'bo', false);
+    const payload = mockUpdateDoc.mock.calls[0][1];
+    expect(payload, 'the roster was written mid-round').not.toHaveProperty('players');
+    expect(payload['loaded.bo']).toBe('__delete__');
+    expect(payload['ready.bo']).toBe('__delete__');
+  });
+
+  it('in the lobby the roster shrinks as before', async () => {
+    mockGetDoc.mockResolvedValueOnce(room('lobby'));
+    await store.leaveRoom('NS7A5T', 'bo', false);
+    const payload = mockUpdateDoc.mock.calls[0][1];
+    expect(payload.players).toEqual([{ uid: 'ann', name: 'A' }]);
+  });
+});

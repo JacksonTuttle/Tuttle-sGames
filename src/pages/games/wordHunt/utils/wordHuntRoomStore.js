@@ -358,6 +358,12 @@ export async function leaveRoom(code, uid, isHost) {
   const snap = await getDoc(roomRef(code));
   if (!snap.exists()) return undefined;
   const players = (snap.data().players || []).filter(p => p.uid !== uid);
+  // THE ROSTER IS THE LOBBY'S. Mid-round the rules refuse a non-host's
+  // `players` write - a dropped rival used to force the reveal before they
+  // had submitted - so a leaver mid-round takes only their own flags and
+  // entry with them, and the reveal waits its grace for them like any
+  // straggler. In the lobby the roster shrinks as before.
+  const inLobby = (snap.data().phase || 'lobby') === 'lobby';
   await deleteDoc(doc(entriesRef(code), uid)).catch(() => {});
   // Their `ready` goes with them. Leaving it behind would be harmless for the
   // loaded barrier (which only ever waits on current players) but not for the
@@ -370,7 +376,7 @@ export async function leaveRoom(code, uid, isHost) {
   // — `await leaveRoom(…); navigate('/home')` — never reached the navigate, so
   // the leaver stayed put and the app reported a fault at itself.
   return updateDoc(roomRef(code), {
-    players,
+    ...(inLobby ? { players } : {}),
     [`loaded.${uid}`]: deleteField(),
     [`ready.${uid}`]: deleteField(),
   }).catch(goneOrThrow);

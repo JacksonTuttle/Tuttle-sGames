@@ -132,3 +132,83 @@ padded for headroom. A forged payout can now at most swing a balance by
 that much in one round instead of minting any number at will, and - since
 `bal` is the TARGET's balance - nobody can inflate (or drain beyond zero)
 somebody else's account either.
+
+## loot boxes — a paid box can never leave you with more coins than you started
+
+`isValidLootBoxOpen` used to read `dCoins >= -1500000 && dCoins <= 3000000` -
+the dearest box's price at one end and the dearest box's reward CEILING at
+the other. Nothing anywhere required the two to be related, and nothing
+required an item to be granted at all, so the cheapest exploit in the whole
+app was a bare `updateDoc` that bumped `lootOpens` by one, set
+`lootLastOpenAt` to the server clock and added 3,000,000 coins, granting
+nothing. Once every 3 seconds, forever: sixty million a minute out of a
+browser console.
+
+It cannot be fixed by checking the payout instead. The only write that can
+pay coins is a DUPLICATE, and a duplicate is the one outcome that names
+nothing: the inventory does not change, so there is no id in the write for
+a rule to price. Pricing it would need `shopItemPrices()`, which is 199
+entries and already blew this path past Firestore's 1000-expression ceiling
+once. There is no check available here. There is only a bound.
+
+So the bound moved into the game. `rollLootBox` now refunds a duplicate at
+`min(item.price, tier.price)` rather than the item's full price, which makes
+"a paid open never pays out more than it cost" true of the game and
+therefore checkable as `dCoins <= 0`. That is a real nerf: on a tier you
+have COMPLETED - the only state that can still produce a duplicate at all,
+because `reachUpItems` hands over a missing item otherwise - a lucky
+duplicate used to be able to pay back more than the box cost. It no longer
+can. The trade is that a loot box has stopped being a coin faucet of any
+size.
+
+## slots — the grand tier is no longer a client write at all
+
+It used to be `isValidJackpotGrandWin`: the client wrote itself the live
+pot's amount, reset the pot, and the rule bounded it to one win a day. That
+was the hole the 2026-09-14 sweep could not close from a rule. The pot
+climbs to 25,000,000 and the daily gambling ledger caps a day at 1,000,000,
+so the grand tier could not sit under the one bound that cannot be
+compounded past - and a rate bound cannot tell a forged "five diamonds"
+from a real one, because both are just a browser saying so. Any player who
+wrote the claim was paid the pot, once a day, for ever.
+
+So the browser no longer decides it. The `rollSlotsJackpot` Cloud Function
+draws the tier, pays it with the Admin SDK (which bypasses these rules),
+and resets the pot - and `slotsGrandWins`/`slotsGrandAt` stay on
+`protectedUserFields` with no self-update clause, so a client write of them
+is refused outright. See `functions/lib/slotsJackpotRoll.js`.
+
+The stake the server's draw is paid for: a free draw would be a free
+lottery ticket at the pot. So the phone takes the spin's cost BEFORE
+spinning, in `isValidSlotsBet`, and the function refuses to roll unless the
+stamp it writes there is newer than its own last roll. `slotsLastBet` is
+the base bet the odds scale on, and the debit must be at LEAST that
+(`dCoins <= -bet`): a boost or a bought feature costs more than the bet, an
+ordinary spin exactly the bet, and none can claim a higher bet than the
+coins that actually left. It rides the daily gambling ledger like every
+other casino write - a stake is a loss, so it only ever pulls `gambNet`
+down.
+
+## rooms, second pass — what the review of the first version found
+
+Three shapes in the first version let a non-host change a game's outcome,
+and each is now pinned by an emulator case:
+
+- The setup peek allowed any change to your own `hands` entry, which is a
+  re-deal of any six cards you like. Now each of the six cards may change
+  only in `faceUp`, the entry must already exist and keep its size, and the
+  phase is the host's to move (a host effect advances setup -> playing).
+- The leave shape allowed any change to `gameState.players`, which removes
+  rivals (golf's winner is the minimum over that list) or renames them. Now
+  the seats must be the same people in the same order with the same names,
+  and only your own entry may change at all.
+- Word Hunt's roster was writable at any phase, and a dropped rival forced
+  the reveal before they submitted. Now the roster changes only in the
+  lobby, and only by joining (appended last, under your own uid) or leaving
+  (one fewer, a subset). The card and race lobbies got the same
+  join-or-leave shape. A leaver mid-round takes only their own flags.
+
+Still open, and stated bigger than before: the player ON TURN may replace
+the whole game state - every hand, every score, the turn back to themselves
+- and in Grand Prix a racer may write their own finish time. Both are the
+person on turn cheating their own game, and both need a server.
