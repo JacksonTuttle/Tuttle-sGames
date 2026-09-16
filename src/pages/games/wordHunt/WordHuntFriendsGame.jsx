@@ -83,8 +83,32 @@ export default function WordHuntFriendsGame() {
   const myUid = user?.uid;
   const myName = user?.displayName || 'Player';
 
-  const [code, setCode] = useState(codeFromUrl ? codeFromUrl.toUpperCase() : null);
-  const [room, setRoom] = useState(null);
+  /**
+   * THE URL WINS, EVERY RENDER. This used to be `useState(codeFromUrl)` - the
+   * URL read once, at mount. A host's own screen has no code in the URL at
+   * all (createRoom puts it in state, at /word-hunt/friends), and both that
+   * route and /word-hunt/friends/lobby/:code render this one component, so
+   * when a host accepted an invite to somebody else's room the URL moved to
+   * the other room and the screen did not: it kept showing the room they
+   * were hosting. "When a player is in a room that they hosted and they get
+   * an invite to join another game they couldn't join." The code is derived
+   * now - the URL's when there is one, the hosted one otherwise - so a route
+   * change is a room change.
+   */
+  const [hostedCode, setHostedCode] = useState(null);
+  const code = codeFromUrl ? codeFromUrl.toUpperCase() : hostedCode;
+  /**
+   * The room, but only if it is THIS code's. The listener for the old room is
+   * unsubscribed when the code changes, but the state it last set is still
+   * here until the new room's first snapshot lands - and `isHost` read off
+   * it would be true for a room you were only invited to. Every snapshot is
+   * tagged with the code it was streamed for and a mismatch reads as "not
+   * loaded yet", which is the truth.
+   */
+  const [roomState, setRoom] = useState(null);
+  const room = roomState && roomState._for === code ? roomState : null;
+  const navigateRef = useRef(navigate);
+  useEffect(() => { navigateRef.current = navigate; }, [navigate]);
   const [entries, setEntries] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -138,12 +162,47 @@ export default function WordHuntFriendsGame() {
   useEffect(() => {
     if (!code) return undefined;
     const a = listenRoom(code, (data) => {
-      if (!data) { setRoom(null); setCode(null); setError('The host closed the room.'); return; }
-      setRoom(data);
+      if (!data) {
+        setRoom(null); setHostedCode(null); setError('The host closed the room.');
+        // A room that came from the URL has to leave the URL too, or the
+        // derived code would put the closed room straight back. Through a
+        // ref: `navigate` is not a stable identity under every router, and
+        // as a dependency here it re-subscribed the room on every render.
+        if (codeFromUrl) navigateRef.current('/word-hunt/friends', { replace: true });
+        return;
+      }
+      setRoom({ ...data, _for: code });
     });
     const b = listenEntries(code, setEntries);
     return () => { a(); b(); };
-  }, [code]);
+  }, [code, codeFromUrl]);
+
+  /**
+   * A HOST WHO ACCEPTS AN INVITE CLOSES THE ROOM THEY WERE HOSTING. A Word
+   * Hunt room does not migrate (see leaveRoom), so leaving one as host by any
+   * door closes it - the back button says so in a confirm. Accepting an
+   * invite is a door with no confirm, and without this it left the old room
+   * open with a host who was never coming back and a lobby that could not
+   * start. Keyed on the code CHANGING, not on unmount: StrictMode mounts,
+   * cleans up and mounts again in development, and a cleanup that closed
+   * rooms would close every room the moment it opened there.
+   */
+  const prevRoomRef = useRef({ code: null, host: false });
+  // Only while the code is still the one the flag is about: on the render
+  // that changes the code, `room` is already null (its snapshot is tagged
+  // for the old code) and isHost reads false - and this effect runs before
+  // the one below, so without the guard it would erase "was host" just
+  // before it was needed.
+  useEffect(() => {
+    if (prevRoomRef.current.code === code) prevRoomRef.current.host = isHost;
+  }, [isHost, code]);
+  useEffect(() => {
+    const prev = prevRoomRef.current;
+    if (prev.code && prev.code !== code && prev.host && myUid) {
+      leaveRoom(prev.code, myUid, true).catch(() => {});
+    }
+    prevRoomRef.current = { code, host: false };
+  }, [code, myUid]);
 
   useEffect(() => {
     if (!myUid || !code) return undefined;
@@ -176,7 +235,7 @@ export default function WordHuntFriendsGame() {
     if (!myUid) return;
     if (!can('hostRoom')) { setUpsell('hostRoom'); return; }
     setBusy(true); setError('');
-    try { setCode(await createRoom(myUid, myName)); }
+    try { setHostedCode(await createRoom(myUid, myName)); }
     catch { setError('Could not open a room. Check your connection.'); }
     setBusy(false);
   };

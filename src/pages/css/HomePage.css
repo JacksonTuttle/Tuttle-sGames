@@ -164,7 +164,15 @@
   border-radius: 18px;
   font-size: 0.9rem;
   font-weight: 500;
-  z-index: 300;
+  /* ABOVE EVERY GAME. This toast carries invites and friend requests onto
+     every screen, and at 300 it sat under the card games' banners (320), the
+     casino tables' overlays (900) and a dragged Five Crowns card (999): an
+     invite arriving mid-game was announced by its ping and hidden by the
+     game. Above the tutorial bubble (1400) too, because an invite is the one
+     thing worth interrupting a first visit for; below the update banner
+     (3000), which is the one thing more urgent. toastAboveGames.test.js
+     reads this number against every game stylesheet. */
+  z-index: 1450;
   max-width: 88vw;
   display: flex;
   align-items: center;
