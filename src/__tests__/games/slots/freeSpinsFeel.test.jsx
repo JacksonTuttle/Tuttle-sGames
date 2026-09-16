@@ -19,7 +19,7 @@ import { useEffect } from 'react';
 
 const h = vi.hoisted(() => ({
   spins: [], coins: 500000, freeSpinsSeen: 0, jackpotWins: [],
-  pickEmOnFreeSpin: 0, pickEmCoins: 0, pickEmDelay: 10, baseCoins: false, refuseNext: false, lastLineWin: 0, endTotal: 0, tierOnFreeSpin: 0, freeSpinBase: 0, seenText: new Set(), spinsAtCard: -1, bonusText: '', panelMax: 0, caps: new Set(), cardSub: '',
+  pickEmOnFreeSpin: 0, pickEmCoins: 0, pickEmDelay: 10, baseCoins: false, refuseNext: false, lastLineWin: 0, endTotal: 0, tierOnFreeSpin: 0, freeSpinBase: 0, triggerWin: null, seenText: new Set(), spinsAtCard: -1, bonusText: '', panelMax: 0, caps: new Set(), cardSub: '',
 }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }));
@@ -66,6 +66,13 @@ vi.mock('../../../pages/games/slots/utils/gameLogic', async (io) => {
     // `baseCoins` lets a bought spin carry the coin bonus as well.
     evaluateSpin: (grid, bet) => {
       const out = real.evaluateSpin(grid, bet);
+      // `triggerWin` pins the bought spin's own line win. The reels are real
+      // and random here, so left alone that spin pays 0 most of the time and
+      // 1 or 6 the rest - and it SEEDS the round (startFreeSpins opens
+      // `accrued` with it), so any case that expects the round's settlement
+      // to the coin has to pin it. The resume case failed CI on exactly that:
+      // "expected 183 to be 182", and 188 the next run.
+      if (h.triggerWin !== null) Object.assign(out, { totalWin: h.triggerWin });
       h.lastLineWin = out.totalWin;            // so a settlement can be checked to the coin
       return { ...out, pickEmTriggered: !!h.baseCoins, jackpotLevel: null, jackpotCount: 0 };
     },
@@ -123,7 +130,7 @@ const settle = async (ms) => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  h.spins = []; h.freeSpinsSeen = 0; h.pickEmOnFreeSpin = 0; h.pickEmCoins = 0; h.tierOnFreeSpin = 0; h.freeSpinBase = 0; h.pickEmDelay = 10; h.baseCoins = false; h.refuseNext = false; h.lastLineWin = 0; h.endTotal = 0; localStorage.clear(); h.jackpotWins = []; h.seenText = new Set(); h.spinsAtCard = -1; h.bonusText = ''; h.panelMax = 0; h.caps = new Set(); h.cardSub = '';
+  h.spins = []; h.freeSpinsSeen = 0; h.pickEmOnFreeSpin = 0; h.pickEmCoins = 0; h.tierOnFreeSpin = 0; h.freeSpinBase = 0; h.triggerWin = null; h.pickEmDelay = 10; h.baseCoins = false; h.refuseNext = false; h.lastLineWin = 0; h.endTotal = 0; localStorage.clear(); h.jackpotWins = []; h.seenText = new Set(); h.spinsAtCard = -1; h.bonusText = ''; h.panelMax = 0; h.caps = new Set(); h.cardSub = '';
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -236,10 +243,15 @@ const settleCount = () => h.spins.length;
 
 describe('leaving in the middle of a bonus', () => {
   it('RESUMES THE FREE SPINS WHERE THEY STOPPED, and settles the round once, for what it earned', async () => {
-    // Every free spin pays a known 20 (10 doubled), so the round is worth
-    // exactly 200 and the settlement, net of the 18-coin buy, is 182. That
-    // figure is what proves the resumed round kept what it had won before
-    // the player left, did not replay a spin, and still paid its stake.
+    // The bought spin pays a known 7 and every free spin a known 20 (10
+    // doubled), so the round is worth exactly 207 and the settlement, net of
+    // the 18-coin buy, is 189. That figure is what proves the resumed round
+    // kept what it had won before the player left - the trigger's own win
+    // included, which is what seeds `accrued` - did not replay a spin, and
+    // still paid its stake. The trigger's win used to be left to the real
+    // reels, and the case expected 182 as if it were always 0: it was 1 or 6
+    // about two runs in five, and the rules deploy failed on it.
+    h.triggerWin = 7;
     h.freeSpinBase = 10;
     render(<SlotsGame />);
     await settle(0);
@@ -260,8 +272,8 @@ describe('leaving in the middle of a bonus', () => {
     expect(h.freeSpinsSeen, 'the round started over instead of resuming').toBeLessThanOrEqual(11);
     expect(h.freeSpinsSeen).toBeGreaterThanOrEqual(10);
     expect(settleCount(), 'the round did not settle exactly once').toBe(1);
-    expect(h.spins[0], 'the resumed round did not pay what it earned, net of its stake').toBe(10 * 20 - 18);
-    expect(h.endTotal, 'the closing card does not say the round\'s total').toBe(200);
+    expect(h.spins[0], 'the resumed round did not pay what it earned, net of its stake').toBe(7 + 10 * 20 - 18);
+    expect(h.endTotal, 'the closing card does not say the round\'s total').toBe(207);
     expect(localStorage.getItem('slotsBonusResume:me'), 'a settled round was left on the device').toBeNull();
   });
 
