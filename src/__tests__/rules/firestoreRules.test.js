@@ -6853,6 +6853,111 @@ describe('room chat', () => {
   });
 });
 
+describe('who may write a room, and what', () => {
+  /**
+   * The rooms were `allow update` to any signed-in player, whole document, so
+   * a player not on turn could rewrite the deck, every hand and the scores -
+   * accepted for a family as "cheating within the game", not for a public
+   * site. There is no server to judge a move; these say WHO may write WHAT.
+   * The host may write anything. A non-host may write only the shapes a real
+   * client sends, each pinned below against the one thing it must not open.
+   * docs/firestore-rules-notes.md#rooms has the full list.
+   */
+  const ROOM = 'CARD01';
+  const HOST = 'host1';
+  const playing = (over = {}) => ({
+    code: ROOM, hostUid: HOST, status: 'playing',
+    players: [{ uid: HOST, name: 'H' }, { uid: PLAYER, name: 'P' }, { uid: OTHER, name: 'O' }],
+    ready: {}, presence: {}, leftPlayers: {},
+    gameState: {
+      phase: 'playing', currentPlayerUid: PLAYER, round: 1,
+      hands: { [HOST]: [1], [PLAYER]: [2], [OTHER]: [3] }, setupFlips: { [HOST]: 2, [PLAYER]: 2, [OTHER]: 2 },
+      deck: [9, 8], discard: [7], players: [{ uid: HOST }, { uid: PLAYER }, { uid: OTHER }],
+    },
+    ...over,
+  });
+
+  it('A PLAYER NOT ON TURN CANNOT TOUCH THE GAME; the player on turn and the host can', async () => {
+    for (const col of ['golfRooms', 'fivecrownRooms']) {
+      await seed(col, ROOM, playing());
+      expect(await attempt(as(OTHER), col, ROOM, { 'gameState.deck': [1] }),
+        `${col}: a player not on turn rewrote the deck`).toBe('denied');
+      expect(await attempt(as(OTHER), col, ROOM, { 'gameState.hands': { [OTHER]: [10, 10] } }),
+        `${col}: a player not on turn dealt themselves a hand`).toBe('denied');
+      expect(await attempt(as(OTHER), col, ROOM, { 'gameState.currentPlayerUid': OTHER }),
+        `${col}: a player not on turn took the turn`).toBe('denied');
+      expect(await attempt(as(PLAYER), col, ROOM, { 'gameState.deck': [1], 'gameState.currentPlayerUid': OTHER, lastActivityAt: 1 }),
+        `${col}: the player on turn could not move`).toBe('allowed');
+      expect(await attempt(as(HOST), col, ROOM, { 'gameState.deck': [1], 'gameState.hands': { [OTHER]: [4] } }),
+        `${col}: the host could not play an AI turn or deal`).toBe('allowed');
+    }
+  });
+
+  it('own bookkeeping is open; somebody else\'s is not', async () => {
+    await seed('golfRooms', ROOM, playing({ status: 'waiting' }));
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`ready.${OTHER}`]: true })).toBe('allowed');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`ready.${PLAYER}`]: true }),
+      'a member readied somebody else').toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`presence.${OTHER}`]: 5 })).toBe('allowed');
+    // The roster: join and leave while waiting, never once the cards are out.
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { players: [{ uid: HOST, name: 'H' }] }),
+      'a member could not leave the lobby').toBe('allowed');
+    await seed('golfRooms', ROOM, playing());
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { players: [{ uid: OTHER, name: 'O' }] }),
+      'a member rewrote the roster mid-game').toBe('denied');
+    expect(await attempt(as(HOST), 'golfRooms', ROOM, { players: [{ uid: HOST, name: 'H' }] }),
+      'the host could not kick').toBe('allowed');
+  });
+
+  it('IN SETUP A PLAYER MAY PEEK AT THEIR OWN CARDS, and nobody else\'s', async () => {
+    const setup = () => playing({ gameState: { ...playing().gameState, phase: 'setup', setupFlips: { [HOST]: 2, [PLAYER]: 0, [OTHER]: 0 } } });
+    await seed('golfRooms', ROOM, setup());
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { 'gameState.hands': { [HOST]: [1], [PLAYER]: [2], [OTHER]: [3, 3] }, 'gameState.setupFlips': { [HOST]: 2, [PLAYER]: 0, [OTHER]: 1 } }),
+      'a player could not peek at their own cards').toBe('allowed');
+    await seed('golfRooms', ROOM, setup());
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { 'gameState.hands': { [HOST]: [1], [PLAYER]: [5, 5], [OTHER]: [3] } }),
+      "a player changed somebody else's hand in setup").toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { 'gameState.deck': [1] }),
+      'a player touched the deck in setup').toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { 'gameState.setupFlips': { [HOST]: 2, [PLAYER]: 2, [OTHER]: 0 } }),
+      "a player flipped somebody else's cards for them").toBe('denied');
+  });
+
+  it('leaving hands your own seat to AI and nothing else; the last human out closes the room', async () => {
+    await seed('golfRooms', ROOM, playing());
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`leftPlayers.${OTHER}`]: true, 'gameState.players': [{ uid: OTHER, isAI: true }] }),
+      'a member could not leave').toBe('allowed');
+    await seed('golfRooms', ROOM, playing());
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`leftPlayers.${OTHER}`]: true, 'gameState.deck': [1] }),
+      'leaving was a way to touch the deck').toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { [`leftPlayers.${PLAYER}`]: true }),
+      'a member marked somebody else as gone').toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { status: 'cancelled', [`leftPlayers.${OTHER}`]: true }),
+      'the last human out could not close the room').toBe('allowed');
+    await seed('golfRooms', ROOM, playing());
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { status: 'finished' }),
+      'a member ended the game').toBe('denied');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { status: 'cancelled', cancelReason: 'abandoned' }),
+      "Five Crowns' idle sweep, which any client runs, could not close an abandoned room").toBe('allowed');
+  });
+
+  it('A RACE PASSENGER WRITES THEIR OWN CAR AND NOTHING THAT DECIDES THE RESULT', async () => {
+    await seed('grandPrixRooms', ROOM, { code: ROOM, hostUid: HOST, status: 'playing', players: [{ uid: HOST }, { uid: OTHER }], ready: {}, loaded: {}, presence: {} });
+    expect(await attempt(as(OTHER), 'grandPrixRooms', ROOM, { [`loaded.${OTHER}`]: true })).toBe('allowed');
+    expect(await attempt(as(OTHER), 'grandPrixRooms', ROOM, { raceStartAt: 1 }),
+      'a passenger fired the start').toBe('denied');
+    expect(await attempt(as(OTHER), 'grandPrixRooms', ROOM, { status: 'finished', results: [{ uid: OTHER, place: 1 }] }),
+      'a passenger wrote the results').toBe('denied');
+    expect(await attempt(as(HOST), 'grandPrixRooms', ROOM, { status: 'finished', results: [{ uid: HOST, place: 1 }] }),
+      'the host could not finish the race').toBe('allowed');
+    // The live feed: your car, or an AI car the host simulates - never another human's.
+    expect(await attemptSetSub(as(OTHER), 'grandPrixRooms', ROOM, 'live', OTHER, { lap: 1 })).toBe('allowed');
+    expect(await attemptSetSub(as(OTHER), 'grandPrixRooms', ROOM, 'live', HOST, { lap: 99 }),
+      "a passenger wrote another human's position").toBe('denied');
+    expect(await attemptSetSub(as(OTHER), 'grandPrixRooms', ROOM, 'live', 'ai-1', { lap: 1 })).toBe('allowed');
+  });
+});
+
 describe('word hunt friends rooms', () => {
   const ROOM = 'WH1234';
   /** A guest session: an anonymous Firebase sign-in, which is what guest.js makes. */
@@ -6892,14 +6997,27 @@ describe('word hunt friends rooms', () => {
       'every private room in the app can be listed').toBe('denied');
   });
 
-  it('lets any signed-in player advance the room, and nobody signed out', async () => {
-    // Client-driven, like every other room collection here: there is no server
-    // to move the phase along, so whoever is in the room has to be able to.
-    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'lobby' });
-    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { phase: 'playing' }))
-      .toBe('allowed');
+  it('THE HOST ADVANCES THE ROOM; everybody else writes only their own entries', async () => {
+    // It used to be "any signed-in player has to be able to advance it" -
+    // and so any player could deal the round, open the reveal or reseed the
+    // board. Every phase write in the client is the host's (WordHuntFriendsGame
+    // guards each on isHost), so the rule says so now. Own loaded/ready and
+    // the roster stay open, because joining, readying and leaving are yours.
+    await seed('wordHuntRooms', ROOM, { code: ROOM, hostUid: PLAYER, phase: 'lobby', loaded: {}, ready: {}, players: [] });
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { phase: 'playing' }),
+      'a non-host advanced the room').toBe('denied');
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { boardSeed: 'mine' }),
+      'a non-host reseeded the board').toBe('denied');
+    expect(await attempt(as(PLAYER), 'wordHuntRooms', ROOM, { phase: 'playing' }),
+      'the host could not advance').toBe('allowed');
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { [`ready.${OTHER}`]: true, [`loaded.${OTHER}`]: true }),
+      'a member could not ready up').toBe('allowed');
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { [`ready.${PLAYER}`]: true }),
+      "a member readied somebody else").toBe('denied');
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { players: [{ uid: OTHER, name: 'O' }] }),
+      'a member could not join the roster').toBe('allowed');
     expect(await attempt(env.unauthenticatedContext().firestore(),
-      'wordHuntRooms', ROOM, { phase: 'lobby' })).toBe('denied');
+      'wordHuntRooms', ROOM, { [`ready.${OTHER}`]: true })).toBe('denied');
   });
 
   it('REFUSES AN ENTRY WRITTEN UNDER SOMEBODY ELSE\'S NAME', async () => {
@@ -7044,9 +7162,15 @@ describe('room hosts', () => {
     expect(await attempt(as(OTHER), 'golfRooms', ROOM, { hostUid: OTHER })).toBe('denied');
   });
 
-  it('lets any player advance the game state, which is the accepted trust model', async () => {
+  it('NO LONGER LETS ANY PLAYER ADVANCE THE GAME STATE - the trust model tightened for the public', async () => {
+    // This case used to assert 'allowed' as "the accepted trust model": a
+    // player not on turn could rewrite the deck. Since the room rules say who
+    // may write what (see 'who may write a room'), only the host and the
+    // player on turn may; a bystander is refused.
     await fresh();
-    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { gameState: { turn: 2 } })).toBe('allowed');
+    expect(await attempt(as(OTHER), 'golfRooms', ROOM, { gameState: { turn: 2 } })).toBe('denied');
+    expect(await attempt(as(PLAYER), 'golfRooms', ROOM, { gameState: { turn: 2 } }),
+      'the host could not advance the game').toBe('allowed');
   });
 
   it('[sweep] creates a room only under your own uid', async () => {

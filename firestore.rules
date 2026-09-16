@@ -749,24 +749,11 @@ service cloud.firestore {
     // purchase/claim/roll app-wide once blackjackTables/main grew large
     // enough for two unconditional reads of it (this + isValidBustSettlement)
     // to tip the total over the limit.
-    // SECURITY NOTE - why the payout is bounded as well as matched.
-    //
-    // This rule authorises a coin credit by comparing it against
-    // seats[i].lastNetChange in blackjackTables/main. That document is
-    // written by clients (the table is host-less; whoever ticks drives it),
-    // so on its own "the number matches the table" proves nothing: an
-    // attacker could write themselves a seat with an arbitrary
-    // lastNetChange and then claim exactly that. That was a live
-    // unlimited-coin exploit, reachable with two ordinary writes.
-    //
-    // Without a server the table can't be made trustworthy, so the credit is
-    // additionally bounded the same way Craps/Roulette/Slots bound theirs:
-    // scaled to the balance being paid. The multiplier is 120 because the
-    // best per-coin payout at this table is the 21+3 suited-trips side bet
-    // at 100:1, padded for headroom. A forged payout can now at most swing a
-    // balance by that much in one round instead of minting any number at
-    // will, and - since `bal` is the TARGET's balance - nobody can inflate
-    // (or drain beyond zero) somebody else's account either.
+    // BOUNDED AS WELL AS MATCHED. The table document is client-written, so
+    // "the credit matches seats[i].lastNetChange" proved nothing - a live
+    // unlimited-coin exploit in two writes. The credit is also scaled to the
+    // TARGET's balance (x120: the 21+3 suited-trips side bet at 100:1, with
+    // headroom). docs/firestore-rules-notes.md#blackjack.
     function isValidBlackjackSettlement(uid, before, after) {
       let t = get(/databases/$(database)/documents/blackjackTables/main).data;
       let oldCoins = before.get('coins', 100);
@@ -1194,21 +1181,12 @@ service cloud.firestore {
     }
 
     /**
-     * RAIDING A GENERATED BASE, which is the one place this game MINTS a coin.
-     *
-     * Every other raid moves them: what the raider takes, a real defender
-     * loses out of a treasury that filled slowly and capped out. There is
-     * nobody on the other end of a generated base, so this is new money, and
-     * it is the only clause in Turtle Warfare that needs a daily cap at all.
-     *
-     * Same shape as the tiger's claim, for the same reason: a per-write
-     * ceiling bounds one raid, and the running total bounds the day. Without
-     * the second, a five-minute cooldown and a 3,750 ceiling is ninety
-     * thousand an hour.
-     *
-     * A raid on a generated base by somebody who has not moved is still a raid
-     * the server cannot referee - see the note on isValidWarfareRaid. What is
-     * bounded is the money, and here it is bounded twice.
+     * RAIDING A GENERATED BASE is the one place Turtle Warfare MINTS a coin
+     * (every other raid moves one from a real vault), so it is the one clause
+     * that needs a daily cap: a per-write ceiling bounds one raid and the
+     * running total bounds the day - without the second, a five-minute
+     * cooldown at 3,750 is ninety thousand an hour. The move itself cannot
+     * be refereed (see isValidWarfareRaid); the money is bounded twice.
      */
     /**
      * -- IS THE PREVIOUS CLAIM FROM TODAY? ----
@@ -2046,36 +2024,13 @@ service cloud.firestore {
       // friend requests.
       return (affected.hasOnly(['guest']) && isGuest() && after.get('guest', false) == true)
         || (!isGuest() && (
-        // -- ORDER HERE IS PURELY THE 1000-EXPRESSION BUDGET ----
-        //
-        // Nothing about the order is load-bearing for CORRECTNESS: every branch
-        // carries its own hasOnly() guard and they are OR'd. It is entirely
-        // about which writes can still afford to reach their own branch.
-        //
-        // THE MARKET WRITE IS THE CANARY. It matches nothing above it, so it
-        // paid for the WHOLE dispatcher before reaching its branch, and it is
-        // the first write refused every single time this budget is crossed -
-        // three times now, most recently putting Blackjack on the daily
-        // gambling ledger. Moving it to the front costs every other write three
-        // cheap hasOnly() misses and bought it the couple of hundred
-        // expressions it was short.
-        //
-        // THE RESELL GROUP IS HERE FOR THE SAME REASON, one step worse:
-        // isValidShopResell builds a catalogue price map, and hasOnly ADMITS
-        // SUBSETS, so a sell write (`coins` + `inventory`) was measured against
-        // every earlier clause whose field set it is a subset of and ran out
-        // before reaching its own - "the maximum of 1000 expressions to
-        // evaluate has been reached". Curiously the version that also cleared
-        // an equipped slot got through, because a third field made it FAIL
-        // those guards early and cheaply: a rule that pays out only when you
-        // happen to be wearing the thing.
-        //
-        // HEADROOM IS MEASURED IN CLAUSES, by padding this chain with clauses
-        // that never match and binary-searching where the market write starts
-        // being refused. It was 46 before the thank-you boxes and 43 after, so
-        // a clause costs a clause and nothing multiplies. Three dozen is room,
-        // not comfort: nothing warns first, and when it goes, every write to
-        // every user document fails at once.
+        // -- ORDER HERE IS PURELY THE 1000-EXPRESSION BUDGET ---- Not for
+        // correctness (every branch has its own hasOnly guard); for which
+        // writes can still afford to reach their branch. The market and
+        // resell writes go first because hasOnly admits subsets and they ran
+        // out of budget measured against every clause above them - three
+        // times. Headroom is ~40 clauses and nothing warns first. The full
+        // account: docs/firestore-rules-notes.md#usersuid--the-order.
         (affected.hasOnly(['coins', 'inventory', 'equipped'])
               && (isValidTagResell(before, after) || isValidCustomTagResell(before, after)
                   || isValidShopResell(before, after)))
@@ -2275,36 +2230,14 @@ service cloud.firestore {
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lifeDayAt']);
 
       /**
-       * -- A NEW DOCUMENT IS NOT A LOOPHOLE ----
-       *
-       * This pinned coins, winStreak and longestWinStreak and left the other
-       * ~85 names on protectedUserFields() free. Those fields are what EVERY
-       * payout clause in this file measures against - and `allow delete`
-       * below lets a player remove their own document - so "delete and
-       * re-create" was a way to choose the starting state that every bound
-       * here is computed from. The bounds were all sound; `before` was not.
-       *
-       * It opened, at least: a million free loot boxes (50,000 coins every
-       * three seconds, for ever - the stock ceiling lives only on the claim
-       * path); a gambling ledger seeded at -1e9, turning the 1,000,000-a-day
-       * casino cap into 1,001,000,000; placement watermarks backdated to 1970,
-       * leaving twenty thousand days of prizes owed; the whole cosmetic
-       * catalogue including items deliberately unpurchasable at any price,
-       * ready to be sold to real players on the marketplace; a bonus streak
-       * starting at the top of the nine-day ladder; auditBase, which is the
-       * control that would have DETECTED all of the above; and - worst, given
-       * who plays this - photoURL, which is refused to the client so that a
-       * Cloud Function running SafeSearch is the only route a picture reaches
-       * a profile. That refusal was on update only.
-       *
-       * The clause costs nothing on the hot path: Firestore evaluates only the
-       * statements matching the request's method, and a create happens once
-       * per account.
-       *
-       * `guest` is carved out because syncGuestFlag's {guest: true} can
-       * legitimately be the very first write of an anonymous session - and it
-       * may only ever be set TO true, BY a guest, or it becomes a way to shed
-       * the flag that gates every payout.
+       * -- A NEW DOCUMENT IS NOT A LOOPHOLE ---- `allow delete` below lets a
+       * player remove their own document, so "delete and re-create" chose
+       * the starting state every bound here is measured from: free boxes, a
+       * ledger seeded at -1e9, prizes backdated to 1970, the catalogue, a
+       * top-rung streak, auditBase, and photoURL past the SafeSearch check.
+       * So every protected field is pinned on create too. `guest` is carved
+       * out: syncGuestFlag's {guest: true} can be a session's first write,
+       * TO true, BY a guest, only. docs/firestore-rules-notes.md#usersuid--a-new-document.
        */
       allow create: if request.auth != null && request.auth.uid == uid
         && request.resource.data.get('coins', 100) == 100
@@ -3756,6 +3689,61 @@ service cloud.firestore {
     function roomWriteOk() {
       return request.auth != null && roomHostOk() && roomPresenceOk();
     }
+    // -- WHO MAY WRITE A ROOM, AND WHAT ----
+    // The rooms were `allow update` to any signed-in player, whole document:
+    // a player not on turn could rewrite the deck, every hand and the scores.
+    // Rooms pay no coins, so that was accepted as "cheating within the game"
+    // - until the site was about to be posted publicly. There is no server
+    // to judge a move, so the rules say WHO may write WHAT: the host anything
+    // (AI turns, deals, kicks, the reveal - the host's own honesty is the
+    // remainder), everybody else only the shapes a real client sends. The
+    // full list, and what stays open on purpose, is in
+    // docs/firestore-rules-notes.md#rooms.
+    function isRoomHost() {
+      return resource.data.get('hostUid', '') == request.auth.uid;
+    }
+    function roomKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+    function ownEntriesOnly(f) {
+      return request.resource.data.get(f, {}).diff(resource.data.get(f, {})).affectedKeys().hasOnly([request.auth.uid]);
+    }
+    function gsB() { return resource.data.get('gameState', {}); }
+    function gsA() { return request.resource.data.get('gameState', {}); }
+    function gsKeys() { return gsA().diff(gsB()).affectedKeys(); }
+    // A non-host member of a card room: 1 lobby bookkeeping (own ready and
+    // leftPlayers; the roster while waiting), 2 the move on turn, 3 in setup
+    // a peek at OWN cards only, 4 leaving and coming back (own seat to AI and
+    // back - players only), 5 the last human out or the idle sweep closing it.
+    function cardMemberOk() {
+      return (roomKeys().hasOnly(['ready', 'presence', 'leftPlayers', 'players'])
+          && ownEntriesOnly('ready') && ownEntriesOnly('leftPlayers')
+          && (!roomKeys().hasAny(['players']) || resource.data.get('status', '') == 'waiting'))
+        || (roomKeys().hasOnly(['gameState', 'lastActivityAt'])
+          && gsB().get('currentPlayerUid', '') == request.auth.uid)
+        || (roomKeys().hasOnly(['gameState'])
+          && gsB().get('phase', '') == 'setup'
+          && gsKeys().hasOnly(['hands', 'setupFlips', 'phase', 'players'])
+          && gsA().get('hands', {}).diff(gsB().get('hands', {})).affectedKeys().hasOnly([request.auth.uid])
+          && gsA().get('setupFlips', {}).diff(gsB().get('setupFlips', {})).affectedKeys().hasOnly([request.auth.uid]))
+        || (roomKeys().hasOnly(['leftPlayers', 'gameState'])
+          && ownEntriesOnly('leftPlayers') && gsKeys().hasOnly(['players']))
+        || (roomKeys().hasOnly(['status', 'leftPlayers', 'cancelReason'])
+          && ownEntriesOnly('leftPlayers')
+          && request.resource.data.get('status', '') == 'cancelled');
+    }
+    // `hostUid` alone is the takeover write, which roomHostOk has already vetted.
+    function cardRoomWriteOk() {
+      return roomWriteOk() && (isRoomHost() || roomKeys().hasOnly(['hostUid']) || cardMemberOk());
+    }
+    // A non-host in a race: own ready and loaded, the roster while waiting.
+    // raceStartAt, status and results are the host's.
+    function raceRoomWriteOk() {
+      return roomWriteOk() && (isRoomHost() || roomKeys().hasOnly(['hostUid'])
+        || (roomKeys().hasOnly(['ready', 'presence', 'loaded', 'players'])
+          && ownEntriesOnly('ready') && ownEntriesOnly('loaded')
+          && (!roomKeys().hasAny(['players']) || resource.data.get('status', '') == 'waiting')));
+    }
     // HOSTING IS FOR MEMBERS. The client gates the golf, Five Crowns and Grand
     // Prix host screens, and Word Hunt's host button gated nothing - a guest
     // hosted a room. A screen gate is advice; this is the control, for all
@@ -3767,7 +3755,7 @@ service cloud.firestore {
       allow get: if request.auth != null;
       allow list: if false;
       allow create: if roomCreateOk();
-      allow update: if roomWriteOk();
+      allow update: if cardRoomWriteOk();
       allow delete: if request.auth != null && resource.data.get('hostUid', '') == request.auth.uid;
     }
     match /golfRooms/{roomId}/chat/{messageId} {
@@ -3780,7 +3768,7 @@ service cloud.firestore {
       allow get: if request.auth != null;
       allow list: if false;
       allow create: if roomCreateOk();
-      allow update: if roomWriteOk();
+      allow update: if cardRoomWriteOk();
       allow delete: if request.auth != null && resource.data.get('hostUid', '') == request.auth.uid;
     }
     match /fivecrownRooms/{roomId}/chat/{messageId} {
@@ -3793,15 +3781,15 @@ service cloud.firestore {
       allow get: if request.auth != null;
       allow list: if false;
       allow create: if roomCreateOk();
-      allow update: if roomWriteOk();
+      allow update: if raceRoomWriteOk();
       allow delete: if request.auth != null && resource.data.get('hostUid', '') == request.auth.uid;
     }
 
     // -- WORD HUNT FRIENDS ROOMS ----
     //
-    // Same shape as the room collections above and for the same reasons: the
-    // room doc is client-driven because there is no server, so any signed-in
-    // player has to be able to advance it.
+    // Same shape as the room collections above: the room doc is client-driven
+    // because there is no server. The host advances it; everybody else writes
+    // only their own entries (the update rule below).
     //
     // `list` is DENIED, which is the one rule here doing real work. A room code
     // is six characters from a 32-letter alphabet - fine as a thing you tell
@@ -3821,8 +3809,14 @@ service cloud.firestore {
       allow get: if request.auth != null;
       allow list: if false;
       allow create: if roomCreateOk();
+      // No handoff (the host leaving closes the room). The host writes the
+      // phase, the round, the seed and the reveal; anybody else only their
+      // own loaded/ready entries and the roster. See cardMemberOk.
       allow update: if request.auth != null
-        && request.resource.data.get('hostUid', '') == resource.data.get('hostUid', '');
+        && request.resource.data.get('hostUid', '') == resource.data.get('hostUid', '')
+        && (isRoomHost()
+          || (roomKeys().hasOnly(['loaded', 'ready', 'players'])
+            && ownEntriesOnly('loaded') && ownEntriesOnly('ready')));
       allow delete: if request.auth != null && resource.data.get('hostUid', '') == request.auth.uid;
     }
 
@@ -3881,7 +3875,11 @@ service cloud.firestore {
     // write-rate limits instead of funneling the whole race through the
     // room doc.
     match /grandPrixRooms/{roomId}/live/{racerId} {
-      allow read, write: if request.auth != null;
+      allow read: if request.auth != null;
+      // Your own car, or an AI car (the host simulates them; forging one is
+      // griefing, not winning). A passenger writing another human's position
+      // was the race's version of rewriting the deck.
+      allow write: if request.auth != null && (racerId == request.auth.uid || racerId.matches('ai-.*'));
     }
     // The shared table is client-driven (no server), so any signed-in player
     // has to be able to advance it. Deleting it is never part of that - it's

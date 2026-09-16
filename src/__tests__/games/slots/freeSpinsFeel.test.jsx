@@ -318,7 +318,13 @@ describe('leaving in the middle of a bonus', () => {
     // The line win plus the 100-coin bonus, LESS the 21-coin buy: a resumed
     // pick-em that forgot its stake would be a faucet.
     expect(h.spins[0], 'the resumed pick-em did not charge the spin it came from').toBe(h.lastLineWin + 100 - 21);
-    expect(localStorage.getItem('slotsBonusResume:me')).toBeNull();
+    // The snapshot is cleared only once the settlement is KNOWN to have
+    // landed - a .then on the write - so it clears a beat after the settle
+    // count moves. Asserted after that beat, not in the same tick: the
+    // one-tick version failed the full suite once in many runs, on nothing
+    // but which microtask came first.
+    for (let i = 0; i < 20 && localStorage.getItem('slotsBonusResume:me') !== null; i++) await settle(100);
+    expect(localStorage.getItem('slotsBonusResume:me'), 'a settled pick-em was left on the device').toBeNull();
   });
 
   it('KEEPS A ROUND WHOSE SETTLEMENT WAS REFUSED, and settles it on the next visit', async () => {

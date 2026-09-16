@@ -252,15 +252,28 @@ are looked up from `users/{uid}`, which another player cannot write. The rules
 in. This is what stopped a message being posted under somebody else's name and
 face — the most player-harmful hole this app has had, and not a coin exploit.
 
-**Known and accepted:** multiplayer rooms and blackjack tables are
-host-authoritative, so a player already in a game can cheat *within that game*.
-Coins are not reachable that way — every payout goes through a bounded validator
-on `users/{uid}` — and closing it properly means a server, which this does not
-have. What is NOT accepted any more, since the 2026-09-14 sweep: becoming the
-host. `hostUid` may change only to yourself and only when the current host's
-presence stamp is over 20 seconds stale (the client's own handoff threshold);
-presence stamps are self-only; a room is created under your own uid and
-deleted only by its host. Word Hunt rooms have no handoff and keep their host.
+**Rooms: who may write what.** There is no server to judge a move, so the
+room rules say WHO may write WHAT (`cardRoomWriteOk`, `raceRoomWriteOk`, the
+Word Hunt update rule): the host anything; every other member only the shapes
+a real client sends — own `ready`/`loaded`/`leftPlayers` entries, the roster
+while `waiting`, the move when `gameState.currentPlayerUid` is them, own
+`hands`/`setupFlips` entries during `setup`, `gameState.players` on
+leave/return, and `status: 'cancelled'` for the last human out. A player not
+on turn used to be able to rewrite the deck; that was "known and accepted"
+until the site went public (2026-09-16). **When a client gains a new room
+write, it needs a shape here or it will be refused silently** — the emulator
+describe 'who may write a room' is where to add it. What remains accepted:
+the host cheating their own game (needs a server), and griefing (a member may
+cancel a room or mark another seat AI). Coins are not reachable through rooms
+— every payout goes through a bounded validator on `users/{uid}`. Becoming
+the host is closed since the 2026-09-14 sweep: `hostUid` may change only to
+yourself and only when the current host's presence stamp is over 20 seconds
+stale; presence stamps are self-only; a room is created under your own uid
+and deleted only by its host. Word Hunt rooms have no handoff and keep their
+host. The long-form notes for the rules live in `docs/firestore-rules-notes.md`,
+because `firestore.rules` sits within a few KB of Firestore's 256 KiB cap and
+`rulesetSize.test.js` holds a 4 KiB margin — when a comment there outgrows its
+clause, file it in the notes and leave a pointer.
 
 ## Where the money is
 

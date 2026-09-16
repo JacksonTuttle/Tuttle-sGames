@@ -470,12 +470,22 @@ Word Hunt ledgers — that checked "same day" against a string the writer
 supplied, and every one was resettable by changing the string. They all now
 compare against the award's own `request.time`.
 
-**Becoming the host is not open.** Rooms are host-authoritative, so a player
-already in a game can cheat *within that game* (coins are not reachable that
-way — every payout goes through a bounded validator on `users/{uid}`). What is
-closed is taking the host's chair: `hostUid` may change only to yourself, and
-only once the current host's presence stamp is over twenty seconds stale, which
-is the client's own hand-off threshold.
+**A room is written by the host, the player on turn, and nobody else.** There
+is no server to judge a move, so the rules cannot say whether a move is legal.
+What they say is who may write what: the host may write anything (AI turns,
+the next deal, kicks, the reveal, race results), and every other member only
+the shapes a real client sends — their own ready and loaded flags, the roster
+while the room is waiting, the move when it is their turn, a peek at their own
+two cards during setup, their own seat handed to AI on leaving. A player not
+on turn used to be able to rewrite the deck, every hand and the scores; that
+was accepted for a family as "cheating within the game" and closed before the
+site went public. What remains is the host cheating their own game, which
+needs a server. Coins were never reachable this way — every payout goes
+through a bounded validator on `users/{uid}`. Taking the host's chair is closed
+too: `hostUid` may change only to yourself, and only once the current host's
+presence stamp is over twenty seconds stale, the client's own hand-off
+threshold. The full list, and what stays open on purpose, is in
+[docs/firestore-rules-notes.md](docs/firestore-rules-notes.md).
 
 ### The one prize the browser may not decide
 
