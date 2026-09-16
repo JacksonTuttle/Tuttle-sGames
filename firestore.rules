@@ -2212,30 +2212,10 @@ service cloud.firestore {
         && request.resource.data.get('displayName', '').size() <= 40;
 
       // -- THE NARROW CLAUSES GO FIRST, AND THE ORDER IS LOAD-BEARING ------
-      //
-      // `allow` statements are OR'd and stop at the first true, so a write
-      // matching a clause LOW in this list has to pay for every clause above
-      // it. The dispatcher below is by far the most expensive thing here -
-      // ~25 branches, several with cross-document reads - and it is also the
-      // one that matches nothing when the write is a blackjack settlement or
-      // a friend-list edit. Leaving it above these meant those writes paid
-      // for the whole dispatcher first and hit Firestore's hard
-      // 1000-expression ceiling before reaching their own clause.
-      //
-      // No clause is known to be failing this way today - every one of them
-      // is exercised against the emulator in rules.emulator.test.js and all
-      // of them pass. This is headroom, not a repair: the note above
-      // isValidTagResell records what happened the last time that budget was
-      // crossed (every write to every user doc started failing), and the
-      // dispatcher has only grown since. Reordering costs nothing and moves
-      // the four narrow clauses out from behind the expensive one.
-      //
-      // Each of these is a single affectedKeys().hasOnly() against a short
-      // list, so an ordinary self-write pays four cheap misses to get past
-      // them. That is a rounding error next to what it saves.
-      //
-      // Order carries no correctness meaning - every clause is independently
-      // guarded and they are OR'd - so this is purely about cost.
+      // `allow` statements stop at the first true, so a write low in this
+      // list pays for every clause above it, and the dispatcher below is the
+      // expensive one. Order is cost only, never correctness.
+      // docs/firestore-rules-notes.md#users-uid--the-order-of-the-dispatcher.
 
       // Blackjack settlements aren't self-writes (any seated player can push
       // the shared table forward), so they stay as their own clauses; each
@@ -3662,21 +3642,30 @@ service cloud.firestore {
     function gsB() { return resource.data.get('gameState', {}); }
     function gsA() { return request.resource.data.get('gameState', {}); }
     function gsKeys() { return gsA().diff(gsB()).affectedKeys(); }
-    // A lobby roster changes only by you joining (appended, own uid) or by
-    // somebody leaving (one fewer, a subset) - never a rename or a stranger.
+    // A lobby roster changes only by you joining (appended, own uid, NOT
+    // already seated - a second seat for yourself was two turns per lap) or
+    // by you leaving (one fewer, and the one gone is you) - never a rename,
+    // a stranger, or a kick. Eight seats is the largest room; no loops here.
+    function unseated(b, i) {
+      return b.size() <= i || b[i].get('uid', '') != request.auth.uid;
+    }
     function rosterJoinOrLeave(f) {
       let b = resource.data.get(f, []); let a = request.resource.data.get(f, []);
       return a == b
-        // Joining: everybody who was there, in order, then you.
-        || (a.size() == b.size() + 1 && b.concat([a[b.size()]]) == a
-            && a[b.size()].get('uid', '') == request.auth.uid)
-        || (a.size() == b.size() - 1 && b.hasAll(a));
+        || (a.size() == b.size() + 1 && b.size() < 8 && b.concat([a[b.size()]]) == a
+            && a[b.size()].get('uid', '') == request.auth.uid
+            && unseated(b, 0) && unseated(b, 1) && unseated(b, 2) && unseated(b, 3)
+            && unseated(b, 4) && unseated(b, 5) && unseated(b, 6) && unseated(b, 7))
+        || (a.size() == b.size() - 1 && b.hasAll(a)
+            && b.removeAll(a)[0].get('uid', '') == request.auth.uid);
     }
     // In-game seats: the same people in the same order with the same names,
     // and the only entry that may change at all is your own (to AI on leave,
     // back on return). Eight seats is the room's maximum; a rule cannot loop.
-    function seat(i) {
-      let b = gsB().get('players', []); let a = gsA().get('players', []);
+    // The lists are passed in, not re-read per seat: eight seats plus six
+    // cards each re-reading the game state ran the peek write into
+    // Firestore's 1000-expression budget and refused an honest peek.
+    function seat(b, a, i) {
       return b.size() <= i
         || (a[i].get('uid', '') == b[i].get('uid', '') && a[i].get('name', '') == b[i].get('name', '')
             && (b[i].get('uid', '') == request.auth.uid || a[i] == b[i]));
@@ -3684,23 +3673,31 @@ service cloud.firestore {
     function seatsOwnOnly() {
       let b = gsB().get('players', []); let a = gsA().get('players', []);
       return a.size() == b.size() && b.size() <= 8
-        && seat(0) && seat(1) && seat(2) && seat(3) && seat(4) && seat(5) && seat(6) && seat(7);
+        && seat(b, a, 0) && seat(b, a, 1) && seat(b, a, 2) && seat(b, a, 3)
+        && seat(b, a, 4) && seat(b, a, 5) && seat(b, a, 6) && seat(b, a, 7);
     }
-    // A peek turns cards face up; it never changes what they are. The first
-    // version let a member write their own hand entry whole, which was a
-    // re-deal of any six cards they liked.
-    function card(i) {
-      let b = gsB().get('hands', {}).get(request.auth.uid, []); let a = gsA().get('hands', {}).get(request.auth.uid, []);
-      return a[i].diff(b[i]).affectedKeys().hasOnly(['faceUp']);
+    // A peek turns cards face up; it never changes what they are, and never
+    // turns one back down (a re-hidden peek robbed the table of what it had
+    // seen). The flip count is exactly the cards showing, so it can neither
+    // fall nor run ahead of a real peek. The first version let a member write
+    // their own hand entry whole - a re-deal of any six cards they liked.
+    function card(b, a, i) {
+      return a[i].diff(b[i]).affectedKeys().hasOnly(['faceUp'])
+        && (b[i].get('faceUp', false) != true || a[i].get('faceUp', false) == true);
+    }
+    function up(a, i) {
+      return (a[i].get('faceUp', false) == true) ? 1 : 0;
     }
     function ownPeekOnly() {
       let bh = gsB().get('hands', {}); let ah = gsA().get('hands', {});
+      let b = bh.get(request.auth.uid, []); let a = ah.get(request.auth.uid, []);
+      let fb = gsB().get('setupFlips', {}); let fa = gsA().get('setupFlips', {});
       return bh.keys().hasAny([request.auth.uid])
         && ah.diff(bh).affectedKeys().hasOnly([request.auth.uid])
-        && ah.get(request.auth.uid, []).size() == bh.get(request.auth.uid, []).size()
-        && bh.get(request.auth.uid, []).size() == 6
-        && card(0) && card(1) && card(2) && card(3) && card(4) && card(5)
-        && gsA().get('setupFlips', {}).diff(gsB().get('setupFlips', {})).affectedKeys().hasOnly([request.auth.uid]);
+        && a.size() == b.size() && b.size() == 6
+        && card(b, a, 0) && card(b, a, 1) && card(b, a, 2) && card(b, a, 3) && card(b, a, 4) && card(b, a, 5)
+        && fa.diff(fb).affectedKeys().hasOnly([request.auth.uid])
+        && fa.get(request.auth.uid, 0) == up(a, 0) + up(a, 1) + up(a, 2) + up(a, 3) + up(a, 4) + up(a, 5);
     }
     // A non-host member of a card room: 1 lobby bookkeeping (own ready and
     // leftPlayers; join or leave the roster while waiting), 2 the move on
@@ -3717,7 +3714,7 @@ service cloud.firestore {
         || (roomKeys().hasOnly(['gameState'])
           && gsB().get('phase', '') == 'setup'
           && gsKeys().hasOnly(['hands', 'setupFlips', 'players'])
-          && ownPeekOnly() && seatsOwnOnly())
+          && ownPeekOnly() && (!gsKeys().hasAny(['players']) || seatsOwnOnly()))
         || (roomKeys().hasOnly(['leftPlayers', 'gameState'])
           && ownEntriesOnly('leftPlayers') && gsKeys().hasOnly(['players']) && seatsOwnOnly())
         || (roomKeys().hasOnly(['status', 'leftPlayers', 'cancelReason'])

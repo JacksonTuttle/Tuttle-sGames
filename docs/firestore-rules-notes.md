@@ -79,6 +79,15 @@ reached". Curiously the version that also cleared an equipped slot got
 through, because a third field made it FAIL those guards early and cheaply:
 a rule that pays out only when you happen to be wearing the thing.
 
+THE FOUR NARROW CLAUSES (blackjack settlement, friend-list edit and the
+other single-`hasOnly` self-writes) sit ABOVE the dispatcher for the same
+reason: each is one `affectedKeys().hasOnly()` against a short list, so an
+ordinary self-write pays four cheap misses to get past them, which is a
+rounding error next to a write that matches nothing paying for ~25
+branches with cross-document reads before reaching its own clause. No
+clause was failing that way when they were moved; it was headroom, not a
+repair.
+
 HEADROOM IS MEASURED IN CLAUSES, by padding the chain with clauses that
 never match and binary-searching where the market write starts being
 refused. It was 46 before the thank-you boxes and 43 after, so a clause
@@ -212,3 +221,38 @@ Still open, and stated bigger than before: the player ON TURN may replace
 the whole game state - every hand, every score, the turn back to themselves
 - and in Grand Prix a racer may write their own finish time. Both are the
 person on turn cheating their own game, and both need a server.
+
+## rooms, third pass — what the review of the second version found
+
+- **A second seat for yourself.** The join branch asked only that the
+  appended entry carried your uid, never that you were not already seated.
+  The host deals from that roster, `hands` is keyed by uid so you get one
+  hand, and `nextPlayerUid` finds your FIRST seat by `findIndex`, so with
+  seats `[H, V, M, M]` the turn after M is M again: two draws per lap in a
+  game where lower is better, from a lobby write, before a card is dealt.
+  Now joining requires that none of the eight possible seats already
+  carries your uid (`unseated(b, i)`, unrolled, because a rule cannot
+  loop) and that the roster is under eight. Word Hunt's version of the
+  same write only let one person start a "friends" round alone.
+- **A kick from the lobby.** The leave branch asked for one fewer entry
+  and a subset, never that the entry gone was yours, so any member - or
+  anyone with the six-character code - could remove players from a lobby
+  one write at a time. Grief, not a win, but the fix is one clause: the
+  single entry in `before.removeAll(after)` must carry your uid. Every
+  non-host lobby leave in the clients (Golf, Five Crowns, Grand Prix, Word
+  Hunt) filters out only its own uid; the host's kick is a host write.
+- **The peek ran backwards.** `card(i)` let `faceUp` move in either
+  direction and nothing bounded `setupFlips`, so a member could hide their
+  two revealed cards from every opponent's screen, swap which card shows,
+  or hold their count under 2 and park the room in setup for ever (the
+  host's advance effect waits on every seat). Now a card that was face up
+  stays face up, and the flip count must equal the number of cards
+  showing - the client's invariant, since a deal lays every card face
+  down and each flip, manual or auto, raises both by one. A count that
+  runs ahead (2 with nothing showing, which would start play with nothing
+  revealed) is refused by the same equality.
+
+Still accepted, still stated: any member may cancel a room; a member may
+seat themselves under any display name (the lobbies render a
+writer-supplied name; room chat looks names up from `users/{uid}`); the
+player on turn and the racer's own finish time need a server.
