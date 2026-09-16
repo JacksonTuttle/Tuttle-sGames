@@ -11,6 +11,8 @@ import PhotoModeration from "../components/PhotoModeration";
 import PerfPanel from "../components/PerfPanel";
 import GamePlaysPanel from "../components/GamePlaysPanel";
 import { deleteAccount } from "../utils/account/deleteAccount";
+import { isGuest } from "../utils/social/guest";
+import GuestUpsell from "../components/GuestUpsell";
 import BlockedPlayers from "../components/BlockedPlayers";
 import { resetDailyGolfScore } from "../utils/golf/dailyGolf";
 import { resetDailyWordHuntScore } from "../utils/daily/dailyWordHunt";
@@ -360,6 +362,8 @@ export default function SettingsPage() {
 
   // ── ACCOUNT DELETION ──────────────────────────────────────────────────────
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const guest = isGuest(auth.currentUser);
+  const [upsell, setUpsell] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteStep, setDeleteStep] = useState('');
   const [deleteError, setDeleteError] = useState('');
@@ -396,12 +400,28 @@ export default function SettingsPage() {
 
         <div className="settings-section">
           <h2 className="settings-section-label">Account</h2>
-          <button
-            className="settings-item"
-            onClick={() => navigate("/edit-profile")}
-          >
-            Edit Profile
-          </button>
+          {/* A GUEST SEES THE PITCH, NOT THE BUTTONS. There is no profile to
+              edit and no account to delete: the session is anonymous and ends
+              on sign-out. Tapping through opens the same account pitch the
+              locked game buttons open (GUEST_LIMITS.account). */}
+          {guest ? (
+            <>
+              <button className="settings-item" onClick={() => setUpsell('account')}>
+                Playing as a guest — create a free account
+              </button>
+              <p className="settings-note">
+                Your guest name is temporary and nothing is saved. A free account keeps your
+                coins, scores and friends, and lets you choose a name and photo.
+              </p>
+            </>
+          ) : (
+            <button
+              className="settings-item"
+              onClick={() => navigate("/edit-profile")}
+            >
+              Edit Profile
+            </button>
+          )}
           {/* My Stats lived here until v1.70.1.41 — it's now surfaced on the
               Games page instead, where people actually find it. The
               /my-stats route stays (the card and the friends-list ⚖️ button
@@ -837,7 +857,7 @@ export default function SettingsPage() {
             makes accounts has to let people unmake them — app stores require
             it and so does GDPR — but it is also the only irreversible button
             in the app, so it does not sit among the toggles. */}
-        <div className="settings-section settings-danger">
+        {!guest && <div className="settings-section settings-danger">
           <h2 className="settings-section-label">Account</h2>
           <button className="settings-item settings-item-danger"
             onClick={() => { setDeleteError(''); setConfirmDelete(true); }}>
@@ -848,8 +868,10 @@ export default function SettingsPage() {
             and signs you out for good. This cannot be undone.
           </p>
           {deleteError && <div className="golf-error">{deleteError}</div>}
-        </div>
+        </div>}
       </div>
+
+      {upsell && <GuestUpsell capability={upsell} onDismiss={() => setUpsell(null)} />}
 
       {confirmDelete && (
         <ConfirmModal

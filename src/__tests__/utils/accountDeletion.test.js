@@ -155,6 +155,23 @@ describe('deleting an account', () => {
     expect(failed[0]).toMatch(/signed in/);
     expect(h.deleted).toEqual([]);
   });
+
+  it('REFUSES A GUEST - there is no account to delete, and no stage runs', async () => {
+    // "Make sure that a guest can not delete a guest account." A guest session
+    // is anonymous; the rules let it write nothing but its own flag, so the
+    // stages would only collect refusals and then delete the anonymous user,
+    // which is what signing out already does. Settings hides the button; this
+    // is the backstop under it.
+    const { auth } = await import('../../firebase');
+    const was = auth.currentUser;
+    auth.currentUser = { uid: 'me', isAnonymous: true };
+    const { ok, failed } = await deleteAccount();
+    auth.currentUser = was;
+    expect(ok).toBe(false);
+    expect(failed[0]).toMatch(/guest/);
+    expect(h.deleted, 'a stage ran for a guest').toEqual([]);
+    expect(h.authDeletedAt, 'the anonymous auth user was deleted').toBe(-1);
+  });
 });
 
 describe('the privacy policy still describes what the code does', () => {

@@ -100,6 +100,12 @@ async function deleteAll(docs) {
 export async function deleteAccount({ onProgress = () => {} } = {}) {
   const user = auth.currentUser;
   if (!user) return { ok: false, failed: ['nobody is signed in'] };
+  // A GUEST HAS NO ACCOUNT TO DELETE. The session is anonymous and ends when
+  // they sign out; running the twenty stages below against it would only
+  // collect refusals (the rules let a guest write nothing but its own flag)
+  // and then delete the anonymous auth user, which is what "sign out" already
+  // amounts to. Settings hides the button for a guest; this is the backstop.
+  if (user.isAnonymous) return { ok: false, failed: ['a guest session has no account to delete - sign out to end it'] };
   const uid = user.uid;
   const failed = [];
 

@@ -63,6 +63,10 @@ export const GUEST_LIMITS = {
     title: 'Create an account to earn coins',
     reason: 'Guest games don\'t pay out. Create a free account and every win starts counting.',
   },
+  account: {
+    title: 'Create an account to have a profile',
+    reason: 'A guest session is temporary: its name is made up, nothing in it is saved, and it ends when you sign out. There is no profile to edit and no account to delete. Create a free one to choose your name and photo.',
+  },
   stats: {
     title: 'Create an account to track your record',
     reason: 'Wins, streaks and stats are saved to your account. Create a free one and your results start counting from your next game.',

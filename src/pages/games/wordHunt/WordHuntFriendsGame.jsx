@@ -29,6 +29,8 @@ import { auth } from '../../../firebase';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import ReadyRoster, { ReadyFace, ReadyPill } from './components/ReadyRoster';
 import RoomChat from '../../../components/RoomChat';
+import GuestUpsell from '../../../components/GuestUpsell';
+import { can } from '../../../utils/social/guest';
 import { boardStyle } from './utils/boards';
 import { fetchEquipped } from '../../../utils/economy/shop';
 import InviteFriendButton from '../../../components/InviteFriendButton';
@@ -166,8 +168,13 @@ export default function WordHuntFriendsGame() {
     try { await fn(); } catch { setError(msg); }
   }, []);
 
+  // A guest tapping Host gets the pitch, not a room. The rule (roomCreateOk)
+  // is what refuses the write; this is the screen saying why before it is
+  // tried. Joining a friend's room is open to guests, as everywhere else.
+  const [upsell, setUpsell] = useState(null);
   const handleHost = async () => {
     if (!myUid) return;
+    if (!can('hostRoom')) { setUpsell('hostRoom'); return; }
     setBusy(true); setError('');
     try { setCode(await createRoom(myUid, myName)); }
     catch { setError('Could not open a room. Check your connection.'); }
@@ -422,10 +429,11 @@ export default function WordHuntFriendsGame() {
               Up to {MAX_ROOM_PLAYERS} of you, the same board, {WORD_HUNT_SECONDS} seconds.
               Everyone starts together.
             </p>
-            <button className="dg-btn primary" disabled={busy} onClick={handleHost}>
+            <button className={`dg-btn primary${can('hostRoom') ? '' : ' guest-locked'}`} disabled={busy} onClick={handleHost}>
               Host a room
             </button>
           </div>
+          {upsell && <GuestUpsell capability={upsell} onDismiss={() => setUpsell(null)} />}
           {/* ── NOTHING HERE JOINS A ROOM. NOT EVEN A SIGNPOST. ─────────────
               This screen hosts, and that is all it does.
 

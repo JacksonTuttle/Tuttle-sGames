@@ -61,6 +61,9 @@ describe('can', () => {
     expect(can('shopBuy', guest)).toBe(false);
     expect(can('earnCoins', guest)).toBe(false);
     expect(can('stats', guest)).toBe(false);
+    // A guest has no profile to edit and no account to delete - the session
+    // is anonymous and ends on sign-out. /edit-profile sits behind this one.
+    expect(can('account', guest)).toBe(false);
   });
 
   it('leaves the free taste of the app open to guests', () => {

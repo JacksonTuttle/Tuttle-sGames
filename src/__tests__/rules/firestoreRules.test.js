@@ -6855,6 +6855,27 @@ describe('room chat', () => {
 
 describe('word hunt friends rooms', () => {
   const ROOM = 'WH1234';
+  /** A guest session: an anonymous Firebase sign-in, which is what guest.js makes. */
+  const asGuest = (uid) => env.authenticatedContext(uid, {
+    email: `${uid}@example.com`, firebase: { sign_in_provider: 'anonymous' },
+  }).firestore();
+  const put = async (db, path, id, data) => {
+    try { await setDoc(doc(db, path, id), data); return 'allowed'; } catch { return 'denied'; }
+  };
+
+  it('A GUEST CANNOT HOST - in any of the four room collections', async () => {
+    // "A guest user is able to host a word hunt room." The host screens of
+    // the other three games sit behind a client gate; Word Hunt's host button
+    // did not, and the rule behind all four (roomCreateOk) never asked. It
+    // does now. A member's create is unchanged, and joining is not touched.
+    for (const col of ['wordHuntRooms', 'golfRooms', 'fivecrownRooms', 'grandPrixRooms']) {
+      expect(await put(asGuest(PLAYER), col, ROOM, { code: ROOM, hostUid: PLAYER, phase: 'lobby', status: 'waiting' }),
+        `${col} let a guest host`).toBe('denied');
+      expect(await put(as(PLAYER), col, ROOM, { code: ROOM, hostUid: PLAYER, phase: 'lobby', status: 'waiting' }),
+        `${col} refused a member`).toBe('allowed');
+    }
+  });
+
 
   it('needs the code — the collection cannot be listed', async () => {
     /**

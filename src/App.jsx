@@ -212,7 +212,12 @@ export default function App() {
         {/* ── PROTECTED (redirects to / if not signed in) ── */}
         <Route element={<ProtectedRoute />}>
           <Route path="/home" element={<HomePage />} />
-          <Route path="/edit-profile" element={<EditProfile />} />
+          {/* A guest has no profile to edit: the rules let one write nothing on
+              its own document but the guest flag, so the screen would only
+              refuse. The gate says so instead - see GUEST_LIMITS.account. */}
+          <Route element={<GuestGate need="account" />}>
+            <Route path="/edit-profile" element={<EditProfile />} />
+          </Route>
           <Route path="/join/:game/:code" element={<JoinByLinkPage />} />
           {/* One join screen for every game — the code picks the game. */}
           <Route path="/join-game" element={<JoinAnyGame />} />

@@ -3756,8 +3756,12 @@ service cloud.firestore {
     function roomWriteOk() {
       return request.auth != null && roomHostOk() && roomPresenceOk();
     }
+    // HOSTING IS FOR MEMBERS. The client gates the golf, Five Crowns and Grand
+    // Prix host screens, and Word Hunt's host button gated nothing - a guest
+    // hosted a room. A screen gate is advice; this is the control, for all
+    // four room collections at once. Joining stays open to guests.
     function roomCreateOk() {
-      return request.auth != null && request.resource.data.get('hostUid', '') == request.auth.uid;
+      return request.auth != null && !isGuest() && request.resource.data.get('hostUid', '') == request.auth.uid;
     }
     match /golfRooms/{roomId} {
       allow get: if request.auth != null;
