@@ -67,7 +67,10 @@ const SCENES = [
     go: 'What about touching cars?|How do I actually catch anyone?|Let me race one|Go',
     alt: "Grand Prix's walkthrough — the practice race, which is the real racing screen" },
   { id: 'grandprix', file: 'grandprix', h: 760, wait: 16000, go: 'Start', alt: 'Grand Prix — four cars on the grid with live standings' },
-  { id: 'wordhunt', file: 'wordhunt', h: 760, wait: 11000, go: 'Play for Fun', alt: 'Word Hunt — the letter grid' },
+  // "Play for Fun" moved to the games menu when guests arrived; the game
+  // screen itself now opens on the daily board's start card. With the old
+  // label nothing matched, and the shot was the menu rather than the grid.
+  { id: 'wordhunt', file: 'wordhunt', h: 760, wait: 11000, go: "Play Today's Board", alt: 'Word Hunt — the letter grid' },
   { id: 'cardgolf', file: 'cardgolf', h: 760, wait: 15000, go: 'Start Game', alt: 'Card Golf — a dealt table against an AI' },
   { id: 'fivecrowns', file: 'fivecrowns', h: 760, wait: 15000, go: 'Start Game', alt: 'Five Crowns — a dealt hand' },
   { id: 'blackjack', file: 'blackjack', h: 760, wait: 12000, alt: 'Blackjack — a live table with two seats dealt' },

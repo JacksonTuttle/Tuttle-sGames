@@ -233,6 +233,23 @@ const name = params.get('s') || 'golf';
 const Scene = SCENES[name];
 
 /**
+ * ── A RETURNING PLAYER'S PHONE, NOT A FIRST VISIT ────────────────────────────
+ *
+ * RulesButton offers the walk-through the first time a game is opened, and
+ * remembers in localStorage that it has. A headless Chromium starts with an
+ * empty localStorage, so every shot was a first visit and the offer sat over
+ * the title of seven screens - "Tuttle Slot Time", "AMERICAN ROULETTE", the
+ * card tables' opponent row. These are photographs of the games, not of the
+ * onboarding, so the flag is set the way a second visit would find it. The
+ * keys are the `gameKey` props in src/pages/games; a game added without one
+ * here simply photographs with its offer showing, which is visible at once.
+ */
+for (const g of ['golf', 'fivecrowns', 'blackjack', 'craps', 'roulette', 'slots',
+  'wordhunt', 'dailygolf', 'dailyracer', 'grandprix']) {
+  try { localStorage.setItem(`tg.tutorialSeen.${g}`, '1'); } catch { /* fine */ }
+}
+
+/**
  * ── PRESSING BUTTONS, BECAUSE SOME GAMES OPEN ON A MENU ─────────────────────
  *
  * The card games open on a setup screen — how many opponents, how hard, how
