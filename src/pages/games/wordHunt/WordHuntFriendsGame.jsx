@@ -132,6 +132,8 @@ export default function WordHuntFriendsGame() {
   // rather than starting it again — see stepWait.
   const stepDeadlineRef = useRef(0);
   const timersRef = useRef([]);
+  // Optional-called: a test that stands in for the hook may hand back no reset.
+  const resetTraceRef = useRef(null);
 
   const isHost = room?.hostUid === myUid;
   const players = useMemo(() => room?.players || [], [room]);
@@ -275,6 +277,12 @@ export default function WordHuntFriendsGame() {
       setFound([]); setSecondsLeft(WORD_HUNT_SECONDS); setCount(n);
       setOpenUid(null);
       stepDeadlineRef.current = 0;
+      // THE TRACE FROM THE LAST ROUND. A finger still on the grid when the
+      // clock hit zero never sent its pointer-up - the grid had unmounted
+      // for the reveal - so the hook kept that half-drawn path, and the
+      // next round dealt with it already lit: "when I started a new game
+      // this line was already there". Cleared as the round opens.
+      resetTraceRef.current?.();
     };
     timersRef.current.push(setTimeout(open, 0));
     // THE 3-2-1, OUT LOUD. The solo board ticks its countdown and its last ten
@@ -401,9 +409,12 @@ export default function WordHuntFriendsGame() {
     setBanner({ text: `${word} +${scoreForWord(word)}`, kind: 'good', id: Date.now() });
   }, [board]);
 
-  const { path, handlers } = useWordTrace({
+  const { path, handlers, reset: resetTrace } = useWordTrace({
     gridRef, active: playing, onWord, onTouch: playCardPlaceSound,
   });
+  // Handed to the round-start effect above through a ref: the hook is called
+  // after that effect is declared, and the effect must not depend on it.
+  useEffect(() => { resetTraceRef.current = resetTrace; }, [resetTrace]);
 
   // ── THE REVEAL ────────────────────────────────────────────────────────────
   // The list every phone builds is the SAME list: only the entries the host
