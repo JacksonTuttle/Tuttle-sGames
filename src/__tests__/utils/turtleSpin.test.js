@@ -12,9 +12,19 @@
  * progress bar and pro-rata satchel value in the game reads off that number.
  * A negative quest length is a quest that finished before it started.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import fs from 'fs';
 import * as s from '../../utils/turtle/turtleSpin';
+
+// ONE CLOCK FOR THE WHOLE FILE. `at` freezes each fixture at construction,
+// but rushMs and rushedQuestMs read Date.now() at the CALL, and a
+// millisecond between building the fixture and asking about it failed
+// "LEAVES THE TRIP DUE" on CI at 86040001 against 86040000 - the same
+// timing failure the note on `at` describes, one step further along. Fake
+// timers hold Date.now() still until something advances them, and nothing
+// here does.
+beforeAll(() => vi.useFakeTimers());
+afterAll(() => vi.useRealTimers());
 
 const HOUR = 3600000;
 /**
