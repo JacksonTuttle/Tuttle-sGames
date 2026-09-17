@@ -126,6 +126,11 @@ const playRound = async (container) => { await traceStar(container); await toThe
 const revealText = async (container, round = 1) => {
   h.entries = entriesFor(round);
   await act(async () => { h.entriesCb(h.entries); h.roomCb(revealEnd(round)); });
+  // The phone catches the room up a step a second (useRevealCatchUp), so a
+  // reveal fed at its last step takes a few seconds to reach the end - one
+  // act per second, because a state update made inside a timer is flushed
+  // when the act ends, not mid-advance as it is in a browser.
+  for (let i = 0; i < 5; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   return container.textContent;
 };
 
@@ -258,7 +263,9 @@ describe('the reveal says what the round paid', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
     h.entries = entriesFor(2);
     await act(async () => { h.entriesCb(h.entries); h.roomCb(revealEnd(2)); });
+    for (let i = 0; i < 5; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(container.textContent).toMatch(/Round 2/);
+    expect(container.textContent, 'round two\'s reveal never reached its end').toMatch(/Final/);
     expect(container.textContent, 'round one\'s coin line sat under round two\'s table').not.toMatch(/\+8 coins/);
   });
 });

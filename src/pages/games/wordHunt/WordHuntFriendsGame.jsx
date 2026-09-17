@@ -38,6 +38,7 @@ import ShareCodeButton from '../../../components/ShareCodeButton';
 import ConfirmModal from '../../../components/ConfirmModal';
 import LoadingDots from '../../../components/LoadingDots';
 import { useWordTrace } from '../../../hooks/useWordTrace';
+import { useRevealCatchUp } from '../../../hooks/useRevealCatchUp';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import {
   playCardPlaceSound, playBJWinSound, playCountdownTick, playRoundEndSound,
@@ -71,6 +72,10 @@ import { longestWord } from './utils/bestWord';
 const COUNT_FROM = 3;
 /** How long each reveal step holds on screen. */
 const STEP_MS = { shared: 1400, player: 2200, winner: 1e9 };
+/** How long a phone that fell behind the room holds each step it missed. Long
+ *  enough to read a word and the faces beside it; shorter than a shared step,
+ *  so it catches the room up rather than trailing it for ever. */
+const CATCH_UP_MS = 1000;
 /** Seconds left at which the clock starts ticking audibly, as the solo board. */
 const COUNTDOWN_TICK_FROM = 10;
 
@@ -476,6 +481,13 @@ export default function WordHuntFriendsGame() {
   // everybody renders it. Clamped, so a list still arriving cannot be
   // indexed past its end.
   const stepIdx = revealIndex({ revealStep: room?.revealStep, stepsLength: steps.length });
+  // The step this phone SHOWS trails the room's and catches up one at a time,
+  // so a step folded into a later snapshot is still drawn - "it will show for
+  // some people at times ... other times show for no one". See the hook.
+  const shownIdx = useRevealCatchUp({
+    active: room?.phase === 'reveal' && steps.length > 0,
+    revealKey: room?.endedAt, target: stepIdx, dwellMs: CATCH_UP_MS,
+  });
   const table = useMemo(() => standings(roundEntries), [roundEntries]);
   // The longest word that was on this board, shown once the reveal has run.
   // Memoised on the board, so six snapshots of a live room do not walk the
@@ -555,8 +567,8 @@ export default function WordHuntFriendsGame() {
   }, [isHost, room?.phase, steps, stepIdx, code, players, room?.loaded, room?.revealSeen, room?.endedAt, holdTick]);
 
   useEffect(() => {
-    if (room?.phase === 'reveal' && steps.length && stepIdx === steps.length - 1) playBJWinSound();
-  }, [room?.phase, steps.length, stepIdx]);
+    if (room?.phase === 'reveal' && steps.length && shownIdx === steps.length - 1) playBJWinSound();
+  }, [room?.phase, steps.length, shownIdx]);
 
   // ── SCREENS ───────────────────────────────────────────────────────────────
   if (!code) {
@@ -856,11 +868,12 @@ export default function WordHuntFriendsGame() {
   }
 
   if (room?.phase === 'reveal') {
-    const step = steps[stepIdx];
+    // The step this phone has reached, not the room's - see shownIdx.
+    const step = steps[shownIdx];
     // NOT while the list is empty. With no steps the clamped index is 0 and
     // "0 >= -1" is true, so a phone still tallying showed the longest word
     // and the Final table under the tallying label - the "random state".
-    const atEnd = steps.length > 0 && stepIdx >= steps.length - 1;
+    const atEnd = steps.length > 0 && shownIdx >= steps.length - 1;
     return (
       <div className="dg-screen wh-scope wh-friends">
         <RoomChat roomCollection="wordHuntRooms" roomId={code} />

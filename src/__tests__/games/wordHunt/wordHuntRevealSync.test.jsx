@@ -79,6 +79,9 @@ describe('the reveal step comes from the room', () => {
     h.me = 'pal';
     h.room = { ...REVEAL, revealStep: 1 };
     const { container } = await mount();
+    // One step behind is caught up at once (useRevealCatchUp) - a tick, not a
+    // dwell. wordHuntRevealCatchUp covers the further-behind case.
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
     // Step 0 is the shared word; step 1 is the first player's own words.
     expect(container.textContent).not.toMatch(/Everyone found/);
     expect(container.textContent).toMatch(/RATES|TEARS/);
