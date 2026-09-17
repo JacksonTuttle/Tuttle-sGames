@@ -278,6 +278,15 @@ export default function WordHuntFriendsGame() {
     goSeenRef.current = true;
     submittedRef.current = false;
     foundRef.current = [];
+    // LAST ROUND'S CLOCK DIES HERE. The timers were cleared only on unmount,
+    // so a phone that rejoined at 45 seconds ran its own 3+90 past the room's
+    // buzzer, and if the host dealt again first, that stale chain reached
+    // zero in the middle of round two: it submitted an entry under round
+    // one's number, paid round two's half-built tally, and set the flag so
+    // round two's real buzzer paid nothing. Found by the payout review, not
+    // by a player, but "my round didn't pay" is what it would have been.
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current = [];
     let n = COUNT_FROM;
     // EVERY setState here is deferred by a tick. Doing them synchronously in
     // the effect body cascades renders — the lint rule says so, and this
