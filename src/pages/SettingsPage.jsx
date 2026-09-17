@@ -23,6 +23,7 @@ import {
 } from "../utils/economy/customTag";
 import CoinTracker from "../components/CoinTracker";
 import ErrorLog from "../components/ErrorLog";
+import OnlineNow from "../components/OnlineNow";
 import { adminResetTurtle } from "../utils/turtle/turtle";
 import { adminResetBase } from "../utils/warfare/baseStore";
 import "./css/SettingsPage.css";
@@ -504,7 +505,10 @@ export default function SettingsPage() {
             coins?" and "where did those coins come from?" are the same
             question asked twice, and the answer to the second is here. */}
         {/* Above the coin tracker on purpose: "is anything broken" comes
-            before "where did the money go". */}
+            before "where did the money go". And above both: "is anybody
+            here" - every account, not only friends, which is the one view
+            of presence the friends page cannot give the owner. */}
+        {admin && <OnlineNow />}
         {admin && <ErrorLog />}
         {admin && <CoinTracker />}
 

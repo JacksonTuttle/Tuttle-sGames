@@ -59,7 +59,9 @@ export function splitName(fullName) {
   return { first: parts[0], last: parts.slice(1).join(' ') };
 }
 
-const ONLINE_WINDOW_MS = 2 * 60 * 1000;
+/** How recent a heartbeat has to be to count as "Online". Exported so the
+ *  admin's who-is-on panel draws the same line as the friends list. */
+export const ONLINE_WINDOW_MS = 2 * 60 * 1000;
 
 function toDate(timestamp) {
   if (!timestamp) return null;
