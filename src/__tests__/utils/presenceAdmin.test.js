@@ -7,7 +7,7 @@
  * both pass a test that only compared against RECENT_WINDOW_MS.
  */
 import { describe, it, expect } from 'vitest';
-import { splitByPresence, RECENT_WINDOW_MS } from '../../utils/social/presenceAdmin';
+import { splitByPresence, sortAccounts, RECENT_WINDOW_MS } from '../../utils/social/presenceAdmin';
 
 const T0 = 1_800_000_000_000;
 const at = (secondsAgo) => ({ toMillis: () => T0 - secondsAgo * 1000, toDate: () => new Date(T0 - secondsAgo * 1000) });
@@ -37,6 +37,18 @@ describe('splitByPresence', () => {
     const { online, recent } = splitByPresence([{ uid: 'new', lastSeen: null }, u('a', 5)], T0);
     expect(online.map(x => x.uid)).toEqual(['a']);
     expect(recent).toEqual([]);
+  });
+
+  it('sortAccounts: MOST RECENTLY SEEN FIRST, never-seen last by name, and the input untouched', () => {
+    const input = [
+      { uid: 'n2', displayName: 'Zed', lastSeen: null },
+      { uid: 'b', displayName: 'B', lastSeen: at(60) },
+      { uid: 'n1', displayName: 'Amy', lastSeen: null },
+      { uid: 'a', displayName: 'A', lastSeen: at(5) },
+    ];
+    const copy = [...input];
+    expect(sortAccounts(input).map(x => x.uid)).toEqual(['a', 'b', 'n1', 'n2']);
+    expect(input, 'sorted the caller\'s array in place').toEqual(copy);
   });
 
   it('MOVES WITH THE CLOCK: the same snapshot, a minute later', () => {

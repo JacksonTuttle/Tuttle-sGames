@@ -28,7 +28,7 @@
  * only for admins, and the data it shows - a name, a heartbeat, "playing
  * golf" - is what a friend already sees. Nothing here touches coins.
  */
-import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { collection, getDocs, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { ONLINE_WINDOW_MS, lastSeenMillis } from '../format';
 
@@ -61,6 +61,50 @@ export function listenRecentlySeen(cb, max = WATCH_LIMIT) {
     });
     cb(users);
   }, (err) => cb(null, err));
+}
+
+/** The most accounts the "All accounts" tab will read in one go. Well above
+ *  the family; if it is ever hit the tab says so rather than pretending the
+ *  list is complete. */
+export const ACCOUNTS_LIMIT = 1000;
+
+/**
+ * Every account that has been created, read once when the admin asks.
+ *
+ * A one-off read rather than a subscription: the online tab already keeps a
+ * live listener open, and a second one over the whole collection would cost
+ * a read per account per change to any account, for a list whose answer
+ * changes when somebody signs up. `truncated` says the limit was hit.
+ */
+export async function fetchAllAccounts(max = ACCOUNTS_LIMIT) {
+  const snap = await getDocs(query(collection(db, 'users'), limit(max)));
+  const accounts = [];
+  snap.forEach((d) => {
+    const data = d.data() || {};
+    accounts.push({
+      uid: d.id,
+      displayName: data.displayName || '',
+      lastSeen: data.lastSeen || null,
+      activeGame: data.activeGame || null,
+      guest: data.guest === true,
+      coins: typeof data.coins === 'number' ? data.coins : null,
+      equipped: data.equipped || null,
+    });
+  });
+  return { accounts: sortAccounts(accounts), truncated: accounts.length >= max };
+}
+
+/**
+ * Most recently seen first; accounts that have never sent a heartbeat (a
+ * document created but never opened since presence existed) at the end, by
+ * name, so they are listed rather than sorted into 1970 at the top.
+ */
+export function sortAccounts(accounts) {
+  return [...(accounts || [])].sort((a, b) => {
+    const am = lastSeenMillis(a.lastSeen), bm = lastSeenMillis(b.lastSeen);
+    if (am !== bm) return bm - am;
+    return (a.displayName || '').localeCompare(b.displayName || '');
+  });
 }
 
 /**

@@ -13,6 +13,74 @@
 
 .on-scope { font-size: 0.72rem; opacity: 0.6; margin: 2px 0 8px; }
 
+/* Two tabs, the same shape as the error log's shelves. The count sits ON
+   the tab so the one you are not looking at still says how big it is. */
+.on-tabs { display: flex; gap: 6px; margin: 0 0 10px; flex-wrap: wrap; }
+.on-tab {
+  flex: 1 1 auto;
+  min-width: 96px;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #b9c9c0;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(232, 213, 169, 0.18);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.on-tab.on {
+  color: #f4ecd8;
+  background: rgba(232, 213, 169, 0.16);
+  border-color: rgba(232, 213, 169, 0.55);
+}
+.on-tab-n {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  background: rgba(232, 213, 169, 0.14);
+  border: 1px solid rgba(232, 213, 169, 0.3);
+}
+
+.on-toolbar { display: flex; gap: 6px; margin: 0 0 8px; }
+.on-filter {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 0.82rem;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+}
+.on-refresh {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #f4ecd8;
+  background: rgba(232, 213, 169, 0.16);
+  border: 1px solid rgba(232, 213, 169, 0.4);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.on-refresh:disabled { opacity: 0.5; cursor: default; }
+
+.on-coins {
+  margin-left: auto;
+  flex: 0 0 auto;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #fde047;
+  font-variant-numeric: tabular-nums;
+}
+
 .on-sub {
   font-size: 0.72rem;
   letter-spacing: 0.06em;

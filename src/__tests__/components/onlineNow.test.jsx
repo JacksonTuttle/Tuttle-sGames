@@ -10,16 +10,24 @@
  * fails; widen the window and the two-minute case fails.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, act, within } from '@testing-library/react';
+import { render, act, within, screen, fireEvent } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ users: [], cb: null, err: null }));
+const h = vi.hoisted(() => ({ users: [], cb: null, err: null, accounts: [], fetches: 0, allErr: null }));
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'admin' } } }));
 vi.mock('../../components/PlayerAvatar', () => ({ default: ({ name }) => <span className="pa">{name}</span> }));
-vi.mock('../../utils/social/presenceAdmin', async (io) => ({
-  ...(await io()),
-  listenRecentlySeen: (cb) => { h.cb = cb; if (h.err) cb(null, h.err); else cb(h.users); return () => {}; },
-}));
+vi.mock('../../utils/social/presenceAdmin', async (io) => {
+  const real = await io();
+  return {
+    ...real,
+    listenRecentlySeen: (cb) => { h.cb = cb; if (h.err) cb(null, h.err); else cb(h.users); return () => {}; },
+    fetchAllAccounts: async () => {
+      h.fetches += 1;
+      if (h.allErr) throw h.allErr;
+      return { accounts: real.sortAccounts(h.accounts), truncated: false };
+    },
+  };
+});
 
 const { default: OnlineNow } = await import('../../components/OnlineNow');
 
@@ -91,5 +99,67 @@ describe('who is online', () => {
     h.err = { code: 'permission-denied' };
     render(<OnlineNow />);
     expect(document.body.textContent).toMatch(/Couldn't read who is online \(permission-denied\)/);
+  });
+});
+
+/**
+ * "Also give an option as an admin, they are able to see all of the accounts
+ * that have been created." A second tab, read once when opened.
+ */
+describe('all accounts', () => {
+  const tabAll = () => screen.getByRole('tab', { name: /^All accounts/ });
+
+  beforeEach(() => {
+    h.fetches = 0; h.allErr = null;
+    h.accounts = [
+      { uid: 'stranger', displayName: 'Stranger', lastSeen: seen(5), coins: 1200, guest: false },
+      { uid: 'guest1', displayName: 'Guest', lastSeen: seen(20), coins: 0, guest: true },
+      { uid: 'old', displayName: 'Morning', lastSeen: seen(4 * 60 * 60), coins: 55000, guest: false },
+      { uid: 'never', displayName: 'Newcomer', lastSeen: null, coins: 100, guest: false },
+      { uid: 'ancient', displayName: 'Ancient', lastSeen: seen(30 * 24 * 3600), coins: 7, guest: false },
+    ];
+  });
+
+  it('IS NOT READ UNTIL THE TAB IS OPENED - the online tab is what the panel is for', async () => {
+    render(<OnlineNow />);
+    expect(h.fetches).toBe(0);
+    await act(async () => { fireEvent.click(tabAll()); });
+    expect(h.fetches).toBe(1);
+    // Switching away and back does not read again; Refresh does.
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: /^Online/ })); });
+    await act(async () => { fireEvent.click(tabAll()); });
+    expect(h.fetches).toBe(1);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Refresh' })); });
+    expect(h.fetches).toBe(2);
+  });
+
+  it('LISTS EVERY ACCOUNT, most recently seen first, the never-opened ones last', async () => {
+    render(<OnlineNow />);
+    await act(async () => { fireEvent.click(tabAll()); });
+    expect(names('All accounts')).toEqual(['Stranger', 'Guestguest', 'Morning', 'Ancient', 'Newcomer']);
+    expect(tabAll().textContent).toMatch(/All accounts5/);
+    const list = within(document.querySelector('ul[aria-label="All accounts"]'));
+    expect(list.getByText('Never opened the app')).toBeTruthy();
+    expect(list.getByText('A while ago')).toBeTruthy();
+    expect(list.getByText('55,000')).toBeTruthy();
+    // The online dot carries over: whoever is on the online list is lit here too.
+    const dots = [...document.querySelectorAll('ul[aria-label="All accounts"] .on-dot')].map(d => d.classList.contains('off'));
+    expect(dots).toEqual([false, false, true, true, true]);
+  });
+
+  it('FILTERS BY NAME, for when the list outgrows a thumb', async () => {
+    render(<OnlineNow />);
+    await act(async () => { fireEvent.click(tabAll()); });
+    fireEvent.change(screen.getByLabelText('Find an account by name'), { target: { value: 'morn' } });
+    expect(names('All accounts')).toEqual(['Morning']);
+    fireEvent.change(screen.getByLabelText('Find an account by name'), { target: { value: 'zzz' } });
+    expect(document.body.textContent).toMatch(/No account matches that/);
+  });
+
+  it('SAYS WHEN THE READ WAS REFUSED', async () => {
+    h.allErr = { code: 'permission-denied' };
+    render(<OnlineNow />);
+    await act(async () => { fireEvent.click(tabAll()); });
+    expect(document.body.textContent).toMatch(/Couldn't read the accounts \(permission-denied\)/);
   });
 });
