@@ -299,3 +299,16 @@
   color: rgba(255, 255, 255, 0.6);
   text-align: center;
 }
+
+/* What the round paid, between the winner and the Final table. The two
+   `.dg-saved` lines inside are the solo results screen's, where they sit in a
+   centred card; here they landed flush left under a centred winner and read
+   as a stray caption (seen in a 390px shot, not in any test). Its own class,
+   for the same reason as the join note above. */
+.wh-friends-pay {
+  text-align: center;
+  margin: 2px 0 10px;
+}
+.wh-friends-pay .dg-saved {
+  margin: 4px 0;
+}

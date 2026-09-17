@@ -104,8 +104,20 @@ export async function fetchFunEarnedToday(uid) {
  * Returns what was actually paid, so the results screen can say "that's
  * today's lot" rather than silently showing a smaller number than the round
  * was worth.
+ *
+ * ── A FRIENDS ROUND IS A FOR-FUN ROUND, TO THE LEDGER ───────────────────────
+ *
+ * A Word Hunt room paid nothing for its first months, because a room is six
+ * people tapping Play again back to back and any per-round payout there is a
+ * faucet whose rate is set by how fast a family can tap. The owner asked for
+ * it to pay (2026-09-17), and the honest bound was already built: the
+ * for-fun daily allowance. So a friends round goes through THIS function,
+ * with the same write, the same fields and the same 5,000-a-day cap, shared
+ * with Play for Fun - and therefore needs no new clause on users/{uid},
+ * which sits at Firestore's 1000-expression budget. `friends` changes only
+ * the coin-log source, so the tracker can tell the two apart.
  */
-export async function awardFunRoundCoins(uid, points) {
+export async function awardFunRoundCoins(uid, points, { friends = false } = {}) {
   if (!uid || isGuest()) return { paid: 0, earnedToday: FUN_DAILY_COIN_CAP, status: 'none' };
   const earnedToday = await fetchFunEarnedToday(uid);
   const paid = funCoinsForRound(points, earnedToday);
@@ -127,7 +139,10 @@ export async function awardFunRoundCoins(uid, points) {
       whFunDate: todayDateStr(),
       whFunEarnedToday: earnedToday + paid,
     });
-    logCoins({ uid, source: 'wordHuntFun', amount: paid, detail: 'For-fun round' });
+    logCoins({
+      uid, source: friends ? 'wordHuntFriends' : 'wordHuntFun', amount: paid,
+      detail: friends ? 'Friends round' : 'For-fun round',
+    });
     return { paid, earnedToday: earnedToday + paid, status: 'paid' };
   } catch {
     return { paid: 0, earnedToday, status: 'refused' };   // best-effort, as above

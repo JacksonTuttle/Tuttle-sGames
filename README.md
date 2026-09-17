@@ -121,7 +121,10 @@ The biggest thing here, and four modes on one course engine.
 A 90-second board. Drag through adjacent tiles — diagonals count — to spell
 3+ letter words. Scoring doubles per letter: 3 letters = 100, 4 = 200, 5 =
 400, and up. **Daily** is one official attempt on the same seeded board as
-everyone else; **For Fun** is a fresh random board as often as you want.
+everyone else; **For Fun** is a fresh random board as often as you want;
+**With Friends** is a room of up to six on one board, with a word-by-word
+reveal at the end. Every mode pays a coin per 25 points, and the two
+replayable ones share one 5,000-a-day allowance so neither can be farmed.
 
 The leaderboard expands each player's words biggest-first, and marks in purple
 any word **nobody else found**.

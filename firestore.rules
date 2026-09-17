@@ -3787,11 +3787,11 @@ service cloud.firestore {
     // list off, a code has to be known to be used; with it on, every private
     // game in the app is a query away.
     //
-    // WHAT IS DELIBERATELY *NOT* HERE: anything about coins. A friends room
-    // pays nothing - see wordHuntRoomStore.js - so there is no payout to bound
-    // and no faucet to protect. That is a design choice rather than an
-    // oversight, and it is the reason this whole feature needed no change to
-    // users/{uid}, which sits at Firestore's 1000-expression rule budget.
+    // WHAT IS DELIBERATELY *NOT* HERE: anything about coins. A friends round
+    // pays each phone through the Play for Fun write on users/{uid}
+    // (isValidWordHuntFunAward, same 5,000-a-day cap), so the room document
+    // carries no payout to bound - which is why paying it needed no new
+    // clause on users/{uid}, at Firestore's 1000-expression budget.
     // No presence map and no handoff here: the host closes the room or it
     // stays theirs. The host is also who may delete entries (below), which is
     // why becoming host mattered.

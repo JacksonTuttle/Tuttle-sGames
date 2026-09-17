@@ -79,6 +79,10 @@ export const COIN_SOURCES = {
   golfFun:     { label: 'Golf · For Fun',       flow: 'faucet' },
   wordHunt:    { label: 'Word Hunt',            flow: 'faucet' },
   wordHuntFun: { label: 'Word Hunt · For Fun',  flow: 'faucet' },
+  // Paid through the for-fun helper and under the for-fun daily cap, but its
+  // own row: a room can be six phones paying out at once, and if that ever
+  // looks like inflation the admin needs to see WHICH mode it came from.
+  wordHuntFriends: { label: 'Word Hunt · Friends', flow: 'faucet' },
   placement:   { label: 'Placements',           flow: 'faucet' },
   // TWO SOURCES, AND THE SPLIT IS NOT COSMETIC. The Mini/Minor/Major tiers go
   // through the daily gambling ledger; the GRAND tier does not, because the

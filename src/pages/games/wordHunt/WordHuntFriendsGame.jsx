@@ -30,7 +30,8 @@ import PlayerAvatar from '../../../components/PlayerAvatar';
 import ReadyRoster, { ReadyFace, ReadyPill } from './components/ReadyRoster';
 import RoomChat from '../../../components/RoomChat';
 import GuestUpsell from '../../../components/GuestUpsell';
-import { can } from '../../../utils/social/guest';
+import Coin from '../../../components/Coin';
+import { can, isGuest } from '../../../utils/social/guest';
 import { boardStyle } from './utils/boards';
 import { fetchEquipped } from '../../../utils/economy/shop';
 import InviteFriendButton from '../../../components/InviteFriendButton';
@@ -44,8 +45,9 @@ import {
 } from '../../../utils/sound';
 import {
   GRID, MIN_WORD_LEN, WORD_HUNT_SECONDS, getRandomBoard, wordFromPath, scoreForWord,
+  coinsForRound, FUN_DAILY_COIN_CAP, POINTS_PER_COIN,
 } from './utils/gameLogic';
-import { loadDictionary } from '../../../utils/daily/dailyWordHunt';
+import { loadDictionary, awardFunRoundCoins } from '../../../utils/daily/dailyWordHunt';
 import {
   MAX_ROOM_PLAYERS, buildReveal, standings, readyToReveal, allReady, SUBMIT_GRACE_MS,
   entriesForRound,
@@ -123,6 +125,14 @@ export default function WordHuntFriendsGame() {
   // Which player's word list is open on the final table. One at a time —
   // six open lists on a phone is a scroll, not a comparison.
   const [openUid, setOpenUid] = useState(null);
+  /**
+   * What this round paid, for the reveal: { paid, status, worth }. Null until
+   * the buzzer, and null again when the next round opens, so a line from the
+   * last round can never sit under this round's table. `worth` is what the
+   * round was worth before the daily allowance trimmed it, which is the
+   * figure a guest is told an account would have been paid.
+   */
+  const [roundPay, setRoundPay] = useState(null);
   const gridRef = useRef(null);
   const dictRef = useRef(null);
   const foundRef = useRef([]);
@@ -275,7 +285,7 @@ export default function WordHuntFriendsGame() {
     // the one moment in the round where a stutter is expensive.
     const open = () => {
       setFound([]); setSecondsLeft(WORD_HUNT_SECONDS); setCount(n);
-      setOpenUid(null);
+      setOpenUid(null); setRoundPay(null);
       stepDeadlineRef.current = 0;
       // THE TRACE FROM THE LAST ROUND. A finger still on the grid when the
       // clock hit zero never sent its pointer-up - the grid had unmounted
@@ -315,6 +325,18 @@ export default function WordHuntFriendsGame() {
           submittedRef.current = true;
           playRoundEndSound();
           submitEntry(code, myUid, myName, foundRef.current.map(f => f.word), room?.round)
+            .catch(() => {});
+          // ── THE ROUND PAYS, THE SAME WAY PLAY FOR FUN DOES ──────────────
+          // Once per round, at the buzzer, guarded by the same flag as the
+          // entry so a phone that ticks past zero twice cannot pay twice.
+          // Through the for-fun helper - same write, same 5,000-a-day cap
+          // shared with Play for Fun, guests refused - so no new rule was
+          // needed; see the note on awardFunRoundCoins. Points are this
+          // phone's own tally, self-reported like every score here, and the
+          // rule bounds the amount rather than checking the words.
+          const points = foundRef.current.reduce((s, f) => s + f.points, 0);
+          awardFunRoundCoins(myUid, points, { friends: true })
+            .then(r => setRoundPay({ ...r, worth: coinsForRound(points) }))
             .catch(() => {});
         }
       };
@@ -861,6 +883,32 @@ export default function WordHuntFriendsGame() {
                     .filter(e => (e.words || []).some(w => String(w).toUpperCase() === best.word))
                     .map(e => nameOf(e.uid))}
                 />
+              )}
+              {/* What THIS phone's round paid - the same two lines the solo
+                  results screen shows, because a room that pays and does not
+                  say so looks exactly like one that does not pay. Only once
+                  the reveal is over: a coin line above "Everyone found" would
+                  give away that the round is settled before the words are. */}
+              {roundPay && (
+                <div className="wh-friends-pay">
+                  {roundPay.paid > 0 && (
+                    <p className="dg-saved" style={{ color: '#fde047', fontWeight: 700 }}>
+                      <Coin /> +{roundPay.paid.toLocaleString()} coins
+                    </p>
+                  )}
+                  <p className={roundPay.status === 'refused' ? 'dg-save-error' : 'dg-saved'}
+                    style={roundPay.status === 'refused' ? undefined : { opacity: 0.6 }}>
+                    {isGuest()
+                      ? (roundPay.worth > 0
+                        ? `Guests don’t earn coins — an account would have been paid ${roundPay.worth.toLocaleString()} for this round.`
+                        : `Guests don’t earn coins — with an account, ${POINTS_PER_COIN} points earns 1 coin on every friends round.`)
+                      : roundPay.status === 'refused'
+                        ? 'Couldn’t bank those coins — you’ll need a few seconds between rounds. Your score still counts.'
+                        : roundPay.status === 'capped'
+                          ? `That’s today’s ${FUN_DAILY_COIN_CAP.toLocaleString()}-coin fun limit — friends rounds and Play for Fun share it. Today’s board still pays in full.`
+                          : `${POINTS_PER_COIN} points earns 1 coin, up to ${FUN_DAILY_COIN_CAP.toLocaleString()} a day across friends rounds and Play for Fun.`}
+                  </p>
+                </div>
               )}
               <div className="dg-result-card">
                 <div className="dg-result-title">Final</div>

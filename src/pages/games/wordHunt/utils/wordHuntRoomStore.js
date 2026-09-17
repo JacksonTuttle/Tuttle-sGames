@@ -12,22 +12,22 @@
  * impossible for a client to render a board that disagrees with anybody
  * else's: there is only one input and they all have it.
  *
- * ── NO COINS. AT ALL. ───────────────────────────────────────────────────────
+ * ── NO COINS IN HERE ────────────────────────────────────────────────────────
  *
- * The daily board and Play for Fun both pay, within caps. A friends room pays
- * NOTHING, and that is a decision rather than an omission.
+ * Nothing in this file moves a coin, and nothing on a room document ever
+ * will. For its first months a friends room paid nothing at all, on purpose:
+ * a room is six people playing rounds back to back with a Play Again button,
+ * so any per-round payout is a faucet whose rate is set by how fast a family
+ * can tap, and the cheapest correct bound was zero.
  *
- * A room is six people who chose each other, playing rounds back to back with a
- * Play Again button. Any per-round payout there is a faucet whose rate is set
- * by how fast a family can tap, and the honest ways to bound it — a daily cap
- * shared with Play for Fun, a per-room ledger — are all more machinery than a
- * private game between cousins is worth. This repo's rule is that every payout
- * gets a bound, not a check; the cheapest correct bound available here is zero,
- * and it costs the mode nothing, because the thing people want out of it is the
- * reveal and the bragging.
- *
- * It is also why this whole feature needed no change to users/{uid}, which sits
- * at Firestore's 1000-expression rule budget.
+ * Since 2026-09-17 a round DOES pay - the owner asked - but not from here.
+ * WordHuntFriendsGame pays each phone's own round through awardFunRoundCoins,
+ * the Play for Fun helper: the same write to users/{uid}, under the same
+ * 5,000-a-day allowance the two modes now share, guests refused. That bound
+ * already existed, which is why paying the room still needed no new clause
+ * on users/{uid} (at Firestore's 1000-expression budget) and no field on the
+ * room. A room document that carried coins would be one a rule had to
+ * defend; this one still carries a seed, a phase and a roster.
  */
 import {
   doc, collection, setDoc, updateDoc, deleteDoc, onSnapshot, getDoc, getDocs,
