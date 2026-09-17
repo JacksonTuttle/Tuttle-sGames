@@ -27,11 +27,10 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import PlayerAvatar from '../../../components/PlayerAvatar';
-import ReadyRoster, { ReadyFace, ReadyPill } from './components/ReadyRoster';
+import ReadyRoster from './components/ReadyRoster';
 import RoomChat from '../../../components/RoomChat';
 import GuestUpsell from '../../../components/GuestUpsell';
-import Coin from '../../../components/Coin';
-import { can, isGuest } from '../../../utils/social/guest';
+import { can } from '../../../utils/social/guest';
 import { boardStyle } from './utils/boards';
 import { fetchEquipped } from '../../../utils/economy/shop';
 import InviteFriendButton from '../../../components/InviteFriendButton';
@@ -45,23 +44,26 @@ import {
 } from '../../../utils/sound';
 import {
   GRID, MIN_WORD_LEN, WORD_HUNT_SECONDS, getRandomBoard, wordFromPath, scoreForWord,
-  coinsForRound, FUN_DAILY_COIN_CAP, POINTS_PER_COIN,
+  coinsForRound,
 } from './utils/gameLogic';
 import { loadDictionary, awardFunRoundCoins } from '../../../utils/daily/dailyWordHunt';
 import {
   MAX_ROOM_PLAYERS, buildReveal, standings, readyToReveal, allReady, SUBMIT_GRACE_MS,
   entriesForRound,
   stepWait, revealEntries, revealReady, revealIndex, TALLY_GRACE_MS,
+  revealHold, revealMissing,
 } from './utils/wordHuntRoom';
 import {
   createRoom, listenRoom, listenEntries, markLoaded, fireGo, beginRound,
   submitEntry, revealRoom, nextRound, closeRoom, leaveRoom, setReady, markRoundEnded,
-  GO_FALLBACK_MS, setRevealStep,
+  GO_FALLBACK_MS, setRevealStep, markRevealSeen,
 } from './utils/wordHuntRoomStore';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';
 import './css/WordHuntFriends.css';
 import BestWordBoard from './components/BestWordBoard';
+import RoundPayLine from './components/RoundPayLine';
+import FinalTable from './components/FinalTable';
 import WordBanner from './components/WordBanner';
 import { longestWord } from './utils/bestWord';
 
@@ -486,6 +488,30 @@ export default function WordHuntFriendsGame() {
     (uid) => players.find(p => p.uid === uid)?.name || 'Player', [players],
   );
 
+  // ── "I AM ON THE REVEAL" ──────────────────────────────────────────────────
+  // Every phone, the host included, once per reveal. The host holds the first
+  // step until everybody who loaded the round has said this - see revealHold
+  // for the report this answers. Guarded on the room's own copy, so the
+  // snapshot that echoes the write does not write it again.
+  useEffect(() => {
+    if (room?.phase !== 'reveal' || !myUid || !code) return;
+    if (room?.revealSeen?.[myUid] === true) return;
+    markRevealSeen(code, myUid);
+  }, [room?.phase, room?.revealSeen, room?.endedAt, myUid, code]);
+
+  // Who loaded this round and is not on the reveal yet - for the line under
+  // the first step, on every phone, so a held reveal says why. Never yourself:
+  // your own mark is in flight for a snapshot or two.
+  const missingSeen = useMemo(
+    () => (room?.phase === 'reveal'
+      ? revealMissing({ players, loaded: room?.loaded, revealSeen: room?.revealSeen }).filter(u => u !== myUid)
+      : []),
+    [room?.phase, room?.loaded, room?.revealSeen, players, myUid],
+  );
+  // Bumped when the hold's clock runs out, so the host's timer re-evaluates
+  // without waiting for a snapshot that may never come.
+  const [holdTick, setHoldTick] = useState(0);
+
   useEffect(() => {
     // THE HOST'S TIMER, AND ONLY THE HOST'S. It writes the next step to the
     // room; every other phone just reads it. Before this each phone ran its
@@ -493,6 +519,23 @@ export default function WordHuntFriendsGame() {
     // report - see the note above revealEntries.
     if (!isHost || room?.phase !== 'reveal' || !steps.length) return undefined;
     if (stepIdx >= steps.length - 1) return undefined;
+    // THE BARRIER, ON THE FIRST STEP ONLY. The timer used to start the moment
+    // the host's own screen reached the reveal, so a phone whose round ran a
+    // few seconds behind arrived to find the room on its last step - "it
+    // just won't show the words and will skip right to the end". Now the
+    // first step is held until everybody who loaded the round has marked the
+    // reveal seen, or REVEAL_HOLD_MS has passed since it opened; and step
+    // one's own clock starts THEN, so the last to arrive still gets it whole.
+    if (stepIdx === 0) {
+      const { hold } = revealHold({
+        players, loaded: room?.loaded, revealSeen: room?.revealSeen, endedAt: room?.endedAt, now: Date.now(),
+      });
+      if (hold > 0) {
+        stepDeadlineRef.current = 0;
+        const t = setTimeout(() => setHoldTick(n => n + 1), hold);
+        return () => clearTimeout(t);
+      }
+    }
     // RESUMES, never restarts. `steps` is rebuilt from `entries`, which is a
     // fresh array on every snapshot, so this effect re-runs each time an entry
     // lands — and it used to clear the pending timeout and start the step over.
@@ -509,7 +552,7 @@ export default function WordHuntFriendsGame() {
       setRevealStep(code, stepIdx + 1);
     }, wait);
     return () => clearTimeout(t);
-  }, [isHost, room?.phase, steps, stepIdx, code]);
+  }, [isHost, room?.phase, steps, stepIdx, code, players, room?.loaded, room?.revealSeen, room?.endedAt, holdTick]);
 
   useEffect(() => {
     if (room?.phase === 'reveal' && steps.length && stepIdx === steps.length - 1) playBJWinSound();
@@ -882,6 +925,14 @@ export default function WordHuntFriendsGame() {
               </>
             )}
           </div>
+          {/* The first step is held for phones still finishing their round
+              (see revealHold). Said, so a longer first step reads as waiting
+              rather than as stuck; gone the moment the host moves on. */}
+          {!tallying && stepIdx === 0 && !atEnd && missingSeen.length > 0 && (
+            <p className="wh-friends-note wh-reveal-wait">
+              <LoadingDots label={`Waiting for ${missingSeen.map(nameOf).join(', ')}`} />
+            </p>
+          )}
 
           {atEnd && (
             <>
@@ -893,96 +944,10 @@ export default function WordHuntFriendsGame() {
                     .map(e => nameOf(e.uid))}
                 />
               )}
-              {/* What THIS phone's round paid - the same two lines the solo
-                  results screen shows, because a room that pays and does not
-                  say so looks exactly like one that does not pay. Only once
-                  the reveal is over: a coin line above "Everyone found" would
-                  give away that the round is settled before the words are. */}
-              {roundPay && (
-                <div className="wh-friends-pay">
-                  {roundPay.paid > 0 && (
-                    <p className="dg-saved" style={{ color: '#fde047', fontWeight: 700 }}>
-                      <Coin /> +{roundPay.paid.toLocaleString()} coins
-                    </p>
-                  )}
-                  <p className={roundPay.status === 'refused' ? 'dg-save-error' : 'dg-saved'}
-                    style={roundPay.status === 'refused' ? undefined : { opacity: 0.6 }}>
-                    {isGuest()
-                      ? (roundPay.worth > 0
-                        ? `Guests don’t earn coins — an account would have been paid ${roundPay.worth.toLocaleString()} for this round.`
-                        : `Guests don’t earn coins — with an account, ${POINTS_PER_COIN} points earns 1 coin on every friends round.`)
-                      : roundPay.status === 'refused'
-                        ? 'Couldn’t bank those coins — you’ll need a few seconds between rounds. Your score still counts.'
-                        : roundPay.status === 'capped'
-                          ? `That’s today’s ${FUN_DAILY_COIN_CAP.toLocaleString()}-coin fun limit — friends rounds and Play for Fun share it. Today’s board still pays in full.`
-                          : `${POINTS_PER_COIN} points earns 1 coin, up to ${FUN_DAILY_COIN_CAP.toLocaleString()} a day across friends rounds and Play for Fun.`}
-                  </p>
-                </div>
-              )}
-              <div className="dg-result-card">
-                <div className="dg-result-title">Final</div>
-                {/**
-                  * EVERY ROW OPENS. Asked for as "make it so that we are able to
-                  * expand the list of the person to see the words they got just
-                  * like in daily word hunt", and it is also the only way anybody
-                  * sees their OWN round in full: the reveal shows shared words
-                  * attributed to the group and then each player's UNIQUE words,
-                  * so a word two people found is never listed under either of
-                  * them, and the table had nothing but a score.
-                  */}
-                {/* Who is ready for another round is on the face here too —
-                    "in this mode it is hard to tell who is ready" was the
-                    results screen, reported the day the lobby was fixed. */}
-                {table.map((r, i) => (
-                  <div key={r.uid} className={`wh-final-row ${ready[r.uid] ? 'ready' : 'waiting'}`}>
-                    <button
-                      className="wh-friends-row wh-final-toggle"
-                      onClick={() => setOpenUid(openUid === r.uid ? null : r.uid)}
-                      aria-expanded={openUid === r.uid}
-                    >
-                      <span className="wh-friends-rank">{i + 1}</span>
-                      <ReadyFace uid={r.uid} name={nameOf(r.uid)} />
-                      {/* Pill UNDER the name, not beside it: beside, it left
-                          the name two letters and an ellipsis at 390. */}
-                      <span className="wh-final-who">
-                        <span className="wh-friends-name">{nameOf(r.uid)}</span>
-                        <ReadyPill isReady={ready[r.uid] === true} />
-                      </span>
-                      <span className="wh-final-count">
-                        {r.words} {r.words === 1 ? 'word' : 'words'}
-                      </span>
-                      <span className="wh-friends-score">{r.score}</span>
-                      <span className="wh-final-chev">{openUid === r.uid ? '▾' : '▸'}</span>
-                    </button>
-                    {/* Rendered only when open, not hidden with CSS — six
-                        players with thirty words each is 180 chips built on
-                        every snapshot of a live room otherwise. */}
-                    {openUid === r.uid && (
-                      <>
-                      <div className="wh-final-words">
-                        {r.list.length ? r.list.map(w => (
-                          <span
-                            key={w.word}
-                            className={`wh-found-chip${w.unique ? ' wh-found-only' : ''}`}
-                            title={w.unique ? 'Nobody else found this one' : undefined}
-                          >
-                            {w.word} +{w.points}
-                          </span>
-                        )) : <span className="wh-friends-note">No words this round.</span>}
-                      </div>
-                      {/* Purple means nothing unless it is said once — the same
-                          sentence the daily leaderboard puts under its list. */}
-                      {r.list.some(w => w.unique) && (
-                        <div className="wh-final-key">
-                          <span className="wh-found-chip wh-found-only wh-found-key">A word</span>
-                          {' '}nobody else found — {r.list.filter(w => w.unique).length} of {r.list.length}.
-                        </div>
-                      )}
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
+              {/* What this phone's round paid - only once the reveal is over,
+                  so a coin line cannot give the round away above the words. */}
+              <RoundPayLine roundPay={roundPay} />
+              <FinalTable table={table} ready={ready} openUid={openUid} setOpenUid={setOpenUid} nameOf={nameOf} />
 
               {/* The reveal is not the host's to end — see the note by the ready
                   button. Everybody says when they have finished reading. */}

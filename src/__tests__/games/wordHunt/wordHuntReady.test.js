@@ -16,8 +16,11 @@ import fs from 'fs';
 import { allReady, standings } from
   '../../../pages/games/wordHunt/utils/wordHuntRoom';
 
-const screen = fs.readFileSync(
-  'src/pages/games/wordHunt/WordHuntFriendsGame.jsx', 'utf8');
+// The screen and the Final table it renders, which moved to its own file
+// when the screen crossed the file-size ceiling: the chip and its caption
+// live there now, and the ready pills are on both.
+const screen = fs.readFileSync('src/pages/games/wordHunt/WordHuntFriendsGame.jsx', 'utf8')
+  + fs.readFileSync('src/pages/games/wordHunt/components/FinalTable.jsx', 'utf8');
 
 /**
  * The same file with its comments taken out.

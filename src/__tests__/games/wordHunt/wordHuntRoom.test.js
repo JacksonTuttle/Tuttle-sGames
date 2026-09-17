@@ -12,6 +12,7 @@ import {
   buildReveal, standings, scoreEntry, cleanWords, wordFinders,
   readyToReveal, SUBMIT_GRACE_MS, MAX_ROOM_PLAYERS,
   revealEntries, revealReady, revealIndex,
+  revealHold, revealMissing, REVEAL_HOLD_MS,
 } from '../../../pages/games/wordHunt/utils/wordHuntRoom';
 import { scoreForWord } from '../../../pages/games/wordHunt/utils/gameLogic';
 
@@ -228,5 +229,45 @@ describe('one reveal on every phone', () => {
     expect(revealIndex({ revealStep: 30, stepsLength: 10 }), 'ran off the end').toBe(9);
     expect(revealIndex({ revealStep: undefined, stepsLength: 10 }), 'an old room with no step').toBe(0);
     expect(revealIndex({ revealStep: 3, stepsLength: 0 })).toBe(0);
+  });
+});
+
+/**
+ * ── THE REVEAL WAITS FOR EVERYONE TO ARRIVE ─────────────────────────────────
+ *
+ * "It just won't show the words at times and will skip right to the end."
+ * The host's step timer started when the host's own screen reached the
+ * reveal; a phone a few seconds behind found the room on its last step. The
+ * hold is the fix, and its three edges are pinned here: who is waited for,
+ * how long, and that a leaver is not.
+ */
+describe('revealHold', () => {
+  const players = [{ uid: 'host' }, { uid: 'pal' }, { uid: 'gone' }];
+  const loaded = { host: true, pal: true };          // 'gone' left mid-round: key deleted
+  const T = 1_800_000_000_000;
+
+  it('WAITS FOR EVERYONE WHO LOADED THE ROUND, and names them', () => {
+    const r = revealHold({ players, loaded, revealSeen: { host: true }, endedAt: T, now: T + 1000 });
+    expect(r.missing).toEqual(['pal']);
+    expect(r.hold).toBe(REVEAL_HOLD_MS - 1000);
+  });
+
+  it('DOES NOT WAIT FOR A PLAYER WHO LEFT MID-ROUND (no loaded key)', () => {
+    expect(revealMissing({ players, loaded, revealSeen: { host: true, pal: true } })).toEqual([]);
+    expect(revealHold({ players, loaded, revealSeen: { host: true, pal: true }, endedAt: T, now: T }).hold).toBe(0);
+  });
+
+  it('GIVES UP AFTER EIGHT SECONDS, so one phone that is never coming cannot hold the room', () => {
+    expect(REVEAL_HOLD_MS).toBe(8000);
+    expect(revealHold({ players, loaded, revealSeen: {}, endedAt: T, now: T + 7999 }).hold).toBe(1);
+    expect(revealHold({ players, loaded, revealSeen: {}, endedAt: T, now: T + 8000 }).hold).toBe(0);
+  });
+
+  it('WAITS ON EVERYBODY when a room carries no loaded map at all', () => {
+    expect(revealMissing({ players, loaded: undefined, revealSeen: {} })).toEqual(['host', 'pal', 'gone']);
+  });
+
+  it('DOES NOT WAIT WITHOUT A CLOCK TO BOUND IT', () => {
+    expect(revealHold({ players, loaded, revealSeen: {}, endedAt: null, now: T }).hold).toBe(0);
   });
 });

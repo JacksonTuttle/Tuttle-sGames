@@ -347,6 +347,48 @@ export function revealIndex({ revealStep, stepsLength }) {
 }
 
 /**
+ * ── THE REVEAL WAITS FOR EVERYONE TO ARRIVE, THE WAY THE ROUND DOES ─────────
+ *
+ * Reported as "multiple times when playing with friends, when showing the
+ * words, it just won't show the words at times and will skip right to the
+ * end". The step is the room's and the host's timer writes it - which fixed
+ * six private slideshows - but the timer started the instant the HOST's own
+ * screen reached the reveal. Every phone's 90 seconds runs from its own go
+ * signal, so a phone whose board loaded a few seconds late, or whose app was
+ * in the background, reaches the reveal a few seconds after the host does.
+ * Two shared words and two players is under seven seconds of steps. Such a
+ * phone's first snapshot of the reveal already said "step 5", and it drew
+ * the Final table with no words before it. Nothing was lost; it was shown
+ * to a screen that was not there yet.
+ *
+ * So the reveal gets the barrier the round start has: each phone writes
+ * `revealSeen.{uid}` when it reaches the reveal, and the host holds the first
+ * step until everybody who LOADED this round has - `loaded` is the roster of
+ * this round, and a leaver mid-round deletes their key, so they are not
+ * waited for. REVEAL_HOLD_MS bounds the wait, for a phone that is never
+ * coming, and matches the tally grace: one figure for "how long a room waits
+ * on one phone". `hold` is how much longer to wait; `missing` is who for, so
+ * the screen can say so instead of looking stuck.
+ */
+export const REVEAL_HOLD_MS = 8000;
+
+/** Who loaded this round and has not yet reached the reveal. */
+export function revealMissing({ players, loaded, revealSeen }) {
+  return (players || [])
+    .filter(p => p?.uid && (!loaded || loaded[p.uid] === true))
+    .map(p => p.uid)
+    .filter(uid => revealSeen?.[uid] !== true);
+}
+
+export function revealHold({ players, loaded, revealSeen, endedAt, now }) {
+  const missing = revealMissing({ players, loaded, revealSeen });
+  if (!missing.length) return { hold: 0, missing };
+  // No clock to bound the wait on is a reason not to wait, not to wait forever.
+  if (endedAt == null) return { hold: 0, missing };
+  return { hold: Math.max(0, endedAt + REVEAL_HOLD_MS - now), missing };
+}
+
+/**
  * How long is left on the reveal's current step, given a deadline that may
  * already be running.
  *

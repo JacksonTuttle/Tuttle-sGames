@@ -37,7 +37,7 @@ vi.mock('../../../pages/games/wordHunt/utils/wordHuntRoomStore', async (io) => (
   ...(await io()),
   listenRoom: (code, cb) => { cb(h.room); return () => {}; },
   listenEntries: (code, cb) => { cb(h.entries); return () => {}; },
-  markLoaded: vi.fn(), fireGo: vi.fn(), setReady: vi.fn(), markRoundEnded: vi.fn(),
+  markLoaded: vi.fn(), markRevealSeen: vi.fn(), fireGo: vi.fn(), setReady: vi.fn(), markRoundEnded: vi.fn(),
   revealRoom: vi.fn(), closeRoom: vi.fn(), beginRound: vi.fn(), leaveRoom: vi.fn(),
   setRevealStep: vi.fn((code, step) => { h.stepWrites.push(step); return Promise.resolve(); }),
 }));

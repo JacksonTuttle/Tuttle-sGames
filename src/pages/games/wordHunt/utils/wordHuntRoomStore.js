@@ -259,12 +259,24 @@ export function markRoundEnded(code) {
 export function revealRoom(code, uids = []) {
   return updateDoc(roomRef(code), {
     phase: 'reveal', endedAt: Date.now(), revealStep: 0, revealUids: uids,
+    revealSeen: {},
   }).catch(() => {});
 }
 
 /** Host: the reveal moves to its next step, for everyone at once. */
 export function setRevealStep(code, step) {
   return updateDoc(roomRef(code), { revealStep: step }).catch(() => {});
+}
+
+/**
+ * Every phone: "I am on the reveal." The host holds the first step until
+ * everybody who loaded this round has said so - see revealHold. The same
+ * shape as markLoaded, for the same reason: without a barrier the reveal
+ * started on the host's clock, and a phone whose round ran a few seconds
+ * behind arrived to find the room already on its last step.
+ */
+export function markRevealSeen(code, uid) {
+  return updateDoc(roomRef(code), { [`revealSeen.${uid}`]: true }).catch(() => {});
 }
 
 /**
@@ -328,6 +340,7 @@ export async function nextRound(code, round) {
     endedAt: deleteField(),
     revealStep: 0,
     revealUids: [],
+    revealSeen: {},
   }).catch(goneOrThrow);
   // A room that was closed under the tap has nothing left to clean; the
   // sentinel goes back to the caller the way beginRound's does.

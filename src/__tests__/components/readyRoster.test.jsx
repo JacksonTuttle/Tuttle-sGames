@@ -56,10 +56,11 @@ describe('the roster', () => {
 
   it('AND THE RESULTS TABLE USES THE SAME FACE AND PILL', () => {
     // The second report was the reveal screen, not the lobby. The final
-    // table lives inside a 900-line component that needs a live room, so
+    // table is its own component now (it moved out of the screen when that
+    // file crossed its size ceiling) and still needs a live room's data, so
     // this reads the source: every final row carries the state class and
     // renders the shared face and pill.
-    const src = fs.readFileSync('src/pages/games/wordHunt/WordHuntFriendsGame.jsx', 'utf8');
+    const src = fs.readFileSync('src/pages/games/wordHunt/components/FinalTable.jsx', 'utf8');
     expect(src).toMatch(/className=\{`wh-final-row \$\{ready\[r\.uid\] \? 'ready' : 'waiting'\}`\}/);
     const finalRow = src.slice(src.indexOf('wh-final-row'), src.indexOf('wh-final-count'));
     expect(finalRow).toMatch(/<ReadyFace /);
