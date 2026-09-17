@@ -7093,6 +7093,14 @@ describe('word hunt friends rooms', () => {
       'a member could not ready up').toBe('allowed');
     expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { [`ready.${PLAYER}`]: true }),
       "a member readied somebody else").toBe('denied');
+    // The reveal's barrier: "I have reached the reveal" is yours to write and
+    // nobody else's, the same as loaded. Without it the host's step timer
+    // ran from the moment the host's own screen got there, and a phone a few
+    // seconds behind landed on the last step ("it just won't show the words").
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { [`revealSeen.${OTHER}`]: true }),
+      'a member could not mark the reveal seen').toBe('allowed');
+    expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { [`revealSeen.${PLAYER}`]: true }),
+      'a member marked the reveal seen for somebody else').toBe('denied');
     // Joining is a lobby write, so it comes before the host deals: the first
     // draft advanced the room first and then wondered why the join was refused.
     expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { players: [{ uid: OTHER, name: 'O' }] }),

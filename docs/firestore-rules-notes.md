@@ -256,3 +256,12 @@ Still accepted, still stated: any member may cancel a room; a member may
 seat themselves under any display name (the lobbies render a
 writer-supplied name; room chat looks names up from `users/{uid}`); the
 player on turn and the racer's own finish time need a server.
+
+**Word Hunt's `revealSeen` (2026-09-17).** A fourth own-key map beside
+`loaded` and `ready`: each phone marks that it has reached the reveal, and
+the host holds the first step until everyone who loaded the round has, or
+eight seconds pass. It exists because the host's step timer used to start
+the moment the host's own screen got there, and a phone a few seconds behind
+arrived to find the room on its last step. Same shape as `loaded`, same
+rule: yours to write, nobody else's; the host resets it with the reveal and
+with the next round.

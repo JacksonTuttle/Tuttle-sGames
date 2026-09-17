@@ -3801,12 +3801,15 @@ service cloud.firestore {
       allow create: if roomCreateOk();
       // No handoff (the host leaving closes the room). The host writes the
       // phase, the round, the seed and the reveal; anybody else only their
-      // own loaded/ready entries and the roster. See cardMemberOk.
+      // own loaded/ready/revealSeen entries and the roster. See cardMemberOk.
+      // revealSeen is the reveal's barrier: each phone marks it has reached
+      // the reveal, and the host holds the first step until everybody has
+      // (a phone whose round ran late used to land on the last step).
       allow update: if request.auth != null
         && request.resource.data.get('hostUid', '') == resource.data.get('hostUid', '')
         && (isRoomHost()
-          || (roomKeys().hasOnly(['loaded', 'ready', 'players'])
-            && ownEntriesOnly('loaded') && ownEntriesOnly('ready')
+          || (roomKeys().hasOnly(['loaded', 'ready', 'players', 'revealSeen'])
+            && ownEntriesOnly('loaded') && ownEntriesOnly('ready') && ownEntriesOnly('revealSeen')
             // The roster only in the lobby, and only by joining or leaving:
             // mid-round a dropped rival forced the reveal before they submitted.
             && (!roomKeys().hasAny(['players'])
