@@ -15,6 +15,12 @@ import Login from "./pages/auth/Login";
 import HomePage from "./pages/HomePage";
 import GlobalDMToast from "./components/GlobalDMToast";
 import GlobalGameToast from "./components/GlobalGameToast";
+// LAZY, unlike its two siblings: it needs the market module, which brings the
+// whole shop catalogue and the custom-tag machinery with it - 18kB gzipped
+// that put the first load over budget when it was a static import. A sale
+// can wait the half-second the chunk takes; every launch on mobile data
+// cannot. Through lazyRoute so a deploy mid-session heals itself here too.
+const GlobalMarketToast = lazyRoute(() => import("./components/GlobalMarketToast"));
 import ReportPhotoSheet from "./components/ReportPhotoSheet";
 import UpdateBanner from "./components/UpdateBanner";
 import LoadingDots from "./components/LoadingDots";
@@ -181,6 +187,10 @@ export default function App() {
       <GlobalDMToast />
       {/* Friend requests and game invites, on every screen but home - see the file. */}
       <GlobalGameToast />
+      {/* "Someone bought your item", wherever the seller is - see the file.
+          Its own Suspense, with no fallback: the route Suspense below paints
+          a loading screen, and a toast must never do that. */}
+      <Suspense fallback={null}><GlobalMarketToast /></Suspense>
       {/* One host for the whole app. The gesture that raises it lives on
           PlayerAvatar, which every photo in the app goes through; the sheet
           cannot live there because a leaderboard is twenty avatars and would

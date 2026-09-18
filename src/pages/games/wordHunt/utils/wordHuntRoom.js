@@ -339,6 +339,20 @@ export function revealReady({ revealUids, entries, players }) {
  */
 export const TALLY_GRACE_MS = 8000;
 
+/**
+ * Tour-style ranks for the final table, the same rule the daily leaderboard
+ * uses: equal scores share the better rank and show as T1, T2, and the next
+ * distinct score takes the position after the tie. The table numbered rows
+ * by position, so two players on 2000 read as 1 and 2 - "if there is a tie
+ * it doesn't do ties like T1/T2". `table` is highest first (standings).
+ */
+export function tieRanks(table) {
+  const ranks = (table || []).map((r, i) => (i > 0 && r.score === table[i - 1].score ? null : i + 1));
+  for (let i = 1; i < ranks.length; i++) if (ranks[i] === null) ranks[i] = ranks[i - 1];
+  const counts = ranks.reduce((m, r) => { m[r] = (m[r] ?? 0) + 1; return m; }, {});
+  return ranks.map(r => (counts[r] > 1 ? `T${r}` : String(r)));
+}
+
 /** The step to show: the room's, clamped to the list this phone has. */
 export function revealIndex({ revealStep, stepsLength }) {
   if (!stepsLength) return 0;

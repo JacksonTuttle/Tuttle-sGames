@@ -14,8 +14,12 @@
  * file-size ceiling; the markup and class names are unchanged.
  */
 import { ReadyFace, ReadyPill } from './ReadyRoster';
+import { tieRanks } from '../utils/wordHuntRoom';
 
 export default function FinalTable({ table, ready, openUid, setOpenUid, nameOf }) {
+  // Tour-style ranks (T1, T1, 3), the daily leaderboard's rule. The rows
+  // used to be numbered by position, so a tie read as 1 and 2.
+  const ranks = tieRanks(table);
   return (
     <div className="dg-result-card">
       <div className="dg-result-title">Final</div>
@@ -26,7 +30,7 @@ export default function FinalTable({ table, ready, openUid, setOpenUid, nameOf }
             onClick={() => setOpenUid(openUid === r.uid ? null : r.uid)}
             aria-expanded={openUid === r.uid}
           >
-            <span className="wh-friends-rank">{i + 1}</span>
+            <span className="wh-friends-rank">{ranks[i]}</span>
             <ReadyFace uid={r.uid} name={nameOf(r.uid)} />
             {/* Pill UNDER the name, not beside it: beside, it left the name
                 two letters and an ellipsis at 390. */}

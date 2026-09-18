@@ -59,11 +59,12 @@
  * wrong person, so they are excluded — in the client AND in the rules.
  */
 import {
-  collection, doc, deleteDoc, getDoc, onSnapshot,
+  collection, doc, deleteDoc, getDoc, onSnapshot, query, where,
   writeBatch, arrayUnion, arrayRemove, increment, serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { isGuest } from '../social/guest';
+import { shortName } from '../format';
 import { itemById, EQUIP_SLOTS } from './shop';
 import { customTagItem } from './customTag';
 import { ownedIncludingListed } from './escrow';
@@ -334,6 +335,46 @@ export function listenListings(callback) {
   return onSnapshot(collection(db, 'listings'),
     snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
     (e) => { console.error('listenListings failed — the market will look empty:', e); callback([]); });
+}
+
+/**
+ * Only MY listings, live - what the sale toast on every screen watches.
+ * One equality filter, which rides Firestore's automatic single-field index;
+ * the sold/open split is done on the phone, because a second filter would
+ * need a composite index made by hand (see CLAUDE.md), and a seller has a
+ * handful of listings at most.
+ */
+export function listenMyListings(uid, callback) {
+  const q = query(collection(db, 'listings'), where('sellerUid', '==', uid));
+  return onSnapshot(q,
+    snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+    (e) => { console.error('listenMyListings failed - sales will not announce themselves:', e); callback([]); });
+}
+
+/**
+ * What to tell a seller about a sale, in three lines: who, what changed
+ * hands, and what they have once they collect. "Give the player like a pop
+ * up saying someone bought your item, or someone traded with you, and
+ * display what they got in the trade." Pure, so the wording is testable
+ * without a listener.
+ */
+export function saleNotice(listing) {
+  const who = shortName(listing.buyerName || 'Someone');
+  const item = listingItem(listing.itemId).name;
+  if (listing.kind === 'trade') {
+    const got = listingItem(listing.wantItemId).name;
+    return {
+      title: `${who} traded with you!`,
+      detail: `Their ${got} for your ${item}.`,
+      got: `${got} is in your inventory.`,
+    };
+  }
+  const price = Number(listing.price) || 0;
+  return {
+    title: `${who} bought your ${item}!`,
+    detail: `${price.toLocaleString()} coins are waiting for you.`,
+    got: `+${price.toLocaleString()} coins banked.`,
+  };
 }
 
 /** Admin: pull a listing down without being its seller. The item is escrowed

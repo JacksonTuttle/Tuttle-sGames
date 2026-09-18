@@ -193,6 +193,27 @@
   flex-shrink: 0;
 }
 
+/* A sale is two lines - who, and what changed hands - so this one stacks its
+   message over its buttons and lets the message wrap rather than clip at an
+   ellipsis after the buyer's name. Same frame, same place, same z-index. */
+.home-toast.market {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.home-toast.market .home-toast-msg {
+  white-space: normal;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.home-toast-sub {
+  font-size: 0.8rem;
+  font-weight: 400;
+  opacity: 0.8;
+}
+.home-toast.market .home-toast-actions { justify-content: flex-end; }
+
 .home-toast-btn {
   background: rgba(255,255,255,0.08);
   border: 1px solid var(--gold-dim);
