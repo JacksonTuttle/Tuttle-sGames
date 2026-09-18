@@ -96,7 +96,11 @@ const CEILINGS = {
   // 60 net — the hook took ~72 lines with it and left behind a long note about
   // why its call sits above startRun rather than where the old effect did.
   // +1: the Coin import, when the coin emoji became an SVG.
-  'src/pages/games/dailyRacer/DailyRacerGame.jsx': 1092,
+  // 1092 -> 1106: the R-to-restart key for practice runs. Two imports, a
+  // ten-line callback that carries the decision out of utils/restart.js (the
+  // decision itself, and the key listener, live in their own files), and the
+  // note on it.
+  'src/pages/games/dailyRacer/DailyRacerGame.jsx': 1106,
   'src/pages/games/dailyGolf/WeeklyGolfGame.jsx': 1115,
   // Over the 1050 general limit by 12: the tutorial import, and a second
   // RulesButton on the MENU. The existing one is in the in-round header, so the

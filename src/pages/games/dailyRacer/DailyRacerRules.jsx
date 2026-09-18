@@ -12,7 +12,9 @@ export default function DailyRacerRules() {
         <strong> fastest time</strong> tops the leaderboard. You get <strong>one official
         run</strong> per day, so warm up your thumbs first — up to <strong>3 practice
         attempts</strong> are there for that, though they're totally optional. Unlimited
-        practice unlocks once your official run is done.
+        practice unlocks once your official run is done. On a keyboard, <strong>R</strong>
+        restarts a practice run — before your official run, the run you abandon still
+        counts as one of the three.
       </p>
 
       <h3>The Start</h3>

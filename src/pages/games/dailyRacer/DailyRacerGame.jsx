@@ -36,6 +36,8 @@ import { useEngineSound } from '../../../hooks/useEngineSound';
 import LoadingDots from '../../../components/LoadingDots';
 import RacerLeaderboard, { CommentBox } from './components/RacerLeaderboard';
 import DailyRacerRules from './DailyRacerRules';
+import { useRestartKey } from '../../../hooks/useRestartKey';
+import { practiceRestart } from './utils/restart';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/DailyRacer.css';
 
@@ -370,6 +372,17 @@ export default function DailyRacerGame() {
       });
     }
   }, [leaderboard, user]);
+
+  // R restarts a practice run. Whether it counts as one of the three
+  // pre-official attempts, and whether it is allowed at all, is decided in
+  // utils/restart.js; this only carries the answer out. Never an official run.
+  const restartPractice = useCallback(() => {
+    const d = practiceRestart({ isPractice: isPracticeRef.current, runPhase, todayTime, practiceCount });
+    if (!d.ok) return;
+    if (d.counts) setPracticeCount(c => c + 1);
+    startRun(raceTrackRef.current, true);
+  }, [runPhase, todayTime, practiceCount, startRun]);
+  useRestartKey(restartPractice, { active: bootState === 'racing' });
 
   // Backing out mid-run: official runs need a confirm (it forfeits the day),
   // practice runs and already-finished runs can just leave.
