@@ -125,7 +125,22 @@ export function reportFunGolfHole(uid, date = todayDateStr()) {
  *  to show. Reading it must never disturb it. */
 export const funHolesBanked = (date = todayDateStr()) => readFunTally(date);
 
-/** A finished Word Hunt round, on either board. */
+/**
+ * Beating a real person at something that is not a card game.
+ *
+ * `humanWins` was bumped from exactly one place - recordGameResult, which is
+ * the card games' path - so "Beat a real person" could only be finished at a
+ * card table, and winning a Word Hunt room counted for nothing. A friends
+ * room is the most literal reading of that challenge there is. Kept apart
+ * from reportCardGame because a Word Hunt room is not a card game and must
+ * not touch `cardGames` or `cardWins`; it has no win streak either, which is
+ * why it cannot simply ride recordGameResult.
+ */
+export function reportVersusWin(uid) {
+  bumpChallenge(uid, 'humanWins', 1);
+}
+
+/** A finished Word Hunt round, on any board - the daily, for fun, or a room. */
 export function reportWordHuntRound(uid, points, found = []) {
   const words = found.length;
   bumpChallenge(uid, 'whRounds', 1);

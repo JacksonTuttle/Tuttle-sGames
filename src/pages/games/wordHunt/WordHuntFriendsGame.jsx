@@ -39,6 +39,7 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import LoadingDots from '../../../components/LoadingDots';
 import { useWordTrace } from '../../../hooks/useWordTrace';
 import { useRevealCatchUp } from '../../../hooks/useRevealCatchUp';
+import { useVersusWinReport } from '../../../hooks/useVersusWinReport';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import {
   playCardPlaceSound, playBJWinSound, playCountdownTick, playRoundEndSound,
@@ -52,8 +53,9 @@ import {
   MAX_ROOM_PLAYERS, buildReveal, standings, readyToReveal, allReady, SUBMIT_GRACE_MS,
   entriesForRound,
   stepWait, revealEntries, revealReady, revealIndex, TALLY_GRACE_MS,
-  revealHold, revealMissing,
+  revealHold, revealMissing, friendsRoundWin,
 } from './utils/wordHuntRoom';
+import { reportWordHuntRound, reportVersusWin } from '../../../utils/daily/challengeHooks';
 import {
   createRoom, listenRoom, listenEntries, markLoaded, fireGo, beginRound,
   submitEntry, revealRoom, nextRound, closeRoom, leaveRoom, setReady, markRoundEnded,
@@ -354,6 +356,14 @@ export default function WordHuntFriendsGame() {
           awardFunRoundCoins(myUid, points, { friends: true })
             .then(r => setRoundPay({ ...r, worth: coinsForRound(points) }))
             .catch(() => {});
+          // AND IT COUNTS FOR THE DAILY CHALLENGES. "When playing with
+          // friends, it doesn't work with the daily challenges" - the solo
+          // board has always reported its round here and a room reported
+          // nothing, so an evening with the family moved "find 40 words"
+          // not at all. Same call, same five metrics. No "really played"
+          // guard like the solo board's: this runs at the BUZZER and nowhere
+          // else, so the 90 seconds have run (leaving early navigates away).
+          reportWordHuntRound(myUid, points, foundRef.current);
         }
       };
       beat();
@@ -569,6 +579,17 @@ export default function WordHuntFriendsGame() {
   useEffect(() => {
     if (room?.phase === 'reveal' && steps.length && shownIdx === steps.length - 1) playBJWinSound();
   }, [room?.phase, steps.length, shownIdx]);
+
+  // "Beat a real person" could only be finished at a card table; winning a
+  // room reported nothing. Not at the buzzer - who won is not known until
+  // every entry is in - so it waits for the standings. See the hook.
+  const reportWin = useCallback(() => reportVersusWin(myUid), [myUid]);
+  useVersusWinReport({
+    ready: room?.phase === 'reveal' && !tallying,
+    roundKey: room?.phase === 'reveal' ? room?.endedAt ?? null : null,
+    won: friendsRoundWin(table, myUid),
+    report: reportWin,
+  });
 
   // ── SCREENS ───────────────────────────────────────────────────────────────
   if (!code) {

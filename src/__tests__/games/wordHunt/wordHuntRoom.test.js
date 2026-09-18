@@ -12,7 +12,7 @@ import {
   buildReveal, standings, scoreEntry, cleanWords, wordFinders,
   readyToReveal, SUBMIT_GRACE_MS, MAX_ROOM_PLAYERS,
   revealEntries, revealReady, revealIndex,
-  revealHold, revealMissing, REVEAL_HOLD_MS,
+  revealHold, revealMissing, REVEAL_HOLD_MS, friendsRoundWin,
 } from '../../../pages/games/wordHunt/utils/wordHuntRoom';
 import { scoreForWord } from '../../../pages/games/wordHunt/utils/gameLogic';
 
@@ -269,5 +269,42 @@ describe('revealHold', () => {
 
   it('DOES NOT WAIT WITHOUT A CLOCK TO BOUND IT', () => {
     expect(revealHold({ players, loaded, revealSeen: {}, endedAt: null, now: T }).hold).toBe(0);
+  });
+});
+
+/**
+ * ── "BEAT A REAL PERSON" ────────────────────────────────────────────────────
+ *
+ * "When playing with friends, it doesn't work with the daily challenges."
+ * `humanWins` was bumped from the card games and nowhere else, so winning a
+ * room counted for nothing. What counts as beating somebody is pinned here,
+ * because both edges are arguable and both are decided: a tie is not a win,
+ * and a room of one is not versus anybody.
+ */
+describe('friendsRoundWin', () => {
+  const row = (uid, score) => ({ uid, name: uid, score, words: 1, list: [] });
+
+  it('IS A WIN WHEN I AM STRICTLY AHEAD of at least one other player', () => {
+    expect(friendsRoundWin([row('me', 900), row('you', 400)], 'me')).toBe(true);
+    expect(friendsRoundWin([row('me', 900), row('you', 400), row('third', 100)], 'me')).toBe(true);
+  });
+
+  it('IS NOT A WIN FOR A TIE - nobody was beaten', () => {
+    expect(friendsRoundWin([row('me', 900), row('you', 900)], 'me')).toBe(false);
+  });
+
+  it('IS NOT A WIN FOR SECOND, or for anyone below it', () => {
+    expect(friendsRoundWin([row('you', 900), row('me', 400)], 'me')).toBe(false);
+    expect(friendsRoundWin([row('you', 900), row('third', 500), row('me', 400)], 'me')).toBe(false);
+  });
+
+  it('IS NOT A WIN ALONE - a room of one is not versus anybody', () => {
+    expect(friendsRoundWin([row('me', 900)], 'me')).toBe(false);
+    expect(friendsRoundWin([], 'me')).toBe(false);
+    expect(friendsRoundWin([row('me', 900), row('you', 400)], null)).toBe(false);
+  });
+
+  it('survives a missing table', () => {
+    expect(friendsRoundWin(undefined, 'me')).toBe(false);
   });
 });

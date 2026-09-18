@@ -340,6 +340,22 @@ export function revealReady({ revealUids, entries, players }) {
 export const TALLY_GRACE_MS = 8000;
 
 /**
+ * Did I beat a real person this round? For the `humanWins` challenge, which
+ * a Word Hunt room could not finish because nothing in the mode reported it.
+ *
+ * STRICTLY highest, and somebody else has to have been there: a tie is not
+ * beating anybody, and a room of one is not a versus win however it is
+ * scored. `table` is standings() output, highest first, and it carries only
+ * players who submitted an entry - so a round nobody else finished cannot
+ * pay out either.
+ */
+export function friendsRoundWin(table, uid) {
+  const rows = table || [];
+  if (rows.length < 2 || !uid) return false;
+  return rows[0].uid === uid && rows[0].score > rows[1].score;
+}
+
+/**
  * Tour-style ranks for the final table, the same rule the daily leaderboard
  * uses: equal scores share the better rank and show as T1, T2, and the next
  * distinct score takes the position after the tie. The table numbered rows
