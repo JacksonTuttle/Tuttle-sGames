@@ -41,9 +41,9 @@ this document is largely about what it costs and how it's paid for.
 
 | | |
 |---|---|
-| Players on 2026-09-17 | **21** |
-| Average, last 7 days | **14.1** |
-| Average, last 21 days | **12.9** |
+| Players on 2026-09-18 | **18** |
+| Average, last 7 days | **14.9** |
+| Average, last 22 days | **13.1** |
 | Busiest day | **21** on 2026-09-17 |
 
 <sub>Counted by sampling the presence heartbeat once a day: anybody seen in
