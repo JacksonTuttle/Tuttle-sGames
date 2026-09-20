@@ -125,6 +125,25 @@ export async function sendSample() {
 
   try {
     const ref = doc(db, COL, sampleIdFor(uid, todayDateStr()));
+    /**
+     * ── THIS READ IS WHY THE PANEL SAID "1 PLAYER" FOR MONTHS ───────────────
+     *
+     * perfSamples was `allow read: if isAdminEmail()` — a usage log is nobody
+     * else's business — and this getDoc runs on EVERY player's phone. So for
+     * everybody but the one admin account it threw permission-denied before
+     * the write was even attempted, the catch below swallowed it as a quiet
+     * hiccup, and no sample was ever recorded. The Speed panel was not
+     * miscounting; one player really was all the collection had.
+     *
+     * Precisely the fault gamePlays had first, and the comment there says the
+     * fix was to drop the read for an increment(). That answer does not exist
+     * here: the day keeps each metric's WORST reading and Firestore has no max
+     * transform, so beating a maximum means knowing it. The rule now allows a
+     * get of YOUR OWN document (by the uid in the id) and nothing else —
+     * listing is still admin-only, so the collection cannot be swept. Do not
+     * narrow that back to `read` without deleting this read first, or the
+     * whole thing silently stops collecting again.
+     */
     const snap = await getDoc(ref);
     await setDoc(ref, {
       ...mergeSample(snap.exists() ? snap.data() : null, sample),
