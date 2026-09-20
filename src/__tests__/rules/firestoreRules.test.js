@@ -5770,18 +5770,41 @@ describe('perfSamples', () => {
       'a second session of the day could not be recorded').toBe('allowed');
   });
 
-  it('ONLY AN ADMIN READS THEM', async () => {
-    // Not sensitive on its own, but it is a per-player record of when somebody
-    // was using the app, and that is not for other players to enumerate.
+  it('A PLAYER READS THEIR OWN DAY AND NOBODY ELSE\'S', async () => {
+    /**
+     * This used to be admin-only for both, and that is what emptied the
+     * collection. perfMonitor merges into the day's document, so it MUST read
+     * the day's worst readings before it can beat them — Firestore has no max
+     * transform, which is why gamePlays could drop its read (increment) and
+     * this cannot. The refused getDoc threw before the write was attempted,
+     * the monitor's catch swallowed it, and the only rows that ever landed
+     * belonged to the one account allowed to read: "it always says 1 player".
+     */
     await seed('perfSamples', idFor(PLAYER, DAY), sample({ at: null }));
     const canRead = async (db) => {
       try { await getDoc(doc(db, 'perfSamples', idFor(PLAYER, DAY))); return 'allowed'; }
       catch { return 'denied'; }
     };
-    expect(await canRead(as(OTHER))).toBe('denied');
-    expect(await canRead(as(PLAYER)), 'a player can enumerate their own usage log')
+    expect(await canRead(as(PLAYER)), 'the monitor cannot read the day it is merging into')
+      .toBe('allowed');
+    expect(await canRead(as(OTHER)), 'a player can read when somebody else was using the app')
       .toBe('denied');
     expect(await canRead(as('admin', ADMIN_EMAIL))).toBe('allowed');
+  });
+
+  it('AND STILL CANNOT SWEEP THE COLLECTION', async () => {
+    // The own-document read is bounded by the uid in the id. Listing has no
+    // such bound, so it stays shut: this is a record of who was using the app
+    // and when, and that is not for other players to enumerate.
+    await seed('perfSamples', idFor(PLAYER, DAY), sample({ at: null }));
+    const canList = async (db) => {
+      try { await getDocs(collection(db, 'perfSamples')); return 'allowed'; }
+      catch { return 'denied'; }
+    };
+    expect(await canList(as(PLAYER)), 'a player can enumerate everybody\'s usage log')
+      .toBe('denied');
+    expect(await canList(as('admin', ADMIN_EMAIL)), 'the Speed panel cannot load')
+      .toBe('allowed');
   });
 });
 

@@ -265,3 +265,31 @@ the moment the host's own screen got there, and a phone a few seconds behind
 arrived to find the room on its last step. Same shape as `loaded`, same
 rule: yours to write, nobody else's; the host resets it with the reveal and
 with the next round.
+
+**perfSamples: the read the monitor cannot do without (2026-09-20).** "It
+seems like the speed test only always says '1 player'?" — it did, and the
+panel was right. `perfSamples` was `allow read: if isAdminEmail()`, which
+reads as obviously correct for a per-player record of when somebody was
+using the app. But perfMonitor keeps each metric's WORST reading for the
+day, so before it can beat a maximum it has to know it, and every session
+does a `getDoc` of its own day's document. On every phone but the one
+admin account that read threw permission-denied, the monitor's catch
+swallowed it as an ordinary Firestore hiccup, and the write never
+happened. The collection had one player in it because one account could
+complete a write.
+
+Exactly the fault `gamePlays` had first, and it is worth keeping both
+fixes side by side because they are different: gamePlays only needed
+`total + 1`, so it dropped the read for an `increment()` transform and the
+rule stayed admin-only. That answer does not exist here — Firestore has no
+max transform — so the rule moved instead: `get` is allowed on YOUR OWN
+document, matched by the uid in the id, and `list` stays admin-only so
+nobody can sweep the collection. A player reading back their own launch
+timings is their own data; enumerating everybody's is the thing the
+admin-only read was actually protecting.
+
+The lesson generalises past both: **a client that reads before it writes
+needs a read rule, and when it does not have one the failure is silent and
+looks like no data rather than an error.** Any new collection whose writer
+does a getDoc first should be checked for this, and any rule that narrows a
+read should be checked against every client that writes to it.

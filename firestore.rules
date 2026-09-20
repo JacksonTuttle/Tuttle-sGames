@@ -3307,17 +3307,21 @@ service cloud.firestore {
      */
     /**
      * -- HOW FAST THE APP ACTUALLY IS, ON REAL PHONES ----
-     * perf-budget.mjs gates what a launch COSTS in bytes; it cannot say how
-     * long it took on an old phone on one bar. THE BOUND IS THE DOCUMENT ID:
-     * `{uid}_{YYYY-MM-DD}`, so a player has at most one per day however many
-     * times they open the app - a rate limit would be the wrong shape, since
-     * the honest behaviour IS to write every session. UPDATE IS ALLOWED,
-     * unlike clientErrors, on purpose: each session merges its numbers into
-     * the day's document. READ IS ADMIN-ONLY: it is a per-player record of
-     * when somebody was using the app.
+     * THE BOUND IS THE DOCUMENT ID: `{uid}_{YYYY-MM-DD}`, one per player per
+     * day however many times they open the app - a rate limit would be the
+     * wrong shape, since the honest behaviour IS to write every session.
+     * UPDATE IS ALLOWED, unlike clientErrors: each session merges into the
+     * day's document, which is also why a player may GET THEIR OWN day. That
+     * get is load-bearing rather than a softening - while this said `read` it
+     * was refused on every non-admin phone and nothing was ever recorded.
+     * LIST stays admin-only: when somebody was using the app is not for other
+     * players to sweep. See docs/firestore-rules-notes.md, "perfSamples: the
+     * read the monitor cannot do without".
      */
     match /perfSamples/{sampleId} {
-      allow read, delete: if isAdminEmail();
+      allow get: if isAdminEmail()
+        || (request.auth != null && sampleId.split('_')[0] == request.auth.uid);
+      allow list, delete: if isAdminEmail();
 
       allow create, update: if request.auth != null && !isGuest()
         && request.resource.data.get('uid', '') == request.auth.uid
