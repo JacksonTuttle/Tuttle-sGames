@@ -62,7 +62,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../../firebase';
 import { isGuest } from '../social/guest';
-import { gambDayNumber } from './gamblingLedger';
+import { gambDayNumber } from './gambDay';
 
 /**
  * Every way a coin can move, and what kind of movement it is.

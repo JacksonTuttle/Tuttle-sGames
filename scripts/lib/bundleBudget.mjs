@@ -136,7 +136,14 @@ export function measureCriticalPath(dir = DIST) {
 // on the home screen. The one real candidate for later is placementRecap.js
 // (10kB source), read synchronously by GamesPage's render; deferring it means
 // restructuring the recap and is not a thing to do for two hundred bytes.
-export const BUDGET_BYTES = 239 * 1024;
+// 239 -> 239kB less 114 bytes (2.123.1.0). Splitting gambDay.js out of
+// gamblingLedger.js took the casino's settlement module off the critical path
+// and 114 bytes off the entry. The ratchet is one-directional, so those bytes
+// are closed behind it — but only those: main was already sitting 86 bytes
+// under this gate, and pinning the budget AT the measured figure instead would
+// hand the next ship a failure it cannot act on, which is the trap the -256
+// note above records. The margin is what it was; the room cleared is gone.
+export const BUDGET_BYTES = 239 * 1024 - 114;
 
 /**
  * Modules that must NOT be statically reachable from the entry.
@@ -161,6 +168,20 @@ export const BUDGET_BYTES = 239 * 1024;
  *     preview shown when you open a loot box was loaded by everybody who opened
  *     the app.
  *
+ *   - the casino's settlement module, 9.7kB of firestore writes, pulled in
+ *     because coinLog.js and placementLedger.js are on the home screen's path
+ *     and each wanted ONE pure function out of it: which day a gambling write
+ *     belongs to. That is why gambDay.js exists as its own file. Taking it out
+ *     gave back 114 bytes on a gate that had 86 left — which is to say the
+ *     byte count could not have defended it, and this name can.
+ *
+ *     What re-opens it is not an import naming the wrong file: gamblingLedger
+ *     re-exports the day from gambDay, so `gambDayNumber` taken from either
+ *     one tree-shakes to the same three lines (sabotaged, and the build did
+ *     not move a byte). It is the first home-screen path that actually USES
+ *     the settlement — one call to settleGamblingRound from anything the entry
+ *     reaches puts all of it back, which is exactly what this catches.
+ *
  * Neither was a decision anybody made, both were invisible, and both would come
  * straight back the first time somebody adds an import that looks harmless.
  */
@@ -169,6 +190,7 @@ export const FORBIDDEN_IN_ENTRY = [
   'utils/turtle/turtle.js',
   'components/gearArt.jsx',
   'utils/economy/lootBox.js',
+  'utils/economy/gamblingLedger.js',
 ];
 
 export const fmt = (bytes) => `${(bytes / 1024).toFixed(1)}kB`;

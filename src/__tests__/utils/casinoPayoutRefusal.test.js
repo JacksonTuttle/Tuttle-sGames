@@ -29,7 +29,7 @@
  * refusal that is working as designed, and — the half that is easy to lose —
  * that a SUCCESSFUL settlement stays silent and that this never throws.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
   writes: [], user: {}, errors: [],
@@ -66,9 +66,17 @@ const lastError = () => h.errors[h.errors.length - 1];
 const message = () => String(lastError()?.error?.message || '');
 
 beforeEach(() => {
+  // THE CLOCK IS PINNED TO THE MIDDLE OF A UTC DAY, and that is not
+  // decoration. A refused write near a UTC midnight now takes one more
+  // attempt on the adjacent day (see adjacentGambDay), so every "refused
+  // twice" case below would quietly succeed on a third try if the suite
+  // happened to run in the half-hour either side of midnight - green all day
+  // and red for one hour of it.
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-09-20T12:00:00Z') });
   h.writes.length = 0; h.errors.length = 0;
   h.user = {}; h.failNext = 0; h.readThrows = false;
 });
+afterEach(() => vi.useRealTimers());
 
 describe('a settlement that goes through', () => {
   it('writes once and reports nothing', async () => {

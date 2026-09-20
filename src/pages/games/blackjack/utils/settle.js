@@ -48,7 +48,7 @@
  */
 import { doc, getDoc, setDoc, updateDoc, increment } from 'firebase/firestore';
 import { db } from '../../../../firebase';
-import { gambDayNumber } from '../../../../utils/economy/gamblingLedger';
+import { gambDayNumber } from '../../../../utils/economy/gambDay';
 import { logClientError } from '../../../../utils/errorLog';
 import { seatsToSettle } from './gameLogic';
 

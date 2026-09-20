@@ -28,22 +28,19 @@
 import { doc, getDoc, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { logClientError } from '../errorLog';
+import { gambDayNumber, adjacentGambDay } from './gambDay';
 
 /** Mirrors dailyGamblingCap() in firestore.rules. 40x the whole rest of the
  *  game's daily earn cap — no honest session comes near it. */
 export const DAILY_GAMBLING_CAP = 1000000;
 
 /**
- * The UTC day as one number, exactly as gambDay() computes it in
- * firestore.rules. These two must agree to the digit: if they drift, every
- * casino settlement is refused and the games silently stop paying.
- *
- * Firestore's timestamp.month() is 1-based; JavaScript's getUTCMonth() is not,
- * which is the whole reason for the +1 and for the test that pins it.
+ * The UTC day, and the day either side of it. Both live in gambDay.js - a
+ * pure file, because coinLog and placementLedger want the day and are on the
+ * home screen's path, and importing it from here put this whole module in
+ * every phone's first load. Re-exported so casino callers keep one import.
  */
-export function gambDayNumber(now = new Date()) {
-  return now.getUTCFullYear() * 10000 + (now.getUTCMonth() + 1) * 100 + now.getUTCDate();
-}
+export { gambDayNumber, adjacentGambDay, DAY_EDGE_MS } from './gambDay';
 
 /**
  * A payout that could not be written, said out loud.
@@ -119,8 +116,8 @@ export async function settleGamblingRound(uid, delta, atField, extra = {}) {
   // guessing the cap was clear.
   let priorNet = null;
 
-  const attempt = async () => {
-    const today = gambDayNumber();
+  const attempt = async (day) => {
+    const today = day ?? gambDayNumber();
     let sameDay = false;
     try {
       const snap = await getDoc(ref);
@@ -137,16 +134,34 @@ export async function settleGamblingRound(uid, delta, atField, extra = {}) {
     });
   };
 
+  // The refusal that is finally reported is the LAST one, not a fresh write
+  // made to produce one: another attempt for the sake of the log would be a
+  // fourth write in as many seconds, and the rate limit would answer it.
+  let lastError = null;
+
   try {
     await attempt();
     return true;
-  } catch {
+  } catch (e) { lastError = e; }
+
+  // The retry that has always been here: the day turning over between the
+  // read and the write, and anything else that passes.
+  try {
+    await attempt();
+    return true;
+  } catch (e) { lastError = e; }
+
+  // Near a UTC midnight, on the day the SERVER is on rather than the one this
+  // device believes - see adjacentGambDay, where a phone whose clock is
+  // minutes off has every casino write refused until it catches up.
+  const otherDay = adjacentGambDay();
+  if (otherDay != null) {
     try {
-      await attempt();
+      await attempt(otherDay);
       return true;
-    } catch (e) {
-      reportRefusedSettlement(atField, delta, priorNet, e);
-      return false;
-    }
+    } catch (e) { lastError = e; }
   }
+
+  reportRefusedSettlement(atField, delta, priorNet, lastError);
+  return false;
 }

@@ -37,7 +37,12 @@ vi.mock('../../utils/errorLog', () => ({
 vi.mock('../../utils/economy/coinLog', () => ({
   logCoins: (line) => { h.coinLines.push(line); return Promise.resolve(true); },
 }));
-vi.mock('../../utils/economy/gamblingLedger', () => ({ gambDayNumber: () => 20260, }));
+// The day comes from gambDay.js, not from the settlement module: the pure
+// function was split out when coinLog dragged the whole ledger — firestore
+// writes and all — into every phone's first load. A mock left pointing at
+// gamblingLedger is a mock of nothing, and this fixture's stored gambDay would
+// quietly stop matching the day under test.
+vi.mock('../../utils/economy/gambDay', () => ({ gambDayNumber: () => 20260, }));
 vi.mock('../../utils/golf/dailyGolf', () => ({ todayDateStr: () => '2026-08-27' }));
 
 vi.mock('firebase/firestore', () => ({

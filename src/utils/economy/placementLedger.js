@@ -36,7 +36,7 @@
  * every honest winner as a discrepancy on the Coin Tracker, whose whole value
  * is that a clean result means something.
  */
-import { gambDayNumber } from './gamblingLedger';
+import { gambDayNumber } from './gambDay';
 
 /**
  * Mirrors dailyPlacementCap() in firestore.rules — they must agree to the

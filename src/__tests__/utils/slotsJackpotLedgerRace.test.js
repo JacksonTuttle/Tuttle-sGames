@@ -66,7 +66,12 @@ vi.mock('../../utils/errorLog', () => ({
 vi.mock('../../utils/economy/coinLog', () => ({
   logCoins: (line) => { h.coinLines.push(line); return Promise.resolve(true); },
 }));
-vi.mock('../../utils/economy/gamblingLedger', () => ({ gambDayNumber: () => h.TODAY }));
+// gambDay.js, not gamblingLedger.js: the day is a pure function and lives in
+// its own file, because the two home-screen callers that wanted it were
+// pulling the whole settlement module into the first load. Pointing this mock
+// at the old home makes it a mock of nothing, and every day number below
+// becomes the real calendar's.
+vi.mock('../../utils/economy/gambDay', () => ({ gambDayNumber: () => h.TODAY }));
 vi.mock('../../utils/golf/dailyGolf', () => ({ todayDateStr: () => '2026-08-31' }));
 
 vi.mock('firebase/firestore', () => ({

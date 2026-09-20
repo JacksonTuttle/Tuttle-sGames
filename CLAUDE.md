@@ -330,7 +330,7 @@ ledger on `todayDateStr()`.
 | Unit tests | ~6,400, all passing — `npm test` |
 | Rules tests | ~455 — `npm run test:rules` |
 | Lint | **77 problems** — the baseline, not a target |
-| First load | **238.2kB gzipped** — `node scripts/perf-budget.mjs`, budget 239kB |
+| First load | **238.8kB gzipped** — `node scripts/perf-budget.mjs`, budget 238.9kB |
 
 **CI runs all of this on every push** — `.github/workflows/ci.yml`. It did not
 used to: the only workflow was path-filtered to `firestore.rules`, so the suite

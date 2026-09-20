@@ -31,7 +31,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { app, db } from '../../firebase';
 import { todayDateStr } from '../golf/dailyGolf';
 import { logCoins } from '../economy/coinLog';
-import { gambDayNumber } from '../economy/gamblingLedger';
+import { gambDayNumber } from '../economy/gambDay';
 import { logClientError } from '../errorLog';
 
 export const JACKPOT_BASE = 1000000;
