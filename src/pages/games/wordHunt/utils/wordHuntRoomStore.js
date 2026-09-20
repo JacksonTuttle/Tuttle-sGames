@@ -269,6 +269,19 @@ export function setRevealStep(code, step) {
 }
 
 /**
+ * Host: a straggler's entry arrived after the reveal opened — count it.
+ *
+ * ONLY revealUids is written. revealRoom also stamps `endedAt` and clears
+ * `revealSeen`, and both would do damage here: `endedAt` is what the hold, the
+ * tally grace and the catch-up all measure from, so restamping it would extend
+ * the wait every time an entry landed, and clearing `revealSeen` would forget
+ * which phones had already arrived and hold the room for them again.
+ */
+export function adoptRevealEntries(code, uids) {
+  return updateDoc(roomRef(code), { revealUids: uids }).catch(() => {});
+}
+
+/**
  * Every phone: "I am on the reveal." The host holds the first step until
  * everybody who loaded this round has said so - see revealHold. The same
  * shape as markLoaded, for the same reason: without a barrier the reveal

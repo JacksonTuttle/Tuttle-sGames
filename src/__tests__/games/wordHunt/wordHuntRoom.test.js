@@ -13,6 +13,7 @@ import {
   readyToReveal, SUBMIT_GRACE_MS, MAX_ROOM_PLAYERS,
   revealEntries, revealReady, revealIndex,
   revealHold, revealMissing, REVEAL_HOLD_MS, friendsRoundWin,
+  roundWinners, lateRevealUids,
 } from '../../../pages/games/wordHunt/utils/wordHuntRoom';
 import { scoreForWord } from '../../../pages/games/wordHunt/utils/gameLogic';
 
@@ -306,5 +307,49 @@ describe('friendsRoundWin', () => {
 
   it('survives a missing table', () => {
     expect(friendsRoundWin(undefined, 'me')).toBe(false);
+  });
+});
+
+describe('roundWinners - the verdict comes from the table', () => {
+  const row = (uid, score) => ({ uid, name: uid, score, words: 1, list: [] });
+
+  it('IS THE TOP ROW, which is where the final table gets it too', () => {
+    expect(roundWinners([row('you', 2500), row('me', 2000)]))
+      .toEqual({ uids: ['you'], score: 2500 });
+  });
+
+  it('NAMES EVERYBODY ON THE TOP SCORE, so a tie reads as one', () => {
+    expect(roundWinners([row('b', 900), row('a', 900), row('c', 100)]))
+      .toEqual({ uids: ['a', 'b'], score: 900 });
+  });
+
+  it('answers nothing for an empty round rather than crowning nobody at 0', () => {
+    // The card falls back to the step's own figures on this, which is what a
+    // phone that has no standings yet should show.
+    expect(roundWinners([])).toEqual({ uids: [], score: 0 });
+    expect(roundWinners(undefined)).toEqual({ uids: [], score: 0 });
+  });
+});
+
+describe('lateRevealUids - an entry the reveal was not built from', () => {
+  const entry = (uid) => ({ uid, done: true, words: ['STAR'] });
+
+  it('IS THE ONE THE HOST GAVE UP WAITING FOR', () => {
+    expect(lateRevealUids([entry('host'), entry('pal')], ['host'])).toEqual(['pal']);
+  });
+
+  it('IS NOTHING when every entry is already named', () => {
+    expect(lateRevealUids([entry('host'), entry('pal')], ['host', 'pal'])).toEqual([]);
+  });
+
+  it('IS NOTHING for a room that names nobody - it counts them all already', () => {
+    // revealEntries returns every entry for an empty list, so adopting into it
+    // would be a write that changes what the reveal shows to exactly itself.
+    expect(lateRevealUids([entry('host'), entry('pal')], [])).toEqual([]);
+    expect(lateRevealUids([entry('host')], undefined)).toEqual([]);
+  });
+
+  it('SKIPS AN ENTRY STILL BEING WRITTEN, which is not a round anybody finished', () => {
+    expect(lateRevealUids([{ uid: 'pal', words: [] }], ['host'])).toEqual([]);
   });
 });

@@ -356,6 +356,64 @@ export function friendsRoundWin(table, uid) {
 }
 
 /**
+ * Who actually won the round — from the FULL standings, not from the list the
+ * reveal was built from.
+ *
+ * ── THE TWO HALVES OF ONE SCREEN DISAGREED ──────────────────────────────────
+ *
+ * "It will think that the host is playing like solo when it is tallying it up.
+ * Because I obviously lost but it shows I won." The reveal ended on a winner
+ * card naming the host with 2,000 points, above a final table that had the
+ * other player first on 2,500.
+ *
+ * Both were reading what they were given. The winner card is the last step of
+ * buildReveal, which is built from `revealUids` — the entries the host had
+ * when it opened the reveal — and the host gives up waiting SUBMIT_GRACE_MS
+ * after its OWN buzzer. Every phone's ninety seconds runs from its own go
+ * signal, and a round dealt from the reveal (round two onwards) starts phones
+ * further apart than one dealt from the lobby, so a phone a few seconds behind
+ * had its entry excluded from the reveal and the host was alone in it: a room
+ * of one, in which the host always wins. The final table underneath reads
+ * every entry for the round, so the late one was right there in it.
+ *
+ * The verdict now comes from the table. A late entry is adopted into the
+ * reveal as well while nothing has been shown yet (lateRevealUids), but that
+ * window is finite and this is what makes the card honest whether or not it
+ * lands in time.
+ */
+export function roundWinners(table) {
+  const rows = table || [];
+  if (!rows.length) return { uids: [], score: 0 };
+  // standings() is highest first, so the top row's score is the one to match.
+  const score = rows[0].score;
+  return { uids: rows.filter(r => r.score === score).map(r => r.uid).sort(), score };
+}
+
+/**
+ * Entries for this round that the reveal was not built from.
+ *
+ * A phone whose round ended after the host stopped waiting still writes its
+ * entry, and `revealUids` does not name it — so it is missing from the steps,
+ * from the shared-word attributions and from the winner card. The host adopts
+ * it, but ONLY while the reveal is still on its first step: growing the step
+ * list after that moves every phone's counter under it, which is the
+ * "it will skip to the end and then go back through the words" fault the room
+ * step counter exists to prevent. The first step is already held for phones
+ * still arriving (revealHold), so there is a real window and nothing has been
+ * seen inside it.
+ *
+ * A room that names nobody counts every entry already (revealEntries), so
+ * there is nothing to adopt.
+ */
+export function lateRevealUids(entries, revealUids) {
+  if (!Array.isArray(revealUids) || revealUids.length === 0) return [];
+  const named = new Set(revealUids);
+  return (entries || [])
+    .filter(e => e?.uid && e.done && !named.has(e.uid))
+    .map(e => e.uid);
+}
+
+/**
  * Tour-style ranks for the final table, the same rule the daily leaderboard
  * uses: equal scores share the better rank and show as T1, T2, and the next
  * distinct score takes the position after the tie. The table numbered rows

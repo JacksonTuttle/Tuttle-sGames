@@ -53,13 +53,13 @@ import {
   MAX_ROOM_PLAYERS, buildReveal, standings, readyToReveal, allReady, SUBMIT_GRACE_MS,
   entriesForRound,
   stepWait, revealEntries, revealReady, revealIndex, TALLY_GRACE_MS,
-  revealHold, revealMissing, friendsRoundWin,
+  revealHold, revealMissing, friendsRoundWin, roundWinners, lateRevealUids,
 } from './utils/wordHuntRoom';
 import { reportWordHuntRound, reportVersusWin } from '../../../utils/daily/challengeHooks';
 import {
   createRoom, listenRoom, listenEntries, markLoaded, fireGo, beginRound,
   submitEntry, revealRoom, nextRound, closeRoom, leaveRoom, setReady, markRoundEnded,
-  GO_FALLBACK_MS, setRevealStep, markRevealSeen,
+  GO_FALLBACK_MS, setRevealStep, markRevealSeen, adoptRevealEntries,
 } from './utils/wordHuntRoomStore';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';
@@ -67,6 +67,7 @@ import './css/WordHuntFriends.css';
 import BestWordBoard from './components/BestWordBoard';
 import RoundPayLine from './components/RoundPayLine';
 import FinalTable from './components/FinalTable';
+import RevealStage from './components/RevealStage';
 import WordBanner from './components/WordBanner';
 import { longestWord } from './utils/bestWord';
 
@@ -521,6 +522,32 @@ export default function WordHuntFriendsGame() {
     markRevealSeen(code, myUid);
   }, [room?.phase, room?.revealSeen, room?.endedAt, myUid, code]);
 
+  /**
+   * ── A ROUND THAT ENDED AFTER THE HOST STOPPED WAITING ─────────────────────
+   *
+   * The host opens the reveal SUBMIT_GRACE_MS after its OWN buzzer, naming the
+   * entries it has. Every phone's ninety seconds runs from its own go signal,
+   * and a round dealt straight from the reveal starts phones further apart
+   * than one dealt from a lobby - so from round two on, a phone a few seconds
+   * behind wrote its entry into a reveal that had already been named without
+   * it: its words never appeared, and with the host alone in the list the host
+   * won a round it had lost. Reported as "it will think that the host is
+   * playing solo when it is tallying it up ... I obviously lost but it shows I
+   * won".
+   *
+   * The host adopts the late entry, and ONLY while the reveal is still on step
+   * 0 - which the hold already keeps it on while anybody who loaded has yet to
+   * arrive. Growing the list after that would move every phone's counter under
+   * it. Past that window the words are missed and the VERDICT is still right,
+   * because the winner card reads the table (roundWinners), not the steps.
+   */
+  useEffect(() => {
+    if (!isHost || room?.phase !== 'reveal' || !code) return;
+    if ((room?.revealStep ?? 0) !== 0) return;
+    const late = lateRevealUids(roundEntries, room?.revealUids);
+    if (late.length) adoptRevealEntries(code, [...room.revealUids, ...late]);
+  }, [isHost, room?.phase, room?.revealStep, room?.revealUids, roundEntries, code]);
+
   // Who loaded this round and is not on the reveal yet - for the line under
   // the first step, on every phone, so a held reveal says why. Never yourself:
   // your own mark is in flight for a snapshot or two.
@@ -914,51 +941,12 @@ export default function WordHuntFriendsGame() {
           <h2>Round {room.round}</h2>
         </div>
         <div className="dg-scroll">
-          <div className="wh-reveal-stage">
-            {tallying && (
-              <div className="wh-reveal-label"><LoadingDots label="Tallying up the words" /></div>
-            )}
-            {step?.kind === 'shared' && (
-              <>
-                <div className="wh-reveal-label">Everyone found</div>
-                <div className="wh-reveal-word">{step.word}</div>
-                <div className="wh-reveal-finders">
-                  {step.finders.map(uid => (
-                    <div key={uid} className="wh-friends-player">
-                      <PlayerAvatar uid={uid} name={nameOf(uid)} />
-                      <span className="wh-friends-name">{nameOf(uid)}</span>
-                    </div>
-                  ))}
-                </div>
-                <div className="wh-reveal-points">+{step.points} each</div>
-              </>
-            )}
-            {step?.kind === 'player' && (
-              <>
-                <div className="wh-reveal-label">Only {nameOf(step.uid)} found</div>
-                {step.words.length ? (
-                  <div className="wh-reveal-list">
-                    {step.words.map(w => (
-                      <span key={w.word} className="wh-found-chip big">{w.word} +{w.points}</span>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="wh-reveal-word small">nothing nobody else had</div>
-                )}
-              </>
-            )}
-            {step?.kind === 'winner' && (
-              <>
-                <div className="wh-reveal-label">
-                  {step.tied.length > 1 ? 'It is a tie' : 'Winner'}
-                </div>
-                <div className="wh-reveal-word">
-                  {step.tied.map(nameOf).join(' & ')}
-                </div>
-                <div className="wh-reveal-points">{step.score} points</div>
-              </>
-            )}
-          </div>
+          {/* The winner card takes its verdict from `table` — every entry for
+              the round — and not from the step, which is built only from the
+              entries the reveal was named with. See roundWinners. */}
+          <RevealStage
+            tallying={tallying} step={step} winners={roundWinners(table)} nameOf={nameOf}
+          />
           {/* The first step is held for phones still finishing their round
               (see revealHold). Said, so a longer first step reads as waiting
               rather than as stuck; gone the moment the host moves on. */}
