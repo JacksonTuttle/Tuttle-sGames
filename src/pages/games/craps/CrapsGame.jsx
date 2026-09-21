@@ -5,6 +5,7 @@ import RulesButton from '../../../components/RulesButton';
 import CrapsTutorial from './CrapsTutorial';
 import { CrapsRules } from './CrapsHowToPlay';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/economy/coins';
+import { useTableFunds } from '../../../hooks/useTableFunds';
 import { settleCrapsRoll } from '../../../utils/casino/craps';
 import { logCoins } from '../../../utils/economy/coinLog';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
@@ -150,7 +151,12 @@ export default function CrapsGame() {
   };
 
   const atRisk = totalAtRisk(game);
-  const canAfford = (amount) => atRisk + amount <= coinsData.coins;
+  // NOT coinsData.coins. For a full round trip after a losing roll the
+  // listener is still showing the PRE-roll balance, and a player betting
+  // against it stakes coins they have already lost — which the rules refuse,
+  // silently handing the loss back. See useTableFunds.
+  const { spendable, track } = useTableFunds(coinsData.coins);
+  const canAfford = (amount) => atRisk + amount <= spendable;
 
   const handleBet = (betType, key) => {
     if (rolling || !canAfford(chip)) return;
@@ -193,7 +199,11 @@ export default function CrapsGame() {
     // Resolves to whether the coins moved; a refusal is already in the error
     // log with its cause, and this is the half the player sees.
     if (myUid && pr.netPayout !== 0) {
-      settleCrapsRoll(myUid, pr.netPayout).then(ok => { if (ok === false) setRefusedAt(Date.now()); });
+      const answer = settleCrapsRoll(myUid, pr.netPayout);
+      answer.then(ok => { if (ok === false) setRefusedAt(Date.now()); });
+      // Held against the purse until the coins have actually moved, so the
+      // next bets cannot be placed on the strength of a loss still in flight.
+      track(pr.netPayout, answer);
     }
     // Logged separately from the settlement, and without its `!== 0` guard: a
     // roll that resolved bets and came out level is a round that happened, and
@@ -203,7 +213,7 @@ export default function CrapsGame() {
     announceSequence(buildResultLines(pr));
     setRolling(false);
     setPendingRoll(null);
-  }, [myUid]);
+  }, [myUid, track]);
 
   const comePoints = game.bets.come.filter(e => e.point != null);
   const dontComePoints = game.bets.dontCome.filter(e => e.point != null);

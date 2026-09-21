@@ -5,6 +5,7 @@ import RulesButton from '../../../components/RulesButton';
 import RouletteTutorial from './RouletteTutorial';
 import { RouletteRules } from './RouletteHowToPlay';
 import { listenUserCoins, STARTING_COINS } from '../../../utils/economy/coins';
+import { useTableFunds } from '../../../hooks/useTableFunds';
 import { settleRouletteRoll } from '../../../utils/casino/roulette';
 import { logCoins } from '../../../utils/economy/coinLog';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
@@ -145,13 +146,19 @@ export default function RouletteGame() {
 
   const atRisk = totalAtRisk(game);
   const lastTotal = betsTotal(lastBets);
+  // NOT coinsData.coins, which for a full round trip after a losing spin is
+  // still the PRE-spin balance: a bet placed against it stakes coins that are
+  // already gone, and the rules refuse it and hand the loss back. Reported on
+  // the Craps table; Same Bet is the worse door into it here, being one tap
+  // and the whole of the last stake. See useTableFunds.
+  const { spendable, track } = useTableFunds(coinsData.coins);
   // Offered only on an EMPTY board: that is the moment it is wanted, and it
   // means the button can never quietly wipe chips somebody just placed by hand.
   // Also gated on affordability — the last round may have been what emptied
   // the purse, and a button that cannot be honoured should not be offered.
   const canRebet = !spinning && atRisk === 0 && lastBets.length > 0
-    && lastTotal > 0 && lastTotal <= coinsData.coins;
-  const canAfford = (amount) => atRisk + amount <= coinsData.coins;
+    && lastTotal > 0 && lastTotal <= spendable;
+  const canAfford = (amount) => atRisk + amount <= spendable;
   const betAmountFor = (id) => game.bets.find(b => b.id === id)?.amount || 0;
 
   const handleBetZone = (zone) => {
@@ -192,14 +199,18 @@ export default function RouletteGame() {
     // Resolves to whether the coins moved; a refusal is already in the error
     // log with its cause, and this is the half the player sees.
     if (myUid && pr.netPayout !== 0) {
-      settleRouletteRoll(myUid, pr.netPayout).then(ok => { if (ok === false) setRefusedAt(Date.now()); });
+      const answer = settleRouletteRoll(myUid, pr.netPayout);
+      answer.then(ok => { if (ok === false) setRefusedAt(Date.now()); });
+      // Held against the purse until the coins have actually moved, so the
+      // next bets cannot be placed on the strength of a loss still in flight.
+      track(pr.netPayout, answer);
     }
     // Unconditional, unlike the settlement — see the note in CrapsGame.
     if (myUid) logCoins({ uid: myUid, source: 'roulette', stake: pr.staked, amount: pr.netPayout, detail: `Pocket ${pr.pocket}` });
     announce(pocketCallLine(pr.pocket));
     setSpinning(false);
     setPendingRoll(null);
-  }, [myUid]);
+  }, [myUid, track]);
 
   return (
     <div className="golf-container golf-game-screen roulette-scope">
