@@ -1,5 +1,8 @@
 import { useRef, useEffect, useCallback, useMemo } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
+// Backing out of a race or a hole while the scene is still booting used to
+// crash r3f's boot on a null event target. See r3fEvents.js.
+import { safePointerEvents } from '../../../utils/r3fEvents';
 import { OrbitControls, Stars } from '@react-three/drei';
 import * as THREE from 'three';
 import {
@@ -892,6 +895,7 @@ export default function DailyGolfScene({
   return (
     <Canvas
       shadows
+      events={safePointerEvents}
       gl={{ antialias: true }}
       camera={{ fov: 65 }}
       style={{ width: '100%', height: '100%', display: 'block' }}

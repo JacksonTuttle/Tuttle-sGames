@@ -11,6 +11,9 @@
  */
 import { useRef, useMemo } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
+// Backing out of a race or a hole while the scene is still booting used to
+// crash r3f's boot on a null event target. See r3fEvents.js.
+import { safePointerEvents } from '../../../utils/r3fEvents';
 import * as THREE from 'three';
 import { TRACK_WIDTH, WALL_GAP } from './utils/tracks';
 import { themeForTrack } from './utils/themes';
@@ -449,6 +452,7 @@ export default function DailyRacerScene({ rsRef, track, lightsRef, onPhaseEvent,
   return (
     <Canvas
       shadows
+      events={safePointerEvents}
       gl={{ antialias: true }}
       camera={{ fov: 62, near: 0.5, far: 900 }}
       style={{ width: '100%', height: '100%', display: 'block' }}

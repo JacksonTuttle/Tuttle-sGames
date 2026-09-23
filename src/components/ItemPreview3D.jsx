@@ -21,6 +21,10 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
+// Scroll-gated previews mount and unmount canvases constantly, which is what
+// made r3f connect its pointer events to a div that had already gone. See
+// r3fEvents.js — every <Canvas> in the app passes this.
+import { safePointerEvents } from '../utils/r3fEvents';
 import { Car } from '../pages/games/dailyRacer/DailyRacerScene';
 import { ballMaterialProps } from '../pages/games/dailyGolf/scene/ballTexture';
 import '../pages/ShopPage.css';
@@ -190,7 +194,8 @@ function LootBoxMesh({ tone, spin = 0.9 }) {
 export function LootBoxPreview3D({ tone, fallback, priority = false, spin, className }) {
   return (
     <InView fallback={fallback} priority={priority} className={className}>
-      <Canvas camera={{ position: [3.1, 2.3, 3.1], fov: 40 }} gl={{ alpha: true }}>
+      <Canvas camera={{ position: [3.1, 2.3, 3.1], fov: 40 }} gl={{ alpha: true }}
+        events={safePointerEvents}>
         <ambientLight intensity={1.15} />
         <directionalLight position={[4, 6, 3]} intensity={0.7} />
         <LookAt y={0.1} />
@@ -204,7 +209,8 @@ function CarPreview3D({ skin, fallback, priority }) {
   const rsRef = useRef({ car: { x: 0, z: 0, heading: 0 } });
   return (
     <InView fallback={fallback} priority={priority}>
-      <Canvas camera={{ position: [6, 4, 6], fov: 38 }} gl={{ alpha: true }}>
+      <Canvas camera={{ position: [6, 4, 6], fov: 38 }} gl={{ alpha: true }}
+        events={safePointerEvents}>
         <ambientLight intensity={1.1} />
         <directionalLight position={[4, 6, 3]} intensity={0.65} />
         <LookAt y={0.7} />
@@ -225,7 +231,8 @@ function BallPreview3D({ skin, fallback, priority }) {
   const meshRef = useRef();
   return (
     <InView fallback={fallback} priority={priority}>
-      <Canvas camera={{ position: [0, 0.6, 4], fov: 34 }} gl={{ alpha: true }}>
+      <Canvas camera={{ position: [0, 0.6, 4], fov: 34 }} gl={{ alpha: true }}
+        events={safePointerEvents}>
         <ambientLight intensity={1.1} />
         <directionalLight position={[2, 3, 2]} intensity={0.6} />
         <LookAt />
