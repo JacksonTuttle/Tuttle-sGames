@@ -23,10 +23,21 @@ name: Error triage
 
 on:
   schedule:
-    # Hourly. The Routine that wakes Claude to actually fix things runs on its
-    # own hourly schedule; this one only has to have refreshed the queue by the
-    # time it looks.
-    - cron: '17 * * * *'
+    # ── EVERY FOUR HOURS, NOT HOURLY ────────────────────────────────────────
+    #
+    # This only has to have refreshed the queue by the time the fixer looks,
+    # and the fixer's sweep is now daily (see error-autofix.yml, where eight
+    # 45-minute sweeps a day spent the repository's whole Actions allowance
+    # and took every workflow red with it). Hourly was 24 runs a day, and
+    # GitHub bills a job by the minute rounded UP, so a 40-second read cost a
+    # full minute: ~730 a month to refresh a queue that is usually empty.
+    # Six a day is ~180.
+    #
+    # Nothing waits four hours in practice. A crash still reaches the in-app
+    # panel the moment it is written — this only mirrors it to GitHub — and a
+    # manual dispatch is instant, which is how the log gets read and how a
+    # fixed fault gets marked resolved.
+    - cron: '17 */4 * * *'
   workflow_dispatch:
     inputs:
       mode:

@@ -77,12 +77,25 @@ on:
   # after it was installed is not "whenever a new error is detected", it is
   # "whenever a new error is detected from now on, and never mind the backlog".
   #
-  # Three hours rather than hourly because this one costs Claude tokens as well
-  # as runner minutes, and a fault that has been open for three hours is not
-  # meaningfully worse than one open for one. The `opened` trigger is what makes
-  # the common case immediate; this is only the net underneath it.
+  # ── ONCE A DAY, AND THE THREE-HOURLY SWEEP IS WHY EVERYTHING WENT RED ──────
+  #
+  # This said `40 */3 * * *` — eight sweeps a day — and on 2026-09-25 every
+  # workflow in the repository began failing in under five seconds with no
+  # logs and no step ever starting, which is what the Actions spending limit
+  # looks like from inside. The arithmetic says why, and it is nearly all this
+  # file: three of the last four sweeps ran to the 45-minute ceiling and were
+  # CANCELLED, so eight a day is up to 360 minutes a day against a private
+  # repository's 2,000 a month. The uptime check next door reasons carefully
+  # about costing 360 a MONTH; this was spending that before lunch.
+  #
+  # Daily, because the sweep was never the fast path. `issues: [opened,
+  # labeled]` fires the moment errorTriage.mjs files a fault, costs nothing
+  # when there is no fault, and is what actually delivers "whenever a new
+  # error is detected". This is only the net underneath it — for a fault
+  # filed while the switch was off, or one labelled later — and a net does
+  # not need to be cast eight times a day.
   schedule:
-    - cron: '40 */3 * * *'
+    - cron: '40 4 * * *'
   workflow_dispatch:
     inputs:
       issue:
@@ -115,7 +128,19 @@ jobs:
       && (github.event_name != 'issues'
           || contains(github.event.issue.labels.*.name, 'error-triage'))
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # ── 45 -> 25, BECAUSE THE LAST TWENTY MINUTES ONLY EVER BOUGHT BILL ──────
+    #
+    # A timeout is what an unattended run costs when it goes wrong, and this
+    # one went wrong routinely: three of the four runs before 2026-09-25 hit
+    # the 45-minute ceiling and were cancelled — a cancelled session ships
+    # nothing, so those were 135 minutes that fixed no fault and left the two
+    # open ones open. The run that WORKED took 18. So the ceiling is set just
+    # above the honest figure: a session that has not finished in 25 minutes
+    # is stuck, and stopping it twenty minutes sooner loses nothing but the
+    # charge. If a fix legitimately needs longer, raise it here and say what
+    # needed it — do not raise it because a run was cancelled, which is the
+    # symptom this number exists to bound.
+    timeout-minutes: 25
     steps:
       # ── IS THERE ANYTHING TO FIX? ───────────────────────────────────────────
       #
