@@ -740,22 +740,45 @@ describe('prestige', () => {
   });
 
   it('diminishes, and stops', () => {
-    // NEVER GETS BIGGER, and is always worth proportionally less than the step
-    // before it. Strictly-shrinking absolute steps was the old contract and it
-    // cannot survive a ladder this long: twenty-five strictly smaller steps
-    // starting from a twentieth either crawl to nothing or need four decimal
-    // places. Equal absolute steps still diminish in the way that matters —
-    // a twentieth on 1.75 is 2.9%, the same twentieth on 2.25 is 2.2% — and a
-    // step that GREW would make the top of the ladder pay best, which is the
-    // opposite of the intent and is what this exists to catch.
+    /**
+     * WHAT THIS RULE IS FOR: a step that GREW would make the top of the ladder
+     * pay best, which is the opposite of the intent.
+     *
+     * ── THE ONE SEAM, PINNED RATHER THAN EXCUSED ──────────────────────────
+     *
+     * The ladder's top went to 15x, and that could not be done with shrinking
+     * rungs: level 50's step is 0.002, so 450 more of those reach 3.802 at the
+     * very most, while 15x needs 0.027 a rung. So level 51 is a deliberate
+     * jump from the old ladder to the new one — and it is the ONLY one. This
+     * collects every level that breaks the rule and asserts the list is
+     * exactly [51], so a second jump anywhere, of any size, still fails here.
+     * An `if (i === 51) continue` would have excused a whole class of mistake
+     * instead of one known number.
+     */
+    const grew = [];
+    const richer = [];
     for (let i = 2; i < t.PRESTIGE_MULT.length; i++) {
       const gain = t.PRESTIGE_MULT[i] - t.PRESTIGE_MULT[i - 1];
       const before = t.PRESTIGE_MULT[i - 1] - t.PRESTIGE_MULT[i - 2];
-      expect(gain, `step ${i} is bigger than the one before it`)
-        .toBeLessThanOrEqual(before + 1e-9);
-      expect(gain / t.PRESTIGE_MULT[i - 1], `step ${i} is worth more than the last`)
+      if (!(gain <= before + 1e-9)) grew.push(i);
+      if (!(gain / t.PRESTIGE_MULT[i - 1] < before / t.PRESTIGE_MULT[i - 2])) richer.push(i);
+    }
+    expect(grew, 'a rung got bigger somewhere other than the seam at 51').toEqual([51]);
+    expect(richer, 'a rung got proportionally richer somewhere other than the seam').toEqual([51]);
+
+    /**
+     * AND THE SEAM IS THE ONLY PLACE THE PROPORTIONAL RULE BENDS. Past it the
+     * ladder still pays best at the bottom, which is what "diminishing" was
+     * ever really about: each rung is worth a smaller share of what the turtle
+     * already earns than the rung below it.
+     */
+    for (let i = 53; i < t.PRESTIGE_MULT.length; i++) {
+      const gain = t.PRESTIGE_MULT[i] - t.PRESTIGE_MULT[i - 1];
+      const before = t.PRESTIGE_MULT[i - 1] - t.PRESTIGE_MULT[i - 2];
+      expect(gain / t.PRESTIGE_MULT[i - 1], `rung ${i} is worth a bigger share than the last`)
         .toBeLessThan(before / t.PRESTIGE_MULT[i - 2]);
     }
+
     for (let i = 1; i < t.PRESTIGE_MULT.length; i++) {
       expect(t.PRESTIGE_MULT[i], `level ${i} is not a step up`)
         .toBeGreaterThan(t.PRESTIGE_MULT[i - 1]);
@@ -791,10 +814,15 @@ describe('prestige', () => {
     // is derived from, so it is pinned here rather than left to whatever the
     // generator happens to produce: 3.5 is what the rules were re-priced for.
     expect(t.MAX_PRESTIGE).toBe(500);
-    expect(t.PRESTIGE_MULT[t.MAX_PRESTIGE]).toBeCloseTo(3.5, 10);
-    // And the generated join does not jump: level 50's step was 0.002, so 51's
-    // may be 0.002 and no more.
-    expect(t.PRESTIGE_MULT[51] - t.PRESTIGE_MULT[50]).toBeCloseTo(0.002, 10);
+    expect(t.PRESTIGE_MULT[t.MAX_PRESTIGE]).toBeCloseTo(15, 10);
+    // The seam, pinned to its size: 0.027 is what 450 rungs need to cover
+    // 2.902 -> 15, and a bigger one would mean the top overshoots what the
+    // rules were re-priced for.
+    expect(t.PRESTIGE_MULT[51] - t.PRESTIGE_MULT[50]).toBeCloseTo(0.027, 10);
+    // The climb through the middle, so "500 levels" is not 450 of them doing
+    // nothing: a rung is worth 0.027 rather than the 0.001 it was.
+    expect(t.PRESTIGE_MULT[100]).toBeCloseTo(4.252, 10);
+    expect(t.PRESTIGE_MULT[300]).toBeCloseTo(9.652, 10);
     // Three decimals all the way down, or the table renders 3.2010000000000005.
     for (const m of t.PRESTIGE_MULT) {
       expect(Math.abs(m * 1000 - Math.round(m * 1000)), `${m} is not a clean thousandth`)
@@ -1096,16 +1124,19 @@ describe('finding new roads', () => {
     // prestige ladder grew with the levels already climbed left where they
     // were, so the top multiplier rose and every derived ceiling with it:
     // 2.63x to 2.902x at 50 levels (10.3%), then 2.902x to 3.5x at 500
-    // (20.6%). The literals are restated rather than derived on purpose -
+    // (20.6%), then 3.5x to 15x when the top was raised on purpose (4.29x -
+    // by far the biggest of the three, and the only one asked for as a
+    // feature rather than arrived at as a side effect). The literals are
+    // restated rather than derived on purpose -
     // deriving them here would make this test agree with any change
     // automatically, and agreeing automatically is precisely what it exists
     // not to do. Anybody moving these should be able to say which ladder
     // change paid for it.
-    expect(t.MAX_QUEST_HAUL).toBe(262500);
-    expect(t.MAX_ESCAPE).toBe(1575000);
-    expect(t.MAX_STEAL).toBe(262500);
-    expect(t.MAX_COLLECT).toBe(105000);
-    expect(t.MAX_GRAND_ESCAPE).toBe(3150000);
+    expect(t.MAX_QUEST_HAUL).toBe(1125000);
+    expect(t.MAX_ESCAPE).toBe(6750000);
+    expect(t.MAX_STEAL).toBe(1125000);
+    expect(t.MAX_COLLECT).toBe(450000);
+    expect(t.MAX_GRAND_ESCAPE).toBe(13500000);
   });
 
   it('THE QUEST-END LIFETIME CEILING HOLDS A GRAND RESCUE', () => {

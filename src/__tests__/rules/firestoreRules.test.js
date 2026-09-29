@@ -2195,7 +2195,7 @@ describe('the turtle', () => {
         lifetime: 0, quest: { tier: 'leviathan', captured: true, tried: true },
       }));
       expect(await upd(as(PLAYER), PLAYER, {
-        quest: null, collectedAt: serverTimestamp(), lifetime: increment(3150001),
+        quest: null, collectedAt: serverTimestamp(), lifetime: increment(13500001),
         voyages: increment(1), charms: null,
       })).toBe('denied');
     });

@@ -317,12 +317,14 @@ export default function TurtleRules() {
         every look he has found. Only the ranks reset.
       </p>
       <p>
-        There are <strong>{MAX_PRESTIGE}</strong>, and the early ones are where the money
-        is: the first is worth a quarter again, and by the top the rungs are worth a
-        thousandth each. That is not us being stingy — every limit the game enforces on
-        the server is worked out from the most a real turtle could possibly earn, so a
-        bonus that grew forever would mean no limits at all. Past the first few, the
-        reward for climbing is the <strong>number</strong>.
+        There are <strong>{MAX_PRESTIGE}</strong>, and the top one pays{' '}
+        <strong>{PRESTIGE_MULT[MAX_PRESTIGE]}×</strong>. The early rungs are still the
+        best value — the first is worth a quarter again on its own — and every rung
+        after the fiftieth is worth the same as the one before it, so the climb never
+        stops paying. It stops <em>there</em>, though, and that is not us being stingy:
+        every limit the game enforces on the server is worked out from the most a real
+        turtle could possibly earn, so a bonus that grew forever would mean no limits at
+        all.
       </p>
 
       <h3>Finds</h3>

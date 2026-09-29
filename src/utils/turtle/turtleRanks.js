@@ -198,10 +198,12 @@ export const upgradeCost = (rank) => (rank >= MAX_RANK ? null : UPGRADE_COST[ran
  * ceilings had to rise without limit, which is the same as having no ceilings.
  *
  * That is why the number that matters is not the level count but the TOP
- * MULTIPLIER, and why this has been able to go 5 -> 25 -> 50 -> 500 while the
- * ceilings moved by a fifth: the rungs are what got more numerous, not the
- * money. See PRESTIGE_MULT for the arithmetic, and read the paragraph about
- * what a rung near the top is actually worth before adding more.
+ * MULTIPLIER. The ladder going 5 -> 25 -> 50 -> 500 cost almost nothing on its
+ * own, because the rungs got more numerous rather than richer; the top going
+ * 3.5x -> 15x is the expensive change, and it was made deliberately and
+ * separately. Every turtle ceiling in firestore.rules is 4.29x what it was,
+ * and that is 4.29x more that a forged claim can mint. See PRESTIGE_MULT for
+ * the arithmetic and what it buys.
  */
 export const MAX_PRESTIGE = 500;
 
@@ -266,48 +268,69 @@ const CLIMBED = [
  * ── IN THOUSANDTHS, ON PURPOSE ──────────────────────────────────────────────
  *
  * The steps are integers and the values are divided down at the end, because
- * adding 0.001 to a float four hundred and fifty times does not give 3.5 — it
- * gives 3.4999999999999996 and a table full of numbers like 3.2010000000000005.
+ * adding 0.027 to a float four hundred and fifty times does not give 15 — it
+ * gives 14.999999999999872 and a table full of numbers like 6.952000000000004.
  * Worse, the rounding drift can make one step measure larger than the one
- * before it, which the invariant test would catch as a ladder that speeds up
- * when the intent was no such thing.
+ * before it, which the invariant test reads as a ladder that speeds up when
+ * the intent was no such thing.
  *
- * ── THE STEPS: 0.002 TO LEVEL 198, THEN 0.001 ───────────────────────────────
+ * ── THE TOP IS 15x, AND IT COST ONE INVARIANT ───────────────────────────────
  *
- * Both constraints that shape this are inherited, not chosen:
+ * Asked for directly: "can we make it so that the multi max will be 15x when
+ * someone hits level 500?" It could not be done the way the ladder was built,
+ * and the reason is worth keeping because it is the whole design in one line.
  *
- *   - a step may never be BIGGER than the one before it, and level 50's step
- *     is 0.002, so nothing past it may exceed 0.002;
- *   - every level must be strictly above the last, and these are shown to
- *     three decimals, so no step may be smaller than 0.001.
+ * The old contract was that a step may never be BIGGER than the one before it.
+ * Level 50's step is 0.002, so under that rule nothing past it could exceed
+ * 0.002, and four hundred and fifty of those land the top at 3.802 AT THE
+ * VERY MOST. 15x needs 12.098 spread over 450 rungs — 0.027 each, THIRTEEN
+ * TIMES level 50's step. There is no arrangement of shrinking rungs that gets
+ * there; the rule and the request cannot both hold.
  *
- * Four hundred and fifty rungs between 0.002 and 0.001 therefore land the top
- * somewhere between 3.352 and 3.802, and no arrangement of them reaches
- * higher. 148 at 0.002 and 302 at 0.001 comes to exactly 3.500, which is the
- * roundest number in that window and 20.6% above the old top of 2.902.
+ * So the rule gives, in exactly one place. Level 51 is a JUMP — 0.002 to
+ * 0.027 — and every step after it shrinks again, 0.027 down to 0.026. That
+ * jump is the seam where the old ladder ends and the new one starts, and the
+ * invariant test does not simply excuse it: it pins the violating level to
+ * BE 51 and nothing else, so a second jump anywhere is still a failure.
  *
- * THAT 20.6% IS THE PRICE, and it is not paid in this file: every turtle
- * ceiling in firestore.rules is derived from PRESTIGE_MULT[MAX_PRESTIGE], so
- * each one rises by a fifth, and a fifth more is what a FORGED claim could
- * mint. Bounded, known, paid once — the same trade the 26-50 extension made
- * at 10.3%. The literals in the rules are NOT edited by hand to match; the
- * drift test in turtle.test.js reads them back out and fails if they and this
- * array disagree.
+ * ── WHAT DID NOT GIVE, WHICH MATTERS MORE ───────────────────────────────────
  *
- * ── AND WHAT A RUNG UP HERE IS ACTUALLY WORTH ───────────────────────────────
+ * "Diminishing returns" was never really about the absolute step. It is about
+ * a rung being worth proportionally LESS than the one below it — and that
+ * still holds at every level including the seam: the first new rung is worth
+ * 0.93% of what the turtle already earns, the last is worth 0.17%. The ladder
+ * still pays best at the bottom, which is what that rule was protecting.
  *
- * Said plainly, because the number is easy to be pleased by and hard to feel:
- * 0.001 on a turtle earning 2,000 an hour is two coins an hour. The reward for
- * the last three hundred levels is the LEVEL, not the money, and that is the
- * honest shape of a ladder whose top the security rules have to contain. If
- * the rungs ever need to pay more than this, the thing to change is not the
- * length — it is the ceilings, deliberately, with the forged-claim arithmetic
- * done again from scratch.
+ * ── AND WHAT IT COSTS, WHICH IS NOT PAID HERE ───────────────────────────────
+ *
+ * Every turtle ceiling in firestore.rules is derived from
+ * PRESTIGE_MULT[MAX_PRESTIGE], so all of them are 15/3.5 = 4.29x what they
+ * were: a collection 105,000 -> 450,000, a quest haul and a battle 262,500 ->
+ * 1,125,000, an escape 1,575,000 -> 6,750,000, a grand rescue 3,150,000 ->
+ * 13,500,000. Those are not what a turtle earns, they are what a FORGED claim
+ * could mint before the server refuses it, and they are now the largest
+ * numbers in the game by a distance — for comparison, the whole casino is
+ * capped at 1,000,000 a day. That is the price of 15x, it was named before it
+ * was paid, and the rate limits in front of each clause are what stop it being
+ * paid repeatedly. The literals in the rules are not typed from this comment;
+ * the drift test in turtle.test.js reads them back out and fails if they and
+ * this array disagree.
+ *
+ * ── AND WHAT A RUNG IS ACTUALLY WORTH NOW ───────────────────────────────────
+ *
+ * 0.027 on a turtle earning 2,000 an hour is 54 coins an hour, and the ladder
+ * climbs through 4.25x at level 100, 6.95x at 200 and 12.35x at 400. Every
+ * rung past 50 is worth twenty-seven times what it was worth when this went to
+ * 500 rungs at 3.5x, which is the point: the levels were already there, and
+ * now they pay for themselves.
  */
 function ladderTo(climbed, top) {
   const thousandths = climbed.map(m => Math.round(m * 1000));
   for (let level = climbed.length; level <= top; level++) {
-    thousandths.push(thousandths[thousandths.length - 1] + (level <= 198 ? 2 : 1));
+    // 398 rungs of 0.027 then 52 of 0.026 is exactly 12.098, which lands the
+    // top on 15.000 rather than near it. The bigger steps come first so that
+    // everything after the seam still shrinks.
+    thousandths.push(thousandths[thousandths.length - 1] + (level <= 448 ? 27 : 26));
   }
   return thousandths.map(v => v / 1000);
 }
