@@ -189,7 +189,7 @@ export const upgradeCost = (rank) => (rank >= MAX_RANK ? null : UPGRADE_COST[ran
  * tracks are at ten, he can be sent back to rank one in exchange for a
  * permanent multiplier on everything he earns.
  *
- * CAPPED AT FIVE, AND THAT IS A SECURITY DECISION AS MUCH AS A DESIGN ONE.
+ * THE LENGTH OF THE LADDER IS A SECURITY DECISION AS MUCH AS A DESIGN ONE.
  *
  * Every ceiling the security rules enforce is derived from what a legitimate
  * maxed turtle can earn — a collection, a haul, a rescue, a stolen satchel.
@@ -197,17 +197,19 @@ export const upgradeCost = (rank) => (rank >= MAX_RANK ? null : UPGRADE_COST[ran
  * mint, for everybody. An unlimited compounding multiplier would mean those
  * ceilings had to rise without limit, which is the same as having no ceilings.
  *
- * Five levels means the increase is bounded, known, and paid once: every
- * turtle ceiling in firestore.rules is 1.75x what it was, and never more. The
- * returns diminish on purpose — the first prestige is worth a quarter again,
- * the fifth barely moves — so the ladder stays worth climbing without the top
- * of it running away from the rules that have to contain it.
+ * That is why the number that matters is not the level count but the TOP
+ * MULTIPLIER, and why this has been able to go 5 -> 25 -> 50 -> 500 while the
+ * ceilings moved by a fifth: the rungs are what got more numerous, not the
+ * money. See PRESTIGE_MULT for the arithmetic, and read the paragraph about
+ * what a rung near the top is actually worth before adding more.
  */
-export const MAX_PRESTIGE = 50;
+export const MAX_PRESTIGE = 500;
 
 /**
- * Indexed by prestige level, so PRESTIGE_MULT[0] is a turtle who has never
- * done it. Diminishing, for the reason above.
+ * LEVELS 0-50, EXACTLY AS THEY HAVE ALWAYS BEEN. Index 0 is a turtle who has
+ * never prestiged. Everything past 50 is generated from these — see ladderTo
+ * below — and these are literals because they are what players have already
+ * climbed, and a number somebody earned is not a thing to recompute.
  *
  * THE FIRST TWENTY-SIX ENTRIES ARE UNTOUCHED, deliberately, and the rule that
  * makes them so is the same one that protected the first six when this went
@@ -237,7 +239,7 @@ export const MAX_PRESTIGE = 50;
  * walks every step and checks each one is both absolutely no larger and
  * proportionally smaller than the last.
  */
-export const PRESTIGE_MULT = [
+const CLIMBED = [
   1, 1.25, 1.45, 1.6, 1.7, 1.75,
   1.80, 1.85, 1.90, 1.95, 2.00, 2.05,
   2.10, 2.15, 2.20, 2.25, 2.30,
@@ -251,6 +253,70 @@ export const PRESTIGE_MULT = [
   2.871, 2.876, 2.881, 2.885, 2.889,
   2.892, 2.895, 2.898, 2.900, 2.902,
 ];
+
+/**
+ * ── 51 TO 500, AND WHY THEY ARE GENERATED RATHER THAN TYPED ─────────────────
+ *
+ * Four hundred and fifty more literals would be four hundred and fifty more
+ * chances to fat-finger a digit into a rung that pays more than the one above
+ * it — which is the one shape of mistake this ladder must not have, and the
+ * one a reader cannot spot in a wall of numbers. The steps are a rule, so the
+ * rule is what is written down.
+ *
+ * ── IN THOUSANDTHS, ON PURPOSE ──────────────────────────────────────────────
+ *
+ * The steps are integers and the values are divided down at the end, because
+ * adding 0.001 to a float four hundred and fifty times does not give 3.5 — it
+ * gives 3.4999999999999996 and a table full of numbers like 3.2010000000000005.
+ * Worse, the rounding drift can make one step measure larger than the one
+ * before it, which the invariant test would catch as a ladder that speeds up
+ * when the intent was no such thing.
+ *
+ * ── THE STEPS: 0.002 TO LEVEL 198, THEN 0.001 ───────────────────────────────
+ *
+ * Both constraints that shape this are inherited, not chosen:
+ *
+ *   - a step may never be BIGGER than the one before it, and level 50's step
+ *     is 0.002, so nothing past it may exceed 0.002;
+ *   - every level must be strictly above the last, and these are shown to
+ *     three decimals, so no step may be smaller than 0.001.
+ *
+ * Four hundred and fifty rungs between 0.002 and 0.001 therefore land the top
+ * somewhere between 3.352 and 3.802, and no arrangement of them reaches
+ * higher. 148 at 0.002 and 302 at 0.001 comes to exactly 3.500, which is the
+ * roundest number in that window and 20.6% above the old top of 2.902.
+ *
+ * THAT 20.6% IS THE PRICE, and it is not paid in this file: every turtle
+ * ceiling in firestore.rules is derived from PRESTIGE_MULT[MAX_PRESTIGE], so
+ * each one rises by a fifth, and a fifth more is what a FORGED claim could
+ * mint. Bounded, known, paid once — the same trade the 26-50 extension made
+ * at 10.3%. The literals in the rules are NOT edited by hand to match; the
+ * drift test in turtle.test.js reads them back out and fails if they and this
+ * array disagree.
+ *
+ * ── AND WHAT A RUNG UP HERE IS ACTUALLY WORTH ───────────────────────────────
+ *
+ * Said plainly, because the number is easy to be pleased by and hard to feel:
+ * 0.001 on a turtle earning 2,000 an hour is two coins an hour. The reward for
+ * the last three hundred levels is the LEVEL, not the money, and that is the
+ * honest shape of a ladder whose top the security rules have to contain. If
+ * the rungs ever need to pay more than this, the thing to change is not the
+ * length — it is the ceilings, deliberately, with the forged-claim arithmetic
+ * done again from scratch.
+ */
+function ladderTo(climbed, top) {
+  const thousandths = climbed.map(m => Math.round(m * 1000));
+  for (let level = climbed.length; level <= top; level++) {
+    thousandths.push(thousandths[thousandths.length - 1] + (level <= 198 ? 2 : 1));
+  }
+  return thousandths.map(v => v / 1000);
+}
+
+/**
+ * Indexed by prestige level, so PRESTIGE_MULT[0] is a turtle who has never
+ * done it.
+ */
+export const PRESTIGE_MULT = ladderTo(CLIMBED, MAX_PRESTIGE);
 
 export const prestigeLevel = (t) =>
   Math.min(MAX_PRESTIGE, Math.max(0, Math.floor(Number(t?.prestige) || 0)));

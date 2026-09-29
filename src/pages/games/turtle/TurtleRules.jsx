@@ -8,13 +8,24 @@
  */
 import {
   BASE_RATE_PER_HOUR, MAX_RANK, QUEST_TIERS, SATCHEL_HOURS, FORTUNE_MULT, TRACKS,
-  ESCAPE_MULT, PRESTIGE_MULT,
+  ESCAPE_MULT, PRESTIGE_MULT, MAX_PRESTIGE,
 } from '../../../utils/turtle/turtle';
 
 import { ARTIFACTS } from '../../../utils/turtle/turtleArtifacts';
 import { GEAR_STATS } from '../../../utils/economy/gearStats';
 import { GEAR_SLOTS_BY_ANIMAL, GEAR_SLOT_LABELS } from '../../../utils/economy/animalGear';
 import '../golf/css/Golf.css';
+
+/**
+ * WHICH RUNGS THE TABLE SHOWS. Every one of them was fine at five levels and
+ * at fifty; at five hundred it is a wall of five hundred near-identical rows
+ * on a phone, and a table nobody scrolls says less than one that skips. The
+ * early rungs are listed one by one because that is where the multiplier
+ * actually moves, then it samples — which the heading above the table says
+ * out loud, because a table that silently omits rows is the kind of thing a
+ * player notices and stops trusting.
+ */
+const LADDER_SHOWN = [1, 2, 3, 4, 5, 10, 25, 50, 100, 200, 300, 400, 500];
 
 export default function TurtleRules() {
   const maxRate = BASE_RATE_PER_HOUR * FORTUNE_MULT[MAX_RANK - 1];
@@ -289,11 +300,15 @@ export default function TurtleRules() {
         That is the whole requirement. <strong>The tiger has nothing to do with it</strong> —
         the hunt has its own ladder, and neither one is waiting on the other.
       </p>
+      <p>
+        A few of the {MAX_PRESTIGE} rungs, so you can see the shape of it — the early ones
+        one by one, then every hundred:
+      </p>
       <table className="golf-card-table">
         <thead><tr><th>Prestige</th><th>He earns</th></tr></thead>
         <tbody>
-          {PRESTIGE_MULT.slice(1).map((m, i) => (
-            <tr key={m}><td>{i + 1}</td><td>{m}× on everything</td></tr>
+          {LADDER_SHOWN.filter(lvl => lvl <= MAX_PRESTIGE).map(lvl => (
+            <tr key={lvl}><td>{lvl}</td><td>{PRESTIGE_MULT[lvl]}× on everything</td></tr>
           ))}
         </tbody>
       </table>
@@ -302,10 +317,12 @@ export default function TurtleRules() {
         every look he has found. Only the ranks reset.
       </p>
       <p>
-        There are <strong>five, and no more</strong>. That is not us being stingy — every
-        limit the game enforces on the server is worked out from the most a real turtle
-        could possibly earn, so a bonus that grew forever would mean no limits at all.
-        Five keeps the ladder worth climbing and the game safe.
+        There are <strong>{MAX_PRESTIGE}</strong>, and the early ones are where the money
+        is: the first is worth a quarter again, and by the top the rungs are worth a
+        thousandth each. That is not us being stingy — every limit the game enforces on
+        the server is worked out from the most a real turtle could possibly earn, so a
+        bonus that grew forever would mean no limits at all. Past the first few, the
+        reward for climbing is the <strong>number</strong>.
       </p>
 
       <h3>Finds</h3>

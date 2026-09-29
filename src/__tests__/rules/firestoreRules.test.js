@@ -2187,12 +2187,15 @@ describe('the turtle', () => {
 
     it('still refuses a homecoming past the grand rescue ceiling', async () => {
       // The other side, so the case above pins a CEILING rather than "any
-      // number is fine now".
+      // number is fine now". One coin past MAX_GRAND_ESCAPE, written out
+      // rather than derived: when the prestige ladder next moves the ceiling,
+      // this goes from denied to allowed and says so, which is the point.
+      // turtle.test.js is where the constant and the rule are tied together.
       await seed('turtles', PLAYER, hatched({
         lifetime: 0, quest: { tier: 'leviathan', captured: true, tried: true },
       }));
       expect(await upd(as(PLAYER), PLAYER, {
-        quest: null, collectedAt: serverTimestamp(), lifetime: increment(2611801),
+        quest: null, collectedAt: serverTimestamp(), lifetime: increment(3150001),
         voyages: increment(1), charms: null,
       })).toBe('denied');
     });

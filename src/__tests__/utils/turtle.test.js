@@ -763,12 +763,52 @@ describe('prestige', () => {
     expect(t.PRESTIGE_MULT).toHaveLength(t.MAX_PRESTIGE + 1);
   });
 
+  it('KEEPS EVERY RUNG ANYBODY HAS ALREADY CLIMBED, exactly', () => {
+    /**
+     * The contract that has survived three extensions — 5 to 25 to 50 to 500 —
+     * and the one that would be easiest to break now that 51-500 are
+     * GENERATED rather than typed. A turtle sitting at prestige 20 earns
+     * 2.46x; a regeneration that re-spaced the ladder to fit a new shape would
+     * quietly pay them less for a level they already own, and nothing else in
+     * this suite would notice. So the old values are written out here, by
+     * hand, one last time.
+     */
+    const climbed = [
+      1, 1.25, 1.45, 1.6, 1.7, 1.75, 1.80, 1.85, 1.90, 1.95, 2.00, 2.05,
+      2.10, 2.15, 2.20, 2.25, 2.30, 2.34, 2.38, 2.42, 2.46, 2.50, 2.54,
+      2.57, 2.60, 2.63, 2.659, 2.685, 2.709, 2.731, 2.751, 2.769, 2.785,
+      2.799, 2.812, 2.824, 2.834, 2.843, 2.851, 2.858, 2.865, 2.871, 2.876,
+      2.881, 2.885, 2.889, 2.892, 2.895, 2.898, 2.900, 2.902,
+    ];
+    climbed.forEach((m, level) => {
+      expect(t.PRESTIGE_MULT[level], `level ${level} pays differently than it used to`)
+        .toBeCloseTo(m, 10);
+    });
+  });
+
+  it('GOES TO FIVE HUNDRED, and tops out where the ceilings were priced for', () => {
+    // The top multiplier is the number every turtle ceiling in firestore.rules
+    // is derived from, so it is pinned here rather than left to whatever the
+    // generator happens to produce: 3.5 is what the rules were re-priced for.
+    expect(t.MAX_PRESTIGE).toBe(500);
+    expect(t.PRESTIGE_MULT[t.MAX_PRESTIGE]).toBeCloseTo(3.5, 10);
+    // And the generated join does not jump: level 50's step was 0.002, so 51's
+    // may be 0.002 and no more.
+    expect(t.PRESTIGE_MULT[51] - t.PRESTIGE_MULT[50]).toBeCloseTo(0.002, 10);
+    // Three decimals all the way down, or the table renders 3.2010000000000005.
+    for (const m of t.PRESTIGE_MULT) {
+      expect(Math.abs(m * 1000 - Math.round(m * 1000)), `${m} is not a clean thousandth`)
+        .toBeLessThan(1e-6);
+    }
+  });
+
   it('CLAMPS a document claiming more levels than exist', () => {
     // It indexes an array. An unclamped level would be undefined, and every
     // number in the game would become NaN.
-    expect(t.prestigeMult(topped({ prestige: 99 }))).toBe(t.PRESTIGE_MULT[t.MAX_PRESTIGE]);
+    expect(t.prestigeMult(topped({ prestige: t.MAX_PRESTIGE + 49 })))
+      .toBe(t.PRESTIGE_MULT[t.MAX_PRESTIGE]);
     expect(t.prestigeMult(topped({ prestige: -3 }))).toBe(1);
-    expect(Number.isFinite(t.ratePerHour(topped({ prestige: 99 })))).toBe(true);
+    expect(Number.isFinite(t.ratePerHour(topped({ prestige: t.MAX_PRESTIGE + 49 })))).toBe(true);
   });
 
   it('is offered only to a maxed turtle who is home', () => {
@@ -1052,24 +1092,27 @@ describe('finding new roads', () => {
     // dearest ordinary one; if any of these four numbers moved to hold it, the
     // increase would be paid by every account in the game on the FAST clocks.
     //
-    // They DID move once, and not for that reason: the prestige ladder went
-    // from 25 levels to 50 with levels 0-25 left where they were, so the top
-    // multiplier went 2.63x to 2.902x and every derived ceiling with it, 10.3%.
-    // The literals are restated rather than derived on purpose — deriving them
-    // here would make this test agree with any change automatically, and
-    // agreeing automatically is precisely what it exists not to do.
-    expect(t.MAX_QUEST_HAUL).toBe(217650);
-    expect(t.MAX_ESCAPE).toBe(1305900);
-    expect(t.MAX_STEAL).toBe(217650);
-    expect(t.MAX_COLLECT).toBe(87072);
-    expect(t.MAX_GRAND_ESCAPE).toBe(2611800);
+    // They have moved TWICE, and never for that reason - both times the
+    // prestige ladder grew with the levels already climbed left where they
+    // were, so the top multiplier rose and every derived ceiling with it:
+    // 2.63x to 2.902x at 50 levels (10.3%), then 2.902x to 3.5x at 500
+    // (20.6%). The literals are restated rather than derived on purpose -
+    // deriving them here would make this test agree with any change
+    // automatically, and agreeing automatically is precisely what it exists
+    // not to do. Anybody moving these should be able to say which ladder
+    // change paid for it.
+    expect(t.MAX_QUEST_HAUL).toBe(262500);
+    expect(t.MAX_ESCAPE).toBe(1575000);
+    expect(t.MAX_STEAL).toBe(262500);
+    expect(t.MAX_COLLECT).toBe(105000);
+    expect(t.MAX_GRAND_ESCAPE).toBe(3150000);
   });
 
   it('THE QUEST-END LIFETIME CEILING HOLDS A GRAND RESCUE', () => {
     // "Ur turtle game glitched it let me rescue him then said the attempt was
     // used up." The user-document half of a grand rescue was allowed up to
     // MAX_GRAND_ESCAPE, but isTurtleQuestEnd held the TURTLE-document half of
-    // the same batch to the ORDINARY escape ceiling, 1,305,900 - the grand
+    // the same batch to the ORDINARY escape ceiling (1,305,900 then) - the grand
     // roads were added without raising it. A Fortune-10 Leviathan rescue at
     // prestige 4 (1,440,000) failed the batch, and because the attempt is
     // spent before the locks are picked, the screen fell back to "already
@@ -1077,7 +1120,8 @@ describe('finding new roads', () => {
     //
     // Pinned from the rule's own text, so the two files cannot drift apart
     // again: the number after isLifetimeStep in isTurtleQuestEnd must be the
-    // grand ceiling. Sabotage: put 1305900 back and this fails.
+    // grand ceiling. Sabotage: put the ordinary escape ceiling back and this
+    // fails.
     const rules = fs.readFileSync('firestore.rules', 'utf8');
     const from = rules.indexOf('function isTurtleQuestEnd()');
     expect(from, 'isTurtleQuestEnd is not in firestore.rules').toBeGreaterThan(-1);

@@ -248,7 +248,9 @@ describe('the states it sets up are the real ones', () => {
     expect(last().fortune).toBe(t.MAX_RANK);
     await a.setRanks('me', -5);
     expect(last().fortune).toBe(1);
-    await a.setPrestige('me', 99);
+    // Above the cap rather than a literal 99: the ladder has grown three times
+    // and each time a hard-coded "too high" quietly became a legal level.
+    await a.setPrestige('me', t.MAX_PRESTIGE + 49);
     expect(last().prestige).toBe(t.MAX_PRESTIGE);
     await a.setPrestige('me', -1);
     expect(last().prestige).toBe(0);
