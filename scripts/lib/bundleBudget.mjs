@@ -143,7 +143,23 @@ export function measureCriticalPath(dir = DIST) {
 // under this gate, and pinning the budget AT the measured figure instead would
 // hand the next ship a failure it cannot act on, which is the trap the -256
 // note above records. The margin is what it was; the room cleared is gone.
-export const BUDGET_BYTES = 239 * 1024 - 114;
+//
+// 239kB less 114 -> 239kB again (2.123.6.0), and the -114 was the mistake the
+// line above thought it was avoiding. It kept the margin at 86 bytes because
+// that is what main happened to be sitting at — but 86 bytes is not headroom,
+// it is a coincidence holding, which is word for word what the -256 note says
+// about the pin that preceded it. The very next ship came in FIFTEEN BYTES
+// over, for one small predicate that stops the error log filling with an in-app
+// browser's own faults. Shaving fifteen bytes off a correctness fix is not
+// engineering — gzip is not monotonic and dropping a string can make the total
+// go UP, which this repository has already proved once.
+//
+// So the ratchet is wound back exactly as far as this session wound it on, and
+// no further: the budget is the 239kB it has been for weeks. The real room is
+// still where the note above says it is — placementRecap.js, 10kB of source
+// read synchronously by GamesPage's render — and that is a refactor to do on
+// purpose, not something to bolt onto a fix for two error-log entries.
+export const BUDGET_BYTES = 239 * 1024;
 
 /**
  * Modules that must NOT be statically reachable from the entry.

@@ -87,7 +87,30 @@ const tick = async (ms) => {
 const stage = (c) => c.querySelector('.wh-reveal-stage').textContent;
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: T0, shouldAdvanceTime: true });
+  /**
+   * ── NO shouldAdvanceTime HERE, AND THAT IS THE WHOLE POINT ────────────────
+   *
+   * It used to say `{ now: T0, shouldAdvanceTime: true }`, which makes the
+   * FAKE clock move with REAL time as well as with the test's own advances.
+   * Every assertion below is about which step is on screen, and a step is one
+   * second (CATCH_UP_MS), so a second of real time slipping past between two
+   * assertions silently advances the reveal by a step. This file passed on
+   * its own thousands of times and failed inside a full suite run — "expected
+   * 'Only Pal found' to match /Only Host found/", one step ahead of itself,
+   * on a machine busy enough to deschedule the worker for a second.
+   *
+   * Reproduced deliberately before it was changed, by burning 1.2 seconds of
+   * real time between two ticks: the same case failed with the same message.
+   * With the clock pinned, no amount of real-world delay can move it — the
+   * only thing that advances it is advanceTimersByTimeAsync, which is what
+   * the test is trying to say in the first place.
+   *
+   * The other files in this directory still auto-advance. They are about
+   * whether something happened, not about which of several one-second states
+   * is showing, so real time leaking in cannot change their answer. If one of
+   * them ever flakes, this is the first thing to look at.
+   */
+  vi.useFakeTimers({ now: T0 });
   h.entries = entriesFor(1); h.me = 'pal';
 });
 afterEach(() => vi.useRealTimers());

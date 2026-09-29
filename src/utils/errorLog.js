@@ -65,6 +65,7 @@ import {
 import { db, auth } from '../firebase';
 import { isGuest } from './social/guest';
 import { isChunkLoadError } from './chunkLoad';
+import { isForeignError } from './foreignError';
 
 const COL = 'clientErrors';
 
@@ -186,10 +187,22 @@ export function logClientError({ error, where = 'window', route } = {}) {
 export function installGlobalErrorLogging() {
   if (typeof window === 'undefined') return () => {};
 
+  /**
+   * NOT EVERY ERROR ON THIS WINDOW IS THIS APP'S. An in-app browser injects
+   * its own scripts and its own bridge into the page, and when those throw,
+   * `window.onerror` reports them here with no way to tell from the event that
+   * they were never ours. One reached the log — Android WebView's "Java object
+   * is gone", on an invite link opened inside some other app — and there is no
+   * change to this codebase that could ever resolve it. See foreignError.js,
+   * which keeps the list to the one thing that has actually happened.
+   */
   const onError = (event) => {
-    logClientError({ error: event?.error || event?.message, where: 'window' });
+    const error = event?.error || event?.message;
+    if (isForeignError(error)) return;
+    logClientError({ error, where: 'window' });
   };
   const onRejection = (event) => {
+    if (isForeignError(event?.reason)) return;
     logClientError({ error: event?.reason, where: 'promise' });
   };
 

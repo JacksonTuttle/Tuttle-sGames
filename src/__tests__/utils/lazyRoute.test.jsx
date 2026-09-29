@@ -23,7 +23,9 @@
 import { describe, it, expect } from 'vitest';
 import { Component, Suspense } from 'react';
 import { render, screen, act } from '@testing-library/react';
-import { lazyRoute, decideReload, RELOAD_QUIET_MS, RELOAD_KEY } from '../../utils/lazyRoute';
+import {
+  lazyRoute, decideReload, RELOAD_QUIET_MS, RELOAD_KEY, RETRY_DELAY_MS,
+} from '../../utils/lazyRoute';
 
 /** A test double for the tab's memory of its last reload. */
 function fakeIo({ stored = null, at = 1_000_000 } = {}) {
@@ -39,11 +41,29 @@ function fakeIo({ stored = null, at = 1_000_000 } = {}) {
     // one does. That test proved nothing until this line existed.
     reload: () => { io.reloads += 1; io.markedFirst = io.written.length > 0; },
     now: () => at,
+    // The retry's pause, taken instantly and recorded. A real one would add
+    // most of a second to every failing case in this file.
+    waits: [],
+    wait: (ms) => { io.waits.push(ms); return Promise.resolve(); },
   };
   return io;
 }
 
 const chunkGone = () => new Error('Importing a module script failed.');
+
+/** A factory that fails `failures` times and then loads, counting its calls. */
+function flakyFactory(failures) {
+  const f = {
+    calls: 0,
+    factory: () => {
+      f.calls += 1;
+      return f.calls <= failures
+        ? Promise.reject(chunkGone())
+        : Promise.resolve({ default: () => <div>the screen</div> });
+    },
+  };
+  return f;
+}
 
 /** Minimal boundary — the app's own is a different module and not under test. */
 class ErrorCatcher extends Component {
@@ -162,6 +182,63 @@ describe('a chunk that is no longer on the server', () => {
   });
 });
 
+describe('a chunk the connection dropped, rather than a deploy', () => {
+  /**
+   * The log entry this is for: "A screen's code failed to download while
+   * online", five times, one person, /daily-racer and /word-hunt, FOUR HOURS
+   * after that build went live. Nothing had been deployed in between, so the
+   * file was still on gh-pages under the name that was asked for — the fetch
+   * failed, not the lookup. Reloading the whole app is the worst answer to
+   * that: it asks the same bad connection for the entire bundle.
+   */
+  it('ASKS AGAIN AND RENDERS THE SCREEN, with no reload and nothing logged', async () => {
+    const io = fakeIo();
+    const f = flakyFactory(1);
+    const Comp = lazyRoute(f.factory, io);
+
+    await renderLazy(<Comp />);
+
+    expect(screen.getByText('the screen'), 'the blip became a broken screen').toBeTruthy();
+    expect(io.reloads, 'threw the running app away for one missed request').toBe(0);
+    expect(io.written, 'burned the one reload the quiet window allows').toEqual([]);
+  });
+
+  it('PAUSES BEFORE ASKING, rather than racing the failure it just had', async () => {
+    const io = fakeIo();
+    const f = flakyFactory(1);
+    const Comp = lazyRoute(f.factory, io);
+
+    await renderLazy(<Comp />);
+
+    expect(io.waits).toEqual([RETRY_DELAY_MS]);
+  });
+
+  it('TRIES EXACTLY TWICE before falling back to the reload', async () => {
+    // Not a retry loop. A phone that cannot fetch one chunk usually cannot
+    // fetch any, and more attempts only hold the spinner up on the way to the
+    // same reload — which is bounded, where a loop is not.
+    const io = fakeIo();
+    const f = flakyFactory(Infinity);
+    const Comp = lazyRoute(f.factory, io);
+
+    await renderLazy(<Comp />);
+
+    expect(f.calls, 'the chunk was asked for the wrong number of times').toBe(2);
+    expect(io.reloads).toBe(1);
+  });
+
+  it('still reloads when the retry fails too — the deploy case is unchanged', async () => {
+    const io = fakeIo();
+    const f = flakyFactory(Infinity);
+    const Comp = lazyRoute(f.factory, io);
+
+    await renderLazy(<Comp />);
+
+    expect(io.reloads).toBe(1);
+    expect(screen.getByText('loading'), 'flashed the error screen on the way out').toBeTruthy();
+  });
+});
+
 describe('a chunk that is fine', () => {
   it('renders it and touches nothing', async () => {
     const io = fakeIo();
@@ -175,6 +252,7 @@ describe('a chunk that is fine', () => {
     expect(screen.getByText('the screen')).toBeTruthy();
     expect(io.reloads).toBe(0);
     expect(io.written).toEqual([]);
+    expect(io.waits, 'a screen that loaded first time still paused').toEqual([]);
   });
 });
 

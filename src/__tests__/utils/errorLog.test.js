@@ -210,6 +210,36 @@ describe('the global handlers', () => {
     teardown();
   });
 
+  it('DROPS A FAULT THROWN BY THE BROWSER AROUND THE APP, not by the app', async () => {
+    /**
+     * From the log: "Error invoking postMessage: Java object is gone",
+     * `where: window`, route /join-game. Nothing here calls postMessage —
+     * that is Android WebView's injected bridge, belonging to whatever app the
+     * invite link was opened inside, reported to our window because it threw
+     * on our page. No change to this codebase could ever resolve it, and the
+     * triage rule is that a log full of those is one nobody reads.
+     */
+    const teardown = installGlobalErrorLogging();
+
+    window.dispatchEvent(Object.assign(new Event('error'), {
+      error: new Error('Error invoking postMessage: Java object is gone'),
+    }));
+    window.dispatchEvent(Object.assign(new Event('unhandledrejection'), {
+      reason: new Error('Error invoking blur: Java object is gone'),
+    }));
+    await Promise.resolve();
+
+    expect(addDoc, "the host browser's own bridge was filed as our fault").not.toHaveBeenCalled();
+
+    // AND THE APP'S OWN FAULTS STILL LAND. A filter that quietly widened to
+    // everything on the window would take the real reports with it.
+    window.dispatchEvent(Object.assign(new Event('error'), { error: new Error('from window') }));
+    await Promise.resolve();
+    expect(addDoc.mock.calls.map(c => c[1].message)).toEqual(['from window']);
+
+    teardown();
+  });
+
   it('unhooks cleanly, so listeners cannot stack up', () => {
     // A hot reload, or a test suite, installing this repeatedly would end with
     // one error writing a dozen identical lines.

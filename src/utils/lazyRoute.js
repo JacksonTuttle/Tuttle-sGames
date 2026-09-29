@@ -53,6 +53,30 @@
  * cost of being wrong is bounded and small: a route module that throws while
  * evaluating — a real bug — costs one reload before the boundary reports it,
  * and the same bug would be caught by the suite long before a phone sees it.
+ *
+ * ── AND ONE RETRY FIRST, BECAUSE NOT EVERY FAILURE IS A DEPLOY ──────────────
+ *
+ * From the log: "A screen's code failed to download while online", FIVE times,
+ * one person, routes /daily-racer and /word-hunt, build 2.123.5.0 — four hours
+ * after that build went live. Nothing had been deployed in between, so the
+ * chunk this phone asked for was still sitting on gh-pages exactly where its
+ * filename said. It was the fetch that failed, not the file: a phone on a
+ * connection good enough for `navigator.onLine` to say true and not good
+ * enough to finish a request.
+ *
+ * Everything above answers that case with a full page reload, which is the
+ * WORST available answer to it: it throws away a running app and asks the same
+ * bad connection for the whole bundle instead of the one chunk that missed.
+ * ErrorBoundary's own comment admits the gap — "Reload is the only retry there
+ * is" — because React.lazy caches a rejected import, so going back to the same
+ * screen re-throws without asking the network again.
+ *
+ * So the same request is simply asked for a second time, once, after a short
+ * pause. A blip heals with no reload, no error screen and nothing in the log.
+ * A chunk that is genuinely gone fails again in milliseconds — a 404 is fast —
+ * and the reload below still happens, now about a second later than it did.
+ * That second is the whole price, and it is paid only by somebody whose screen
+ * was already broken.
  */
 import { lazy } from 'react';
 
@@ -63,6 +87,16 @@ export const RELOAD_KEY = 'tg:chunkReloadAt';
  *  cannot form, short enough that a second, genuinely new deploy later in the
  *  same session still heals itself. */
 export const RELOAD_QUIET_MS = 15000;
+
+/**
+ * How long to wait before asking for the chunk a second time.
+ *
+ * Not zero. An immediate retry is sent down the same connection in the same
+ * instant that just failed, which is the connection deciding twice rather than
+ * a second chance. Short enough that nobody reads it as the app hanging —
+ * Suspense is still showing its fallback throughout.
+ */
+export const RETRY_DELAY_MS = 700;
 
 /**
  * May we reload right now?
@@ -108,9 +142,29 @@ export function lazyRoute(factory, io = {}) {
     write = writeMark,
     reload = () => window.location.reload(),
     now = () => Date.now(),
+    wait = (ms) => new Promise(resolve => setTimeout(resolve, ms)),
   } = io;
 
-  return lazy(() => factory().catch((error) => {
+  return lazy(() => factory().catch(async (first) => {
+    /**
+     * ONCE. Not a loop with a backoff: a phone that cannot fetch a chunk is
+     * usually a phone that cannot fetch anything, and three more attempts
+     * would only keep Suspense's spinner up for longer before arriving at the
+     * same reload. One retry is what covers a blip; anything past it is the
+     * reload's job, and the reload is bounded where a retry loop is not.
+     */
+    let error = first;
+    try {
+      await wait(RETRY_DELAY_MS);
+      return await factory();
+    } catch (second) {
+      // The SECOND failure is what the boundary hears about, because it is the
+      // one that actually decided. Both are the same fault in every case seen
+      // so far; keeping the later one means the report describes the attempt
+      // that was given up on.
+      error = second;
+    }
+
     const at = now();
     if (!decideReload(read(), at)) throw error;
     // Marked BEFORE the reload, not after. After is never — the page is gone —
