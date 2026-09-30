@@ -7,6 +7,7 @@
  * TESTING needs something, not when the game does.
  */
 import { ADMIN_ACTIONS, ADMIN_GROUPS, QUEST_SEED_ACTIONS } from '../../../../utils/turtle/turtleAdmin';
+import TrialSandbox from './TrialSandbox';
 import { GEAR_ADMIN_ACTIONS } from '../../../../utils/economy/gearAdmin';
 import { useState } from 'react';
 
@@ -66,6 +67,13 @@ export function AdminPanel({ uid, turtle, say }) {
               </div>
             </div>
           ))}
+          {/* LAST, and it writes nothing at all - unlike every button above
+              it. The escape trials are the least reachable code in the game
+              (a capture, then three drawn from the road's band) and the most
+              likely to need tuning, so they get a way in that does not
+              involve waiting thirty-six hours for a grand road. See
+              TrialSandbox. */}
+          <TrialSandbox />
         </>
       )}
     </div>

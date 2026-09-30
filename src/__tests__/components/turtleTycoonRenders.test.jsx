@@ -1111,7 +1111,11 @@ describe('the admin test panel', () => {
     // where the inventory lives). Counting one list would let another silently
     // vanish, which is how the road seeders would go missing.
     const gearAdmin = await import('../../utils/economy/gearAdmin');
-    expect(document.querySelectorAll('.tt-admin-btn').length).toBe(
+    // NOT the sandbox's buttons. The trial sandbox shares this button style
+    // but is not a shortcut action - counting its twelve trials and five band
+    // buttons here would turn "a whole list went missing" into a number that
+    // moves whenever a minigame is added.
+    expect(document.querySelectorAll('.tt-admin-btn:not(.tt-sandbox-btn)').length).toBe(
       realAdmin.ADMIN_ACTIONS.length
       + realAdmin.QUEST_SEED_ACTIONS.length
       + gearAdmin.GEAR_ADMIN_ACTIONS.length);

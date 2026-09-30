@@ -1016,3 +1016,19 @@
   transform: translateX(-50%); pointer-events: none;
 }
 .tt-trial-dodge { display: grid; place-items: center; min-height: 88px; font-size: 2.6rem; }
+
+/* ── THE ADMIN TRIAL SANDBOX ────────────────────────────────────────────────
+   Scaffolding, so it is deliberately plainer than the game around it: an
+   admin should never mistake a sandbox run for a real rescue. */
+.tt-sandbox {
+  margin-top: 10px; padding: 10px; border-radius: 12px;
+  background: rgba(0,0,0,0.28); border: 1px dashed rgba(255,255,255,0.28);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.tt-sandbox-note { margin-bottom: 6px; }
+.tt-sandbox-dial { margin-bottom: 6px; }
+.tt-admin-btn.on { background: var(--tt-gold); color: #2a1e0a; font-weight: 800; }
+.tt-sandbox-tally { font-variant-numeric: tabular-nums; opacity: 0.85; }
+.tt-sandbox-verdict { text-align: center; font-weight: 800; }
+.tt-sandbox-verdict.hit { color: #7ede9a; }
+.tt-sandbox-verdict.miss { color: #ff9c8a; }
