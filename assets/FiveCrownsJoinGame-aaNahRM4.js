@@ -1,0 +1,1 @@
+import{j as o,$ as e}from"./index-BoDM7rW8.js";/* empty css                   */function r(){return o.jsx(e,{roomCollection:"fivecrownRooms",gameRoute:"/fivecrowns",title:"Join Five Crowns",containerClassName:"golf-container fc-scope"})}export{r as default};
