@@ -341,6 +341,78 @@ function ladderTo(climbed, top) {
  */
 export const PRESTIGE_MULT = ladderTo(CLIMBED, MAX_PRESTIGE);
 
+/**
+ * THE MILESTONE BONUSES — the biggest single payouts in the game.
+ *
+ * Asked for as a ladder of its own: 25 million at level 100, 50 at 200, 100 at
+ * 300, 150 at 400 and 250 at 500. Claimed in order that is 575,000,000 coins
+ * across a full climb, which is worth writing down because it dwarfs
+ * everything else here — the whole casino is capped at a million a day and the
+ * grand slots jackpot tops out at twenty-five.
+ *
+ * ── WHY THIS ONE CAN LIVE ON THE CLIENT WHEN THE JACKPOT COULD NOT ──────────
+ *
+ * The jackpot moved to a Cloud Function because a rate limit "cannot tell a
+ * forged five diamonds from a real one" — the thing that decides the prize is
+ * invisible to the rules, so all a rule could do was let one through per day
+ * and hope.
+ *
+ * Nothing here is invisible. The prize is decided by the turtle's PRESTIGE
+ * LEVEL, which lives on a document the rules can read and which they already
+ * govern: isTurtlePrestige only lets it rise by one, only from four tracks at
+ * rank ten, and each of those ranks is gated on coins this turtle actually
+ * brought home (rankGate, which itself scales with the level). Level 100 is
+ * not a number a client can assert — it is a hundred full climbs the rules
+ * watched happen.
+ *
+ * So the bound is the one placement prizes already use: a WATERMARK on the
+ * player's own document that must strictly advance, which makes each milestone
+ * payable exactly once, plus the amount pinned to the milestone and the level
+ * checked against the turtle. Not "add a check" — add a bound.
+ *
+ * THE KEYS ARE THE LEVELS, and the rule repeats these numbers as literals
+ * because a rule cannot import. prestigeBonusRules.test.js reads them back out
+ * of firestore.rules and fails if the two drift.
+ */
+export const PRESTIGE_BONUS = {
+  100: 25000000,
+  200: 50000000,
+  300: 100000000,
+  400: 150000000,
+  500: 250000000,
+};
+
+/** The milestone levels, low to high. */
+export const BONUS_LEVELS = Object.keys(PRESTIGE_BONUS).map(Number).sort((a, b) => a - b);
+
+/**
+ * The next milestone this turtle has earned and not been paid for, or null.
+ *
+ * `paidThrough` is the watermark on the user document. Deliberately returns
+ * the LOWEST unpaid one rather than the highest reached: they are claimed in
+ * order, one write each, so a player who was offline for two of them collects
+ * both rather than losing the first. The rules do not require that order —
+ * they only require the watermark to advance — but skipping one forfeits it,
+ * so the client must never be the reason somebody skips.
+ */
+export function nextPrestigeBonus(level, paidThrough = 0) {
+  const reached = Math.max(0, Math.floor(Number(level) || 0));
+  const paid = Math.max(0, Math.floor(Number(paidThrough) || 0));
+  const at = BONUS_LEVELS.find(l => l > paid && l <= reached);
+  return at ? { level: at, coins: PRESTIGE_BONUS[at] } : null;
+}
+
+/**
+ * The next milestone AHEAD of this level — the one to climb towards, rather
+ * than the one owing. Used for the single line on the panel that gives a
+ * player something to aim at without listing the ladder to its end.
+ */
+export function upcomingPrestigeBonus(level) {
+  const reached = Math.max(0, Math.floor(Number(level) || 0));
+  const at = BONUS_LEVELS.find(l => l > reached);
+  return at ? { level: at, coins: PRESTIGE_BONUS[at] } : null;
+}
+
 export const prestigeLevel = (t) =>
   Math.min(MAX_PRESTIGE, Math.max(0, Math.floor(Number(t?.prestige) || 0)));
 

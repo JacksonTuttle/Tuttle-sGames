@@ -766,6 +766,26 @@ describe('prestige', () => {
     expect(body()).toMatch(/nothing above this/i);
     expect(screen.queryByText(new RegExp(`^Prestige ${MAX_PRESTIGE + 1}$`))).toBeNull();
   });
+
+  it('NEVER PRINTS THE TOP OF THE LADDER, which is the whole point of hiding it', async () => {
+    /**
+     * "Can we make it so that the user doesn't know what the max prestige
+     * level is, so it is like unknown." The panel used to render
+     * `{level} / {MAX_PRESTIGE}` - so every player learned the length of the
+     * ladder from the main screen, at a glance, without looking for it.
+     *
+     * Checked at a level that is NOT the top, because at the top the number
+     * is legitimately on screen as the level itself.
+     */
+    h.turtle = topped({ prestige: 12 });
+    await openUpgrades();
+    // The row itself, not the whole screen: a blanket search for the number
+    // matches a coin balance of 500,000 and would fail on a player's wallet.
+    const rank = document.querySelector('.tt-prestige .tt-rank');
+    expect(rank, 'the prestige row is gone').toBeTruthy();
+    expect(rank.textContent.trim(), 'the row still says how long the ladder is')
+      .toBe('12');
+  });
 });
 
 describe('a free rank with nowhere to go', () => {

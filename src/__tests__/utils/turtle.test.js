@@ -830,6 +830,48 @@ describe('prestige', () => {
     }
   });
 
+  it('OWES A MILESTONE ONCE, IN ORDER, AND ONLY WHEN IT IS EARNED', () => {
+    /**
+     * The watermark arithmetic, on the client side of the same bound the rules
+     * enforce. `paidThrough` is what the user document says has been paid;
+     * everything here is about never asking for one twice and never skipping
+     * one, because the rules would happily allow a skip and the player would
+     * simply lose the lower prize.
+     */
+    expect(t.nextPrestigeBonus(99, 0), 'paid before the level was reached').toBeNull();
+    expect(t.nextPrestigeBonus(100, 0)).toEqual({ level: 100, coins: 25000000 });
+    expect(t.nextPrestigeBonus(100, 100), 'the same milestone came owing twice').toBeNull();
+    // Away for two of them: the LOWER one is owed first, so both get claimed
+    // rather than the higher one burning the lower.
+    expect(t.nextPrestigeBonus(250, 0)).toEqual({ level: 100, coins: 25000000 });
+    expect(t.nextPrestigeBonus(250, 100)).toEqual({ level: 200, coins: 50000000 });
+    expect(t.nextPrestigeBonus(250, 200)).toBeNull();
+    expect(t.nextPrestigeBonus(500, 400)).toEqual({ level: 500, coins: 250000000 });
+    expect(t.nextPrestigeBonus(500, 500)).toBeNull();
+    // Junk in a document must not mint anything.
+    expect(t.nextPrestigeBonus(null, null)).toBeNull();
+    expect(t.nextPrestigeBonus('500', -9)).toEqual({ level: 100, coins: 25000000 });
+  });
+
+  it('PAYS 575,000,000 FOR A WHOLE CLIMB, and that is the number to argue with', () => {
+    // Written out rather than summed in a loop: this is the total a single
+    // player can add to the economy from this feature, it is larger than
+    // everything else in the game put together, and it should be impossible to
+    // change it by accident without this line turning red.
+    const all = t.BONUS_LEVELS.reduce((sum, l) => sum + t.PRESTIGE_BONUS[l], 0);
+    expect(all).toBe(575000000);
+    expect(t.BONUS_LEVELS).toEqual([100, 200, 300, 400, 500]);
+  });
+
+  it('POINTS AT THE NEXT MILESTONE AHEAD, which is all the panel may reveal', () => {
+    // Only ever one, because a list of them ends at the last one and the last
+    // one is the top of the ladder - the thing that is meant to be unknown.
+    expect(t.upcomingPrestigeBonus(0)).toEqual({ level: 100, coins: 25000000 });
+    expect(t.upcomingPrestigeBonus(100)).toEqual({ level: 200, coins: 50000000 });
+    expect(t.upcomingPrestigeBonus(499)).toEqual({ level: 500, coins: 250000000 });
+    expect(t.upcomingPrestigeBonus(500), 'the top told on itself').toBeNull();
+  });
+
   it('CLAMPS a document claiming more levels than exist', () => {
     // It indexes an array. An unclamped level would be undefined, and every
     // number in the game would become NaN.

@@ -9,7 +9,7 @@
 import SpinWheel from '../SpinWheel';
 import { ARTIFACTS, foundArtifacts, hasArtifact, artifactBlockedReason, msUntilReady } from '../../../../utils/turtle/turtleArtifacts';
 import { MILESTONES, RARE_COSMETICS, nextMilestone, milestonesPassed, tokensAvailable, foundCosmetics, lifetimeOf } from '../../../../utils/turtle/turtleRewards';
-import { TRACKS, MAX_RANK, ranks, canPrestige, prestigeBlockedReason, prestigeLevel, prestigeMult, nextPrestige, MAX_PRESTIGE } from '../../../../utils/turtle/turtle';
+import { TRACKS, MAX_RANK, ranks, canPrestige, prestigeBlockedReason, prestigeLevel, prestigeMult, nextPrestige, upcomingPrestigeBonus } from '../../../../utils/turtle/turtle';
 import { num as n } from '../../../../utils/format';
 import { spinBlockedReason, msUntilSpin, SPIN_PRIZES } from '../../../../utils/turtle/turtleSpin';
 import { ProgressBar } from './TycoonChrome';
@@ -175,11 +175,22 @@ export function Prestige({ turtle, busy, onAsk }) {
   const level = prestigeLevel(turtle);
   const next = nextPrestige(turtle);
   const ready = canPrestige(turtle);
+  /**
+   * THE NEXT MILESTONE, AND ONLY THE NEXT ONE. Asked for alongside hiding the
+   * cap, and the two pull against each other: a list of every milestone ends
+   * at the last one, which is the top of the ladder, which is the thing that
+   * is meant to be unknown. Showing one at a time gives a player something to
+   * climb towards without ever telling them how many are left.
+   */
+  const milestone = upcomingPrestigeBonus(level);
   return (
     <div className="tt-panel tt-prestige">
       <div className="tt-row">
         <span className="tt-label">♾️ Prestige</span>
-        <span className="tt-rank">{level}<em> / {MAX_PRESTIGE}</em></span>
+        {/* NO " / MAX" HERE ANY MORE. This row read "12 / 500", which told
+            every player the length of the ladder on the main screen - the one
+            number the whole hide-the-cap change exists to keep. */}
+        <span className="tt-rank">{level}</span>
       </div>
       <div className="tt-note">
         {level > 0
@@ -201,6 +212,11 @@ export function Prestige({ turtle, busy, onAsk }) {
         </>
       ) : (
         <div className="tt-note">The whole ladder climbed. There is nothing above this.</div>
+      )}
+      {milestone && (
+        <div className="tt-note tt-milestone">
+          Prestige <b>{milestone.level}</b> pays <b>{n(milestone.coins)}</b> coins.
+        </div>
       )}
     </div>
   );

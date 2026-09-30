@@ -653,27 +653,14 @@ service cloud.firestore {
     }
 
     // Shared shape for every "N unsettled days of placements caught up in one
-    // write" function (Daily Golf, Weekly Golf, Daily Racer, Daily Word Hunt):
-    // same win/2nd/3rd bump + exact-payout-match + watermark-must-advance,
-    // parameterized by field names/payout/window so the logic (and its cost)
-    // exists once. `fields` is [win, second, third], `payouts` the matching
-    // coins - lists, since rules functions cap out at 7 args.
-    // -- THE WATERMARK, AND WHY "IT MUST ADVANCE" WAS NOT A BOUND ----
-    // A prize is payable once because the paying write moves a watermark
-    // forward on the player's own document and this refuses one that does not
-    // STRICTLY ADVANCE. It used to be `after > before` on a STRING, and
-    // "2026-08-23a" > "2026-08-23" > ... - the same day's prize, paid again on
-    // every write, without limit, across all five watermarks (daily golf,
-    // weekly golf, racer, Word Hunt, tournament) and up to 260,000 a write.
-    // NOW the mark must be a real calendar date not in the future by the
-    // SERVER's clock, so its value set is the calendar. Every watermark is a
-    // YYYY-MM-DD already (dailies the day, weekly its Monday, tournament its
-    // cycle start). Compared with `<=` today on purpose: the client stamps a
-    // CHICAGO date and this has UTC, never behind it, and the settle sits in a
-    // `catch` that returns null - one day too strict is players silently not
-    // paid. This bounds SHAPE, not rate: a walk forward one real day at a time
-    // is still possible, which is why the ledger below exists - the shape
-    // makes the walk finite, the daily ceiling makes it slow and small.
+    // write" (Daily Golf, Weekly Golf, Daily Racer, Daily Word Hunt), so the
+    // logic and its expression cost exist once: `fields` is [win, second,
+    // third], `payouts` the matching coins - lists, since a rules function
+    // caps at 7 args. THE WATERMARK MUST STRICTLY ADVANCE and must be a real
+    // calendar date not ahead of the SERVER's clock; it was once `after >
+    // before` on a string, which paid the same day again on every write. That
+    // whole account, and why this bounds shape rather than rate, is in
+    // docs/firestore-rules-notes.md, "the placement watermark".
     function placementMarkOk(before, after, throughF) {
       return after.get(throughF, '') > before.get(throughF, '')
         && after.get(throughF, '').matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
@@ -1101,6 +1088,39 @@ service cloud.firestore {
         && request.time > prev + duration.value(88127, 's')
         && dCoins > 0
         && dCoins <= 13500000;
+    }
+
+    /**
+     * A PRESTIGE MILESTONE - the biggest single payout in this app: 25M at
+     * level 100 rising to 250M at 500, where the whole casino is capped at 1M
+     * a day. It may live on the client, where the slots jackpot could not,
+     * because the thing deciding the prize is the turtle's PRESTIGE LEVEL -
+     * a document these rules already govern one increment at a time - rather
+     * than a claim a browser makes. Three bounds: the watermark must strictly
+     * advance, the amount is pinned to the milestone, and getAfter reads the
+     * level as the batch leaves it. The numbers are duplicated in
+     * turtleRanks.js and prestigeBonusRules.test.js reads them back out.
+     * See docs/firestore-rules-notes.md, "the prestige milestone bonuses".
+     */
+    function prestigeBonusFor(level) {
+      return level == 100 ? 25000000
+        : level == 200 ? 50000000
+        : level == 300 ? 100000000
+        : level == 400 ? 150000000
+        : level == 500 ? 250000000
+        : -1;
+    }
+
+    function isValidPrestigeBonus(before, after) {
+      let dCoins = after.get('coins', 100) - before.get('coins', 100);
+      let paid = before.get('ttBonusThrough', 0);
+      let next = after.get('ttBonusThrough', 0);
+      return request.time == after.get('ttBonusAt', timestamp.date(1970, 1, 1))
+        && next is int
+        && next > paid
+        && dCoins == prestigeBonusFor(next)
+        && getAfter(/databases/$(database)/documents/turtles/$(request.auth.uid))
+             .data.get('prestige', 0) >= next;
     }
 
     // A BATTLE, SETTLED - the one turtle clause that moves coins in BOTH
@@ -2028,6 +2048,8 @@ service cloud.firestore {
         || (affected.hasOnly(['coins', 'ttUpgradeAt']) && isValidTurtleUpgrade(before, after))
         || (affected.hasOnly(['coins', 'ttEscapeAt']) && isValidTurtleEscape(before, after))
         || (affected.hasOnly(['coins', 'ttBattleAt']) && isValidTurtleBattle(before, after))
+        || (affected.hasOnly(['coins', 'ttBonusThrough', 'ttBonusAt'])
+              && isValidPrestigeBonus(before, after))
         || (affected.hasOnly(['coins', 'twAt']) && isValidWarfareCollect(before, after))
         || (affected.hasOnly(['coins', 'twRaidAt']) && isValidWarfareRaid(before, after))
         || (affected.hasOnly(['coins', 'twAiAt', 'twAiDate', 'twAiToday'])
@@ -3290,24 +3312,10 @@ service cloud.firestore {
         || (after == before + 1 && after >= 1 && after <= 10);
     }
 
-    // -- COIN LOG ----
-    // One immutable line per coin movement; feeds the admin Coin Tracker.
-    // Payouts are client-rolled, so the rule holds the SHAPE of a line (own
-    // uid, server time, sane numbers, write-once), not its truth. Casino
-    // lines sit beside `gambNet` on the user doc, which IS bounded, so a
-    // ledger that moved further than its lines is a discrepancy neither side
-    // can forge alone. See the header of src/utils/coinLog.js.
-    /**
-     * -- CLIENT ERROR REPORTS ----
-     * The app reporting its own faults; an admin panel in Settings reads them
-     * (src/utils/errorLog.js). ADMIN-ONLY TO READ: a line carries the writer's
-     * uid. Any signed-in player can create one, so the bound is on SHAPE and
-     * SIZE, not truth - a line cannot be large, attributed to somebody else,
-     * or backdated. The VOLUME bound is the client throttle in errorLog.js
-     * and is deliberately not claimed here: rules cannot count writes, and
-     * the realistic flood is not malice but a render loop throwing sixty
-     * times a second because of the very bug the log exists to report.
-     */
+    // -- COIN LOG, and -- CLIENT ERROR REPORTS ----
+    // Both hold the SHAPE of a line (own uid, server time, sane numbers,
+    // write-once) rather than its truth, and both explain why at length in
+    // docs/firestore-rules-notes.md, "the two write-once logs".
     /**
      * -- HOW FAST THE APP ACTUALLY IS, ON REAL PHONES ----
      * THE BOUND IS THE DOCUMENT ID: `{uid}_{YYYY-MM-DD}`, one per player per

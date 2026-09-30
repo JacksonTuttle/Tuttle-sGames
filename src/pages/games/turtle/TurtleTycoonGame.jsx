@@ -10,7 +10,7 @@
  * the writes; it decides nothing about what anything is worth, which is what
  * lets the balance be re-tuned without touching a line of layout.
  */
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import { isGuest } from '../../../utils/social/guest';
@@ -36,7 +36,7 @@ import {
   isCaptured, escapeSpent, markAttempt, resolveEscape, escapeReward, ESCAPE_MULT,
   pendingBattles, settleBattle,
   prestigeLevel, prestigeMult, nextPrestige,
-  prestigeTurtle, MAX_PRESTIGE,
+  prestigeTurtle, MAX_PRESTIGE, nextPrestigeBonus, claimPrestigeBonus,
   spinRush, rankAllowed, upgradeBlockedReason, spendArtifact,
 } from '../../../utils/turtle/turtle';
 import {
@@ -163,6 +163,7 @@ export default function TurtleTycoonGame() {
   useEffect(() => listenTurtle(uid, setTurtle), [uid]);
   useEffect(() => listenUserCoins(uid, d => { setCoins(d.coins); setUserDoc(d); }), [uid]);
 
+
   /**
    * WHAT HAPPENED WHILE YOU WERE AWAY.
    *
@@ -206,6 +207,35 @@ export default function TurtleTycoonGame() {
   }, [uid]);
 
   const say = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2400); };
+
+  /**
+   * ── A MILESTONE PAYS ITSELF, WHENEVER THE PHONE NEXT SEES IT ──────────────
+   *
+   * Not inside doPrestige, and that is the whole design. The rules bound this
+   * with a WATERMARK rather than a rate, so a milestone that could not be
+   * claimed at the moment it was earned - a phone that lost signal on the
+   * hundredth prestige - is still owed and still payable later. Claiming it
+   * from here means the payment is conditional on opening the game rather than
+   * on being online at one particular second, and "I hit 100 and got nothing"
+   * is the report this avoids.
+   *
+   * The ref stops a second attempt while the first is in flight: the turtle
+   * document arrives on every snapshot, so without it a slow write would be
+   * started again on each one. A refused claim clears the ref rather than
+   * keeping it, so the next visit tries afresh.
+   */
+  const bonusRef = useRef(null);
+  useEffect(() => {
+    if (!uid || guest || !turtle) return;
+    const paidThrough = userDoc?.ttBonusThrough || 0;
+    const owed = nextPrestigeBonus(prestigeLevel(turtle), paidThrough);
+    if (!owed || bonusRef.current === owed.level) return;
+    bonusRef.current = owed.level;
+    claimPrestigeBonus(uid, turtle, paidThrough).then((paid) => {
+      if (paid > 0) say(`Prestige ${owed.level} — +${n(paid)} coins`);
+      else bonusRef.current = null;
+    });
+  }, [uid, guest, turtle, userDoc?.ttBonusThrough]);
 
   const away = !!turtle?.quest;
   const ready = questDone(turtle, now);

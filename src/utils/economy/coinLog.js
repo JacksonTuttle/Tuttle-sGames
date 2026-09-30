@@ -130,6 +130,16 @@ export const COIN_SOURCES = {
   // which is what the balance audit depends on.
   turtleBattle: { label: 'Turtle · Battles',    flow: 'faucet' },
 
+  // ITS OWN LINE, AND THE ONLY LINE IN HERE WORTH WATCHING BY ITSELF. A
+  // prestige milestone pays 25 million at level 100 and 250 million at 500 -
+  // 575 million across a full climb, which is more than every other faucet
+  // in this table put together on any ordinary day. Folded into
+  // `turtleQuest` it would swamp the number the tracker exists to watch, and
+  // the one evening somebody reaches a milestone would read as the turtle
+  // economy having run away. Separate, it reads as what it is: a once-per-
+  // level prize, five of them in the game's whole lifetime per player.
+  turtlePrestigeBonus: { label: 'Turtle · Prestige milestones', flow: 'faucet' },
+
   // ── Turtle Warfare ───────────────────────────────────────────────────
   //
   // TWO LINES, AND THE SPLIT IS THE POINT. Building is a sink and pays for

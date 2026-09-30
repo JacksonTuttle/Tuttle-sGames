@@ -54,7 +54,13 @@ import { ESCAPE_MULT, ESCAPE_GRADE, ESCAPE_LIVES } from './turtleEscape';
 // turtleRanks.js — see its header for why. Re-exported so no call site moved.
 export {
   MAX_RANK, TRACKS, FORTUNE_MULT, SPEED_CUT, SATCHEL_HOURS, MISHAP_CHANCE, MISHAP_LOSS, UPGRADE_COST, RANK_GATE, rankGate, rankAllowed, upgradeBlockedReason, upgradeCost, MAX_PRESTIGE, PRESTIGE_MULT, prestigeLevel, prestigeMult, canPrestige, prestigeBlockedReason, huntRanks, huntPrestigeOf, nextPrestige, ranks, fortuneMult,
+  PRESTIGE_BONUS, BONUS_LEVELS, nextPrestigeBonus, upcomingPrestigeBonus,
 } from './turtleRanks';
+// The milestone claim is a Firestore write and lives in its own file, for the
+// same reason the lockpick and the rank tables do: turtle.js sits on a line
+// ceiling and every block that can stand alone should. Re-exported so no call
+// site moved.
+export { claimPrestigeBonus } from './turtlePrestige';
 
 
 // ── THE ESCAPE ──────────────────────────────────────────────────────────────

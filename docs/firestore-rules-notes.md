@@ -293,3 +293,95 @@ needs a read rule, and when it does not have one the failure is silent and
 looks like no data rather than an error.** Any new collection whose writer
 does a getDoc first should be checked for this, and any rule that narrows a
 read should be checked against every client that writes to it.
+
+**The prestige milestone bonuses (2026-09-30).** Asked for as a ladder of
+its own: 25M at prestige 100, 50M at 200, 100M at 300, 150M at 400, 250M at
+500 — 575,000,000 across a full climb. That is more than every other faucet
+in the game put together, and far more than the grand slots jackpot, which
+was moved to a Cloud Function for being too big to bound at 25M. So the
+first question was whether a browser may ask for it at all.
+
+It may, and the difference from the jackpot is the whole argument. The
+jackpot could not be bounded because **the thing that decides the prize is
+invisible to the rules** — a rate limit "cannot tell a forged five diamonds
+from a real one", so all a rule could do was let one through per day and
+hope. Nothing about a milestone is invisible. The prize is decided by the
+turtle's PRESTIGE LEVEL, which lives on `turtles/{uid}`, and these rules
+already govern every increment of it: `isTurtlePrestige` lets it rise by
+exactly one, only from four tracks at rank ten, and each of those ranks is
+gated on coins that turtle actually brought home (`rankGate`, which itself
+scales with the level). Level 100 is not an assertion a client can make —
+it is a hundred full climbs the rules watched happen, one write at a time.
+
+**Three bounds, and none of them is a check on a claim:**
+
+- the **watermark** (`ttBonusThrough`) must strictly advance, so a milestone
+  pays exactly once and replaying the write changes nothing. The same shape
+  placement prizes already use;
+- the **amount is pinned to the milestone**, so the only freedom a forger
+  has is which one to take — and taking a high one burns every lower one
+  with it, because the watermark only moves up. Claiming 500 first forfeits
+  the other 325M;
+- **`getAfter`**, not `get`, so the level is read as the batch LEAVES it.
+  That lets a hundredth prestige and its bonus land in one batch, which is
+  the ordinary case; and because a batch is refused as a whole, a forged
+  prestige jump (0 → 100 in one write) is refused by `isTurtlePrestige` and
+  takes the bonus down with it. There is a case for exactly that.
+
+**What is accepted:** an admin can already grant coins outright, so this
+adds nothing there. And a player who skips a milestone loses it — the rules
+do not require claiming in order, only that the watermark advances. The
+client is what makes sure nobody skips (`nextPrestigeBonus` returns the
+LOWEST unpaid milestone, so two missed while offline are collected in turn).
+
+The amounts are literals in both `firestore.rules` and `turtleRanks.js`,
+because a rule cannot import. `prestigeBonusRules.test.js` reads them back
+out of the ruleset and fails if the two ever drift.
+
+**The two write-once logs (moved here 2026-09-30 to buy ruleset room).**
+`coinLog` and `clientErrors` are both append-only lines a player writes about
+themselves, and the reasoning for both had outgrown its clause.
+
+**Coin log.** One immutable line per coin movement; feeds the admin Coin
+Tracker. Payouts are client-rolled, so the rule holds the SHAPE of a line —
+own uid, server time, sane numbers, write-once — not its truth. What makes it
+worth having anyway is that casino lines sit beside `gambNet` on the user
+document, which IS bounded: a ledger that moved further than its lines is a
+discrepancy neither side can forge alone. See the header of
+`src/utils/economy/coinLog.js`.
+
+**Client error reports.** The app reporting its own faults, read by an admin
+panel in Settings (`src/utils/errorLog.js`). ADMIN-ONLY TO READ, because a
+line carries the writer's uid. Any signed-in player may create one, so again
+the bound is on shape and size rather than truth — a line cannot be large,
+attributed to somebody else, or backdated. The VOLUME bound is the client
+throttle in `errorLog.js` and is deliberately **not** claimed in the rules:
+rules cannot count writes, and the realistic flood is not malice but a render
+loop throwing sixty times a second because of the very bug the log exists to
+report.
+
+**The placement watermark (moved here 2026-09-30 to buy ruleset room).**
+`placementMarkOk` is the shared shape behind every "N unsettled days of
+placements caught up in one write" function — Daily Golf, Weekly Golf, Daily
+Racer, Daily Word Hunt. Same win/2nd/3rd bump, same exact-payout match, same
+watermark rule, parameterised by field names and payouts so the logic and its
+expression cost exist once.
+
+**Why "it must advance" was not a bound.** A prize is payable once because
+the paying write moves a watermark forward on the player's own document. That
+check used to be `after > before` on a STRING — and `"2026-08-23a" >
+"2026-08-23"`, so the same day's prize could be paid again on every write,
+without limit, across all five watermarks (daily golf, weekly golf, racer,
+Word Hunt, tournament), at up to 260,000 coins a write.
+
+Now the mark must be a real calendar date, not in the future by the SERVER's
+clock, so its value set is the calendar rather than every string that sorts
+high. Every watermark is already a `YYYY-MM-DD` (dailies the day, weekly its
+Monday, tournament its cycle start). It is compared with `<=` today on
+purpose: the client stamps a CHICAGO date and the rule has UTC, which is
+never behind it, and the settle sits in a `catch` that returns null — so one
+day too strict reads as players silently not being paid.
+
+This bounds SHAPE, not rate. A walk forward one real day at a time is still
+possible, which is exactly why the daily ledger exists alongside it: the
+shape makes the walk finite, the daily ceiling makes it slow and small.

@@ -301,8 +301,7 @@ export default function TurtleRules() {
         the hunt has its own ladder, and neither one is waiting on the other.
       </p>
       <p>
-        A few of the {MAX_PRESTIGE} rungs, so you can see the shape of it — the early ones
-        one by one, then every hundred:
+        The first rungs, and then a few more — enough to see the shape of it:
       </p>
       <table className="golf-card-table">
         <thead><tr><th>Prestige</th><th>He earns</th></tr></thead>
@@ -317,14 +316,18 @@ export default function TurtleRules() {
         every look he has found. Only the ranks reset.
       </p>
       <p>
-        There are <strong>{MAX_PRESTIGE}</strong>, and the top one pays{' '}
-        <strong>{PRESTIGE_MULT[MAX_PRESTIGE]}×</strong>. The early rungs are still the
-        best value — the first is worth a quarter again on its own — and every rung
-        after the fiftieth is worth the same as the one before it, so the climb never
-        stops paying. It stops <em>there</em>, though, and that is not us being stingy:
-        every limit the game enforces on the server is worked out from the most a real
-        turtle could possibly earn, so a bonus that grew forever would mean no limits at
-        all.
+        The ladder <strong>keeps going past this table</strong>, and how far is not
+        written down anywhere — you find out by climbing. The early rungs are the best
+        value: the first is worth a quarter again on its own, and every rung after the
+        fiftieth is worth the same as the one before it, so the climb never stops
+        paying.
+      </p>
+      <p>
+        It does <em>end</em>, and that is not us being stingy — every limit the game
+        enforces on the server is worked out from the most a real turtle could possibly
+        earn, so a bonus that grew forever would mean no limits at all. And somewhere up
+        there are <strong>milestones</strong>: levels that pay a lump sum big enough to
+        change what you can afford. He will tell you when the next one is close.
       </p>
 
       <h3>Finds</h3>
