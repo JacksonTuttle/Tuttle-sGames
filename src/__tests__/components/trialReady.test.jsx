@@ -31,7 +31,7 @@ vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } 
 
 const { default: Trial } = await import('../../pages/games/turtle/trials');
 const { READY_MS } = await import('../../pages/games/turtle/trials/useReady');
-const { TRIALS } = await import('../../utils/turtle/escapeTrials');
+const { TRIALS, ROCK_FROM } = await import('../../utils/turtle/escapeTrials');
 
 /**
  * The trials that start a clock of their own on arrival. The others - Odd one
@@ -66,10 +66,28 @@ const notMoved = {
     const el = document.querySelector('.tt-trial-pin');
     return { what: 'the pin fell', still: (el?.style.top || '') === '' };
   },
-  // The rock row's transform, same thing.
+  /**
+   * The rock row's `top`, which is written every frame.
+   *
+   * THIS USED TO READ `style.transform`, AND THAT WENT VACUOUS UNDER IT. The
+   * row was moved with translateY(%) until "these are the games that don't
+   * work" — a percentage in a transform is a percentage of the ELEMENT, so a
+   * 26px row shuffled 26px at the top of a 170px stage and never reached the
+   * swimmer at all. The fix writes `top` instead, at which point "transform is
+   * still empty" became a sentence about a property nothing sets: true for
+   * ever, whatever the clock did.
+   *
+   * So it reads the property the component actually writes, and compares
+   * against the row's own starting position rather than against the empty
+   * string — the row now starts off the top of the stage, so "untouched" has a
+   * value rather than being blank.
+   */
   current: () => {
     const el = document.querySelector('.tt-trial-rocks');
-    return { what: 'the rocks moved', still: (el?.style.transform || '') === '' };
+    return {
+      what: 'the rocks moved',
+      still: (el?.style.top || '') === `${ROCK_FROM}%`,
+    };
   },
   // These three have no animation - their clock is a deadline, so the thing
   // that must not have happened is the verdict.

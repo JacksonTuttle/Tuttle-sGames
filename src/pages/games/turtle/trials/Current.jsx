@@ -7,7 +7,7 @@
  * ones whose whole design is that being captured should frighten you.
  */
 import { useState, useEffect, useRef } from 'react';
-import { currentRun } from '../../../../utils/turtle/escapeTrials';
+import { currentRun, rockTopPct, ROCK_CROSS } from '../../../../utils/turtle/escapeTrials';
 import { useReady } from './useReady';
 
 export default function Current({ hardness, onDone }) {
@@ -49,15 +49,24 @@ export default function Current({ hardness, onDone }) {
       // rock a hit several times and read as one touch ending it twice.
       if (idx >= passedRef.current) {
         const within = travelled - idx;
-        if (within > 0.5) {
+        // ROCK_CROSS, not a half: the row is level with him about three
+        // quarters of the way through its travel, and judging at the halfway
+        // point meant judging a collision that had not happened yet and would
+        // happen off screen when it did. Derived beside the drawing.
+        if (within > ROCK_CROSS) {
           const lo = gaps[idx];
           const inGap = xRef.current >= lo && xRef.current <= lo + run.gap;
           passedRef.current = idx + 1;
           if (!inGap) { doneRef.current = true; onDone(false); return; }
         }
       }
+      // `top`, NOT `transform: translateY(%)`. A percentage in a transform is
+      // a percentage of the ELEMENT, so the old line moved a 26px row by 26px
+      // at the top of a 170px stage - and upwards, away from him. `top` on an
+      // absolutely positioned child resolves against the stage, which is the
+      // distance the rocks are supposed to travel. See rockTopPct.
       if (rowRef.current) {
-        rowRef.current.style.transform = `translateY(${(1 - (travelled % 1)) * 100}%)`;
+        rowRef.current.style.top = `${rockTopPct(travelled % 1)}%`;
       }
       setRow(r => (r === idx ? r : idx));
       rafRef.current = requestAnimationFrame(step);
@@ -82,7 +91,9 @@ export default function Current({ hardness, onDone }) {
       <div className="tt-trial-say">{ready ? 'Slide him through!' : 'Ready...'}</div>
       <div className="tt-trial-stage" ref={stageRef}
         onPointerDown={steer} onPointerMove={steer}>
-        <div className="tt-trial-rocks" ref={rowRef}>
+        {/* Starts off the top of the stage rather than at top:0, so the row
+            is not sitting in view during the beat before it moves. */}
+        <div className="tt-trial-rocks" ref={rowRef} style={{ top: `${rockTopPct(0)}%` }}>
           <div className="tt-trial-rock" style={{ width: `${lo * 100}%` }} />
           <div className="tt-trial-rock tt-trial-rock-r"
             style={{ width: `${(1 - lo - run.gap) * 100}%` }} />

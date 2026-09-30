@@ -6,13 +6,17 @@
  * third loses the lot - which is a different kind of nerve from a single tap.
  */
 import { useState, useEffect, useRef } from 'react';
-import { tumblerSpeeds } from '../../../../utils/turtle/escapeTrials';
+import {
+  tumblerSpeeds, pinTopPct, TUMBLER_CATCH,
+} from '../../../../utils/turtle/escapeTrials';
 import { useReady } from './useReady';
 
 export default function Tumblers({ hardness, onDone }) {
   const [speeds] = useState(() => tumblerSpeeds(hardness));
-  // The first pin reaches the slot in 725ms on a Great Voyage - gone before a
-  // player who was reading the blurb has looked up. See useReady.
+  // The first pin reached the slot in 725ms on a Great Voyage - gone before a
+  // player who was reading the blurb had looked up. See useReady for the beat
+  // in front of it, and tumblerSpeeds for why the fall itself is slower now:
+  // the catch window was 122ms, which is shorter than a person.
   const ready = useReady();
   const [pin, setPin] = useState(0);
   const barRef = useRef(null);
@@ -29,7 +33,10 @@ export default function Tumblers({ hardness, onDone }) {
         if (!doneRef.current) { doneRef.current = true; onDone(false); }
         return;
       }
-      if (barRef.current) barRef.current.style.top = `${at * 100}%`;
+      // pinTopPct, not at*100: the pin's own height has to come off, or the
+      // last third of the catchable window happens with the pin already past
+      // the bottom of the shaft and hidden by overflow.
+      if (barRef.current) barRef.current.style.top = `${pinTopPct(at)}%`;
       rafRef.current = requestAnimationFrame(step);
     };
     rafRef.current = requestAnimationFrame(step);
@@ -39,9 +46,13 @@ export default function Tumblers({ hardness, onDone }) {
   const tap = () => {
     if (doneRef.current || !ready) return;
     const at = ((performance.now() - startRef.current) / 1000) * speeds[pin];
-    // The slot is the bottom fifth. Generous, because there are three of them
-    // and a miss on any one ends it.
-    if (at < 0.78) { doneRef.current = true; cancelAnimationFrame(rafRef.current); onDone(false); return; }
+    // TUMBLER_CATCH is derived from the slot's depth and the pin's height, so
+    // the moment the game accepts is the moment the pin is visibly in the
+    // green. It used to be the literal 0.78 while the slot's depth lived only
+    // in the stylesheet - two unrelated numbers for one thing.
+    if (at < TUMBLER_CATCH) {
+      doneRef.current = true; cancelAnimationFrame(rafRef.current); onDone(false); return;
+    }
     cancelAnimationFrame(rafRef.current);
     if (pin + 1 >= 3) { doneRef.current = true; onDone(true); return; }
     setPin(pin + 1);

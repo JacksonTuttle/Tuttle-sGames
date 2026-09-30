@@ -13,7 +13,10 @@ import {
   TRIALS, TRIAL_IDS, trialById, bandForRisk, pickTrials,
   mashTarget, oddOneOut, dodgeSide, steadyBand, bubbleCount, ringTiming,
   crabField, tumblerSpeeds, memoryChain, knotOrder, currentRun,
+  TUMBLER_PIN, TUMBLER_SLOT, TUMBLER_CATCH, pinTopPct,
+  ROCK_FROM, ROCK_TO, ROCK_H, SWIMMER_AT, ROCK_CROSS, rockTopPct,
 } from '../../utils/turtle/escapeTrials';
+import fs from 'node:fs';
 import { QUEST_TIERS } from '../../utils/turtle/turtle';
 
 /** Every roll a picker could be handed, coarsely. */
@@ -270,5 +273,120 @@ describe('each trial gets harder with the band', () => {
     expect(currentRun(5).gap).toBeLessThan(currentRun(1).gap);
     expect(currentRun(5).gap, 'the hardest gap is too narrow to swim through')
       .toBeGreaterThan(0.15);
+  });
+});
+
+/**
+ * ── "THESE ARE THE GAMES THAT DON'T WORK" ───────────────────────────────────
+ *
+ * Three screenshots: Against the current sitting still, Three tumblers with
+ * two lives already gone, and Close the ring shouting "Now!" at a ring nowhere
+ * near the mark. Two of the three were geometry and one was a sentence, and
+ * all three are the same failure this repo keeps finding - the model was right
+ * and the pixels were not.
+ *
+ * These cases pin the NUMBERS. The pixels themselves were measured in Chromium
+ * (the rock row spans y 130-155 of the stage against the swimmer's 127-159; it
+ * used to span 27-53), because jsdom cannot see any of this.
+ */
+describe('the trials a player said did not work', () => {
+  it('BRINGS THE ROCKS DOWN PAST THE SWIMMER, not 26px across the top', () => {
+    /**
+     * The row was moved with translateY(P%), and a percentage in a transform
+     * is a percentage of the ELEMENT - 26px - rather than of the 170px stage.
+     * It also ran 100% -> 0%, which is upwards. So the rocks shuffled a couple
+     * of centimetres along the top edge while the turtle sat at the bottom,
+     * and the collision was judged where nobody could see it.
+     *
+     * Asserted on the travel actually covering him, which is the thing that
+     * was false: a row must start above the stage, end below it, and be level
+     * with the swimmer somewhere in between.
+     */
+    expect(rockTopPct(0), 'the row starts on screen').toBeLessThan(0);
+    expect(rockTopPct(1), 'the row stops before the bottom').toBeGreaterThan(100);
+    expect(ROCK_TO - ROCK_FROM, 'the row barely travels').toBeGreaterThan(100);
+
+    // And the judging moment is the moment it is ON him, not before he is
+    // reached. Sabotage: put 0.5 back in Current.jsx and the row is still
+    // 44 percent of the stage above him when the game decides.
+    const middleAtCross = rockTopPct(ROCK_CROSS) + ROCK_H / 2;
+    expect(middleAtCross, 'the rocks are judged somewhere other than on him')
+      .toBeCloseTo(SWIMMER_AT, 6);
+    expect(ROCK_CROSS).toBeGreaterThan(0);
+    expect(ROCK_CROSS).toBeLessThan(1);
+  });
+
+  it('GIVES THE TUMBLER CATCH LONGER THAN A HUMAN REACTION, at every band', () => {
+    /**
+     * THE NUMBER THAT MADE THIS UNWINNABLE. The slot was the bottom 22% and
+     * the fastest pin fell at 1.8 lengths a second, so the window was 122ms.
+     * Reaction to a visual cue is 200-250ms, so the pin could only be caught
+     * by pressing before it arrived - three times running, at three different
+     * speeds, with no rhythm to learn. Two of three lives in the screenshot.
+     *
+     * 250ms is the floor here rather than 200: at exactly reaction time a
+     * player hits it about half the time, and half of a half of a half is not
+     * a trial, it is a tax.
+     */
+    const REACTION_MS = 250;
+    const windows = [];
+    for (let h = 1; h <= 5; h += 1) {
+      for (const speed of tumblerSpeeds(h)) {
+        const ms = ((1 - TUMBLER_CATCH) / speed) * 1000;
+        expect(ms, `band ${h}, a pin at ${speed}/s gives ${Math.round(ms)}ms`)
+          .toBeGreaterThan(REACTION_MS);
+        windows.push({ h, ms });
+      }
+    }
+    // Still harder on a rougher road, or "harder roads = harder mini games"
+    // stopped being true the moment this was made fair.
+    const worst = (h) => Math.min(...windows.filter(w => w.h === h).map(w => w.ms));
+    expect(worst(5), 'band 5 is no tighter than band 1').toBeLessThan(worst(1));
+  });
+
+  it('KEEPS THE PIN IN SIGHT FOR THE WHOLE WINDOW', () => {
+    // The fall ran the pin's TOP edge to the bottom of the shaft, so the last
+    // third of the catchable window happened with the pin behind
+    // `overflow: hidden` - pressing on something no longer on screen.
+    expect(pinTopPct(1) + TUMBLER_PIN, 'the pin ends up past the floor')
+      .toBeLessThanOrEqual(100);
+    // And it is inside the green from the first moment the catch is allowed.
+    expect(pinTopPct(TUMBLER_CATCH), 'the catch opens before the pin is in the slot')
+      .toBeGreaterThanOrEqual(100 - TUMBLER_SLOT - 0.000001);
+  });
+
+  it('THE STYLESHEET AGREES WITH ALL THREE LENGTHS', () => {
+    /**
+     * The catch was 0.78 in JavaScript and the slot was 22% in CSS: two
+     * unrelated numbers for one band, so the moment the game accepted and the
+     * moment the player could see were never the same moment and nothing said
+     * so. Every length these trials judge on is now read back out of the
+     * stylesheet.
+     */
+    const css = fs.readFileSync('src/pages/games/turtle/TurtleTycoon.css', 'utf8');
+    const pct = (sel, prop) => {
+      const block = new RegExp(`\\${sel}\\s*\\{[^}]*\\}`).exec(css);
+      expect(block, `${sel} is not in the stylesheet`).toBeTruthy();
+      const m = new RegExp(`${prop}:\\s*([\\d.]+)%`).exec(block[0]);
+      expect(m, `${sel} has no ${prop} in percent`).toBeTruthy();
+      return Number(m[1]);
+    };
+    expect(pct('.tt-trial-slot', 'height'), 'the slot drifted from TUMBLER_SLOT')
+      .toBe(TUMBLER_SLOT);
+    expect(pct('.tt-trial-pin', 'height'), 'the pin drifted from TUMBLER_PIN')
+      .toBe(TUMBLER_PIN);
+    expect(pct('.tt-trial-rocks', 'height'), 'the rock row drifted from ROCK_H')
+      .toBe(ROCK_H);
+  });
+
+  it('LEAVES THE RING A WINDOW WORTH AIMING AT', () => {
+    // Close the ring was not mis-drawn - its line simply said "Now!" for the
+    // whole close, which is a separate case in trialSay.test.jsx. What is
+    // checked here is that the window it says that about is a real one.
+    for (let h = 1; h <= 5; h += 1) {
+      const t = ringTiming(h);
+      expect(t.windowMs * 2, `band ${h} gives ${t.windowMs * 2}ms to tap in`)
+        .toBeGreaterThan(180);
+    }
   });
 });

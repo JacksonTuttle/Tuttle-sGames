@@ -991,12 +991,19 @@
   border-radius: 12px; background: rgba(0,0,0,0.3);
   border: 1px solid rgba(255,255,255,0.15); overflow: hidden;
 }
+/* 36%, and the number is mirrored in escapeTrials.js as TUMBLER_SLOT - a test
+   reads both back out. It was 22% here and 0.78 there, two unrelated constants
+   for one band, and the catch window they made between them was 122ms: shorter
+   than a human reaction, so the pin could only be caught by guessing. */
 .tt-trial-slot {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 22%;
+  position: absolute; left: 0; right: 0; bottom: 0; height: 36%;
   background: rgba(126,222,154,0.25); border-top: 2px solid #7ede9a;
 }
+/* 11% tall, mirrored as TUMBLER_PIN, because the fall stops with the pin ON
+   the floor rather than past it - the catchable window used to end with the
+   pin already behind `overflow: hidden`. */
 .tt-trial-pin {
-  position: absolute; left: 22%; width: 56%; height: 16px; top: 0;
+  position: absolute; left: 22%; width: 56%; height: 11%; top: 0;
   border-radius: 4px; background: linear-gradient(180deg, var(--tt-gold), #c88b3a);
 }
 
@@ -1005,7 +1012,11 @@
   border-radius: 12px; background: rgba(0,0,0,0.3);
   border: 1px solid rgba(255,255,255,0.15); touch-action: none;
 }
-.tt-trial-rocks { position: absolute; left: 0; right: 0; top: 0; height: 26px; }
+/* 15% of the stage, mirrored as ROCK_H. In px it was 26, and the row was moved
+   with translateY(%) - which is a percentage of the ELEMENT - so the rocks
+   shuffled 26px at the top of a 170px stage and never reached the swimmer 127px
+   below. The row's position is now written as `top`, in % of the stage. */
+.tt-trial-rocks { position: absolute; left: 0; right: 0; top: 0; height: 15%; }
 .tt-trial-rock {
   position: absolute; left: 0; top: 0; height: 100%;
   background: #6b4a2f; border-radius: 0 6px 6px 0;
@@ -1015,6 +1026,10 @@
   position: absolute; bottom: 10px; font-size: 1.7rem;
   transform: translateX(-50%); pointer-events: none;
 }
+/* The one moment the tap actually scores. The line said 'Now!' for the whole
+   close, so the word had to start meaning something before it could be worth
+   colouring. */
+.tt-trial-live { color: #7ede9a; }
 .tt-trial-dodge { display: grid; place-items: center; min-height: 88px; font-size: 2.6rem; }
 
 /* ── THE ADMIN TRIAL SANDBOX ────────────────────────────────────────────────

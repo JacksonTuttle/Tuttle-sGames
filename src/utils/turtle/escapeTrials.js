@@ -205,9 +205,54 @@ export function crabField(hardness) {
   return { fish: 3 + hardness, crabs: hardness, ms: 3600 - hardness * 300 };
 }
 
+/**
+ * ── THREE TUMBLERS: THE PIN, THE SLOT, AND A WINDOW A HUMAN CAN HIT ─────────
+ *
+ * "These are the games that don't work", with a screenshot of this one on a
+ * Great Voyage and two of three lives already gone. Nothing threw; the catch
+ * was simply shorter than a person.
+ *
+ * The old numbers: the slot was the bottom 22% of the shaft and the fastest
+ * pin fell at 1.8 lengths a second, so the window was 0.22 / 1.8 = 122
+ * MILLISECONDS. Human reaction to a visual cue is 200-250ms, so the only way
+ * to catch that pin was to press before it arrived, and you had to do it three
+ * times in a row at three different speeds so there was no rhythm to learn
+ * either. It was not a hard trial, it was a coin the player was not allowed to
+ * see.
+ *
+ * The window is now 0.28 of the fall at every band, and the fall itself is
+ * slower: 375ms at band 1 down to 296ms at band 5. Everything clears reaction
+ * time with room, band 5 is still a fifth tighter than band 1, and the real
+ * difficulty of this trial is untouched - it is THREE IN A ROW with no reset,
+ * which is a test of nerve rather than of reflex.
+ *
+ * AND THE PIN STAYS IN VIEW FOR THE WHOLE WINDOW, which it did not. The fall
+ * used to run the pin's TOP edge to the bottom of the shaft, so for the last
+ * third of the catchable window the pin was behind `overflow: hidden` - the
+ * player was being asked to press on something they could no longer see. It
+ * now stops with the pin resting on the floor: see pinTopPct.
+ */
+
+/** How tall the pin is, as a percentage of the shaft. Mirrored by the CSS,
+ *  and a test reads both back out so they cannot drift. */
+export const TUMBLER_PIN = 11;
+/** How deep the slot is, as a percentage of the shaft. Mirrored by the CSS. */
+export const TUMBLER_SLOT = 36;
+
+/** Where the pin's TOP edge sits, as a percentage of the shaft, at fraction f
+ *  of its fall. It ends with the pin on the floor rather than past it, so
+ *  every moment the catch is allowed is a moment the pin can be seen. */
+export const pinTopPct = (f) => f * (100 - TUMBLER_PIN);
+
+/** The fraction of the fall at which the pin has entered the slot. DERIVED
+ *  from the two lengths above rather than typed: it was typed (0.78) and the
+ *  slot's depth lived only in the stylesheet, so the number the game judged on
+ *  and the band the player could see were two unrelated constants. */
+export const TUMBLER_CATCH = (100 - TUMBLER_SLOT) / (100 - TUMBLER_PIN);
+
 /** Three pins, each falling at its own speed. */
 export function tumblerSpeeds(hardness) {
-  return [0.9, 1.05, 1.2].map(s => s + hardness * 0.12);
+  return [0.5, 0.6, 0.7].map(s => s + hardness * 0.05);
 }
 
 /** The memory chain: which tiles light, in order. */
@@ -229,6 +274,53 @@ export function knotOrder(hardness, rolls = []) {
   }
   return order;
 }
+
+/**
+ * ── AGAINST THE CURRENT: WHERE THE ROCKS ACTUALLY ARE ──────────────────────
+ *
+ * The other half of "these are the games that don't work", and this one was
+ * not a tuning problem - the rocks never reached the turtle at all.
+ *
+ * The row was moved with `transform: translateY(P%)`, and a percentage in a
+ * transform resolves against the ELEMENT'S OWN height, not its parent's. The
+ * row is 26px tall inside a 170px stage, so the whole animation was a 26-pixel
+ * shuffle - and it ran 100% down to 0%, which is UPWARDS, so what little
+ * movement there was went away from the swimmer. Measured in a browser: the
+ * row travelled from 27px below the top of the stage to 1px below it, while
+ * the turtle sat 127px further down. It never got within a hundred pixels of
+ * him.
+ *
+ * Then the hit was judged halfway through that shuffle, near the top of the
+ * stage, on a gap the player could see but a collision they could not: a
+ * static picture, a "Slide him through!", and then a life gone for no visible
+ * reason. Exactly what was reported.
+ *
+ * So the row's position is now written as `top`, a percentage of the STAGE -
+ * because `top` on an absolutely positioned child does resolve against its
+ * containing block - and it runs from above the stage to past the bottom of
+ * it. The judgement moved with it: ROCK_CROSS is the fraction of the travel at
+ * which the row's middle is level with the swimmer, derived from the same
+ * three numbers the drawing uses so the two cannot disagree again.
+ */
+
+/** The row starts just above the stage and ends just past the bottom, both out
+ *  of sight, so a row swapping to the next gap is never seen to happen. */
+export const ROCK_FROM = -18;
+export const ROCK_TO = 112;
+/** How tall the rock row is, and where the swimmer's middle sits, both as a
+ *  percentage of the stage height. Measured in a browser, mirrored by the CSS,
+ *  and read back out by a test. */
+export const ROCK_H = 15;
+export const SWIMMER_AT = 84;
+
+/** Where the row's top edge sits, as a percentage of the stage, at fraction f
+ *  of its travel. */
+export const rockTopPct = (f) => ROCK_FROM + f * (ROCK_TO - ROCK_FROM);
+
+/** The fraction of a row's travel at which its middle is level with him -
+ *  which is the only moment a collision means anything. */
+export const ROCK_CROSS =
+  (SWIMMER_AT - ROCK_H / 2 - ROCK_FROM) / (ROCK_TO - ROCK_FROM);
 
 /** The current: how fast the rocks come and how wide the gap is. */
 export function currentRun(hardness) {
