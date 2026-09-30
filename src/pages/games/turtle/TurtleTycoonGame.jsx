@@ -62,6 +62,7 @@ import { Artifacts, DailyWheel, Prestige, Milestones } from './tycoon/TycoonPane
 import { AdminPanel } from './tycoon/TycoonAdmin';
 import { RewardModal, BattleNews } from './tycoon/TycoonModals';
 import { TABS, human } from './tycoon/labels';
+import Arcade from './tycoon/Arcade';
 import { logClientError } from '../../../utils/errorLog';
 
 import Coin from '../../../components/Coin';
@@ -662,6 +663,12 @@ export default function TurtleTycoonGame() {
           <Prestige turtle={turtle} busy={busy} onAsk={() => setConfirmPrestige(true)} />
         </div>
       )}
+
+      {/* THE ARCADE PAYS NOTHING. It is the trials on demand, for a streak and
+          a leaderboard, and it is the one tab on this screen with no coin path
+          at all — see funArcade.js for why that is the design rather than a
+          first version. */}
+      {tab === 'arcade' && <Arcade />}
 
       {tab === 'finds' && (
         <Artifacts turtle={turtle} now={now} busy={busy} onUse={doArtifact} />

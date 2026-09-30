@@ -3339,6 +3339,89 @@ describe('the turtle', () => {
     });
   });
 
+  describe('the for-fun arcade record', () => {
+    /**
+     * A leaderboard nobody is paid for, so what these cases hold is that the
+     * BOARD stays worth reading: one step per write, never downwards, never
+     * somebody else's row, and the server's stamp on every one of them.
+     */
+    const write = async (db, uid, data, create = false) => {
+      try {
+        if (create) await setDoc(doc(db, 'funStreaks', uid), data);
+        else await updateDoc(doc(db, 'funStreaks', uid), data);
+        return 'allowed';
+      } catch { return 'denied'; }
+    };
+    const row = (best, over = {}) => ({ best, at: serverTimestamp(), ...over });
+
+    it('STARTS AT ONE, on your own row', async () => {
+      expect(await write(as(PLAYER), PLAYER, row(1), true)).toBe('allowed');
+    });
+
+    it('REFUSES A FIRST ROW THAT IS NOT ONE', async () => {
+      // The whole bound in one case: without it a brand-new player writes 500
+      // in a single request and the board is finished.
+      expect(await write(as(PLAYER), PLAYER, row(500), true)).toBe('denied');
+      expect(await write(as(PLAYER), PLAYER, row(2), true)).toBe('denied');
+    });
+
+    it('CLIMBS BY EXACTLY ONE, and refuses a jump', async () => {
+      await seed('funStreaks', PLAYER, { best: 7, at: agoSeconds(60) });
+      expect(await write(as(PLAYER), PLAYER, row(9))).toBe('denied');
+      expect(await write(as(PLAYER), PLAYER, row(8))).toBe('allowed');
+    });
+
+    it('NEVER GOES DOWN, because it is a forever record', async () => {
+      await seed('funStreaks', PLAYER, { best: 7, at: agoSeconds(60) });
+      expect(await write(as(PLAYER), PLAYER, row(6))).toBe('denied');
+      expect(await write(as(PLAYER), PLAYER, row(0))).toBe('denied');
+    });
+
+    it('IS CAPPED, so a scripted run cannot make the board silly', async () => {
+      await seed('funStreaks', PLAYER, { best: 500, at: agoSeconds(60) });
+      expect(await write(as(PLAYER), PLAYER, row(501))).toBe('denied');
+    });
+
+    it("REFUSES A ROW IN SOMEBODY ELSE'S NAME", async () => {
+      await seed('funStreaks', OTHER, { best: 3, at: agoSeconds(60) });
+      expect(await write(as(PLAYER), OTHER, row(4))).toBe('denied');
+      expect(await write(as(PLAYER), OTHER, row(1), true)).toBe('denied');
+    });
+
+    it('refuses a back-dated stamp, or none at all', async () => {
+      // The stamp is what makes N writes cost N round trips rather than N
+      // being chosen. A client-supplied time would let them all be the same.
+      await seed('funStreaks', PLAYER, { best: 7, at: agoSeconds(60) });
+      expect(await write(as(PLAYER), PLAYER, { best: 8, at: agoSeconds(99999) }))
+        .toBe('denied');
+      expect(await write(as(PLAYER), PLAYER, { best: 8 })).toBe('denied');
+    });
+
+    it('refuses an extra field riding along', async () => {
+      // A name here would be a name chosen for a public list. They are read
+      // from users/{uid} instead, which another player cannot write.
+      expect(await write(as(PLAYER), PLAYER,
+        row(1, { displayName: 'Cheater' }), true)).toBe('denied');
+    });
+
+    it('is readable by everybody signed in, which is what a board needs', async () => {
+      await seed('funStreaks', OTHER, { best: 12, at: agoSeconds(60) });
+      try {
+        await getDoc(doc(as(PLAYER), 'funStreaks', OTHER));
+      } catch { expect.unreachable('the board cannot be read'); }
+    });
+
+    it('CANNOT BE DELETED BY ITS OWNER, and can by an admin', async () => {
+      await seed('funStreaks', PLAYER, { best: 9, at: agoSeconds(60) });
+      const del = async (db) => {
+        try { await deleteDoc(doc(db, 'funStreaks', PLAYER)); return 'allowed'; }
+        catch { return 'denied'; }
+      };
+      expect(await del(as(PLAYER))).toBe('denied');
+      expect(await del(as('admin', ADMIN_EMAIL))).toBe('allowed');
+    });
+  });
+
   describe('the battle receipt', () => {
     const receipt = (over = {}) => ({
       attackerUid: PLAYER, attackerTurtle: 'Shelly',

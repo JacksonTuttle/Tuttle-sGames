@@ -85,6 +85,7 @@ const { default: TurtleTycoonGame } = await import('../../pages/games/turtle/Tur
 const realModel = await vi.importActual('../../utils/turtle/turtle');
 const realSpin = await vi.importActual('../../utils/turtle/turtleSpin');
 const realAdmin = await vi.importActual('../../utils/turtle/turtleAdmin');
+const { TABS: TAB_LABELS } = await import('../../pages/games/turtle/tycoon/labels');
 const realArti = await vi.importActual('../../utils/turtle/turtleArtifacts');
 const realRewards = await vi.importActual('../../utils/turtle/turtleRewards');
 
@@ -1558,8 +1559,14 @@ describe('the turtle and the tiger are separate halves', () => {
     render(<TurtleTycoonGame />);
     await waitFor(() => expect(document.querySelector('.tt-tabs')).toBeTruthy());
     const labels = [...document.querySelectorAll('.tt-tabs .tt-tab')].map(b => b.textContent);
+    // The invariant is the absence of Hunt. The list itself is DERIVED from
+    // TABS rather than restated: it was written out by hand, and adding the
+    // Arcade tab then failed a case about the tiger for no reason connected to
+    // it. A hand-typed list in a test about one missing entry quietly becomes
+    // an assertion that no tab is ever added again.
     expect(labels).not.toContain('Hunt');
-    expect(labels).toEqual(['Quests', 'Upgrades', 'Finds', 'Look']);
+    expect(labels).toEqual(TAB_LABELS.map(([, label]) => label));
+    expect(labels.length, 'the tab row rendered nothing').toBeGreaterThan(3);
   });
 
   it('does not call two different things "Turtle"', async () => {

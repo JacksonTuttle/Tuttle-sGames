@@ -25,7 +25,8 @@
  * rather than quietly printing "undefined tab".
  */
 export const TABS = [
-  ['quests', 'Quests'], ['upgrades', 'Upgrades'], ['finds', 'Finds'], ['look', 'Look'],
+  ['quests', 'Quests'], ['upgrades', 'Upgrades'], ['arcade', 'Arcade'],
+  ['finds', 'Finds'], ['look', 'Look'],
 ];
 
 export function tabLabel(id) {

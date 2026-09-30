@@ -462,3 +462,100 @@ both clauses call the function rather than carrying a list. The emulator
 suite also creates a receipt on every ordinary road, because "the rules
 mention this id somewhere" was the assertion that let the drift through —
 `'reef'` did appear in the file, in the other clause.
+
+## slots jackpot — the pot's daily growth is a step, not a catch-up
+
+`isValidJackpotGrowth` allows one fixed step of 150,000 a day. It used to
+allow any positive multiple of 25,000 up to the ceiling, which meant a
+single write could take the pot from its base to 25,000,000.
+
+That catch-up shape was borrowed from the placement settlements, where it
+is safe because the watermark it advances lives on the player's OWN
+document and pays out once. Here the "watermark" was a date string the
+writer chose, on a document everybody may write, so it bounded nothing at
+all.
+
+With `lastGrowthDate` pinned to the server's day and required to strictly
+advance, the pot can move at most once a day — so the step can simply BE a
+day's growth and there is nothing left to catch up.
+
+**What that costs.** A stretch where nobody opens Slots no longer accrues:
+the pot grows 150,000 on each day somebody plays rather than 150,000 for
+each day on the calendar. For a game played most days that is the same
+number, and it is the difference between a bound and a suggestion.
+
+**The duplicated literals.** 150,000 is `JACKPOT_GROWTH_PER_DAY` in
+`src/utils/slotsJackpot.js` and 25,000,000 is `JACKPOT_CAP`. Rules cannot
+import, and a mismatch would mean every growth write is refused for ever,
+silently, inside that file's `catch` — so `gameLogic.test.js` reads the
+rules file and fails the build if the two drift apart.
+
+## funStreaks — the for-fun arcade's forever record
+
+"Play the mini games for fun, over and over, with a leaderboard of most in
+a row — a forever record." One document per player, holding one number.
+
+**Its own collection, not a field on `users/{uid}`.** That document sits at
+Firestore's 1000-expression rule budget; adding a branch there has broken
+an unrelated write three times, and nothing about a mode that pays nothing
+is worth spending the last of it on. In its own block it costs the rest of
+the file nothing.
+
+**Nothing in this mode is payable** — not a coin, not a token, not a chest.
+See `funArcade.js` for why that is the whole design rather than a first
+version: the trials decide the biggest ordinary payout in the game during a
+rescue, and the only thing between a player and that payout is that a
+rescue needs a capture first. A for-fun mode that paid would be that payout
+with the wait deleted, and no ceiling could tell the two apart. So these
+clauses protect the BOARD being worth reading, not the money, and they are
+sized for that.
+
+**The bound is the STEP.** A leaderboard is self-reported — the client
+decides whether a trial was won, and no rule can see a minigame. So `best`
+may rise by exactly one per write, never fall, and each write carries the
+server's own stamp, which must strictly advance. A record of N costs N
+round trips rather than one forged number, and a ceiling of 500 stops a
+scripted run putting something silly on a family's board.
+
+**Deliberately no cooldown between those writes.** It is the obvious second
+bound and it would refuse honest play: Odd one out and Slip past him have
+no ready beat and can be answered in a few hundred milliseconds, so a fast
+player really does finish trials quicker than any interval worth writing
+down. This repo has shipped that mistake twice — a 122ms catch window and a
+six-hour wait nobody could clear — and a bound that costs real players in
+order to inconvenience a forger who wins nothing is a bad trade.
+
+**The row holds a uid and a number and nothing else** — no name, no photo.
+Those are read from `users/{uid}`, which another player cannot write. The
+same shape room chat had to be rebuilt into after a message could be posted
+under somebody else's name and face.
+
+**Nobody deletes a forever record, including its owner** — "forever" is the
+feature. An admin can, for the same reason an admin can everywhere else
+here: somebody has to be able to clear a wrong row.
+
+## blackjack — a stranger may pay you, a stranger may not take from you
+
+The settlement clause on `users/{uid}` cannot demand a self-write: the
+table is host-less, so whoever ticks settles every seat.
+
+It used to demand nothing else either, and the table it checks the payout
+against is written by clients too. So **any signed-in person could write a
+table holding a seat with somebody else's uid and a `lastNetChange` of
+minus their whole balance, then write that balance to zero.** Two ordinary
+writes to empty anybody's account, and neither of them looked unusual.
+
+The fix is `request.auth.uid == uid || newCoins >= oldCoins`: a stranger's
+write may only ever increase your balance.
+
+**What that costs.** A player who loses a hand WITHOUT busting and closes
+the app before the payout phase escapes that loss, because only they can
+now apply it. The window is a few seconds, and a busted hand — the common
+way to lose — is already taken the instant it busts
+(`isValidBustSettlement`). Much the smaller hole.
+
+**Measured on the real balance movement, not on `dCoins`.** `dCoins` is
+taken against `base`, which has an already-deducted bust added back into
+it, so a busted round reads as `-bet` on a write that moves no coins at
+all. Gating on that would refuse the ordinary write the ticking client
+actually makes, and a refused write on a shared table is how it wedges.

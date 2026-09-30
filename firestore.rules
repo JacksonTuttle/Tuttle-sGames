@@ -782,27 +782,12 @@ service cloud.firestore {
         && dCoins <= 500000
         // -- A STRANGER MAY PAY YOU. A STRANGER MAY NOT TAKE FROM YOU. -------
         //
-        // This clause cannot demand a self-write - the table is host-less, so
-        // whoever ticks settles every seat. It used to demand nothing else
-        // either, and the table it checks the payout against is written by
-        // clients too. So ANY signed-in person could write a table holding a
-        // seat with somebody else's uid and a `lastNetChange` of minus their
-        // whole balance, then write that balance to zero. Two ordinary writes
-        // to empty anybody's account, and nothing about either of them looked
-        // unusual.
-        //
-        // The cost is that a player who loses a hand WITHOUT busting and
-        // closes the app before the payout phase escapes that loss, because
-        // only they can now apply it. The window is a few seconds, and a
-        // busted hand - the common way to lose - is already taken the instant
-        // it busts (isValidBustSettlement). Much the smaller hole.
-        //
-        // Measured on the REAL balance movement, not on `dCoins` - `dCoins`
-        // is taken against `base`, which has an already-deducted bust added
-        // back into it, so a busted round reads as -bet on a write that moves
-        // no coins at all. Gating on that would refuse the ordinary write the
-        // ticking client actually makes, and a refused write on a shared table
-        // is how it wedges.
+        // The table is host-less so this cannot demand a self-write, and the
+        // table it checks against is client-written too - so any signed-in
+        // person could seat somebody else's uid with a huge negative and empty
+        // their account in two ordinary writes. Measured on the REAL balance
+        // movement rather than on dCoins, which reads -bet on a busted round
+        // that moves nothing. Full note in docs/firestore-rules-notes.md.
         && (request.auth.uid == uid || newCoins >= oldCoins)
         // -- AND THE DAILY CEILING, WHICH IS WHAT STOPS THE COMPOUNDING ------
         //
@@ -1793,28 +1778,11 @@ service cloud.firestore {
 
     // -- THE POT'S DAILY GROWTH ----
     //
-    // WHY THIS IS A FIXED STEP AND NO LONGER A CATCH-UP. It used to allow any
-    // positive multiple of 25,000 up to the ceiling, which meant one write
-    // could take the pot from base to 25,000,000. The catch-up shape was
-    // borrowed from the placement settlements, where it is safe because the
-    // watermark it advances lives on the player's OWN document and pays out
-    // once. Here the "watermark" was a date string the writer chose, on a
-    // document everybody may write, so it bounded nothing at all.
-    //
-    // With `lastGrowthDate` pinned to the server's day and required to
-    // strictly advance, the pot can move at most once a day - so the step can
-    // simply BE a day's growth, and there is nothing left to catch up.
-    //
-    // WHAT THAT COSTS. A stretch where nobody opens Slots no longer accrues.
-    // The pot grows 150,000 on each day somebody plays rather than 150,000 for
-    // each day on the calendar. For a game played most days that is the same
-    // number, and it is the difference between a bound and a suggestion.
-    //
-    // 150000 IS DUPLICATED FROM JACKPOT_GROWTH_PER_DAY in src/utils/
-    // slotsJackpot.js and 25000000 from JACKPOT_CAP. Rules cannot import, and
-    // a mismatch would mean every growth write is refused for ever, silently,
-    // inside that file's catch - so gameLogic.test.js reads this file and
-    // fails the build if the two drift apart.
+    // ONE FIXED STEP A DAY, not a catch-up: the old shape let a single write
+    // take the pot from base to 25,000,000, because its "watermark" was a date
+    // string the writer chose on a document everybody may write. 150000 and
+    // 25000000 are duplicated from slotsJackpot.js and gameLogic.test.js reads
+    // this file to hold them equal. Full note in docs/firestore-rules-notes.md.
     function isValidJackpotGrowth() {
       let now = resource.data.get('amount', 0);
       let grown = now + 150000;
@@ -2750,6 +2718,50 @@ service cloud.firestore {
     // still write one, but he cannot write it anonymously, cannot write it
     // large, and cannot write it twice against the same claim without it
     // showing up as battles no other turtle ever fought.
+    // -- THE FOR-FUN ARCADE'S FOREVER RECORD --------------------------------
+    //
+    // One document per player holding one number: the longest run of trials
+    // they have won in a row. Its OWN collection rather than a field on
+    // users/{uid}, which is at the 1000-expression budget.
+    //
+    // NOTHING IN THIS MODE IS PAYABLE, so what these clauses protect is the
+    // board being worth reading rather than the money. A leaderboard is
+    // self-reported, so the bound is the STEP: `best` rises by exactly one a
+    // write, never falls, and the server's own stamp must strictly advance -
+    // a record of N costs N round trips instead of one forged number. There is
+    // deliberately NO cooldown on top; it would refuse a genuinely fast player
+    // and gain nothing against a forger who wins nothing.
+    //
+    // A row is a uid and a number. No name, no photo - those come from
+    // users/{uid}, which another player cannot write.
+    //
+    // Full note in docs/firestore-rules-notes.md.
+    match /funStreaks/{uid} {
+      allow read: if request.auth != null;
+
+      allow create: if request.auth != null && !isGuest()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['best', 'at'])
+        && request.resource.data.get('best', 0) is int
+        && request.resource.data.get('best', 0) == 1
+        && request.resource.data.get('at', timestamp.date(1970, 1, 1)) == request.time;
+
+      allow update: if request.auth != null && !isGuest()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['best', 'at'])
+        && request.resource.data.get('best', 0) is int
+        && request.resource.data.get('best', 0) <= 500
+        && request.resource.data.get('best', 0)
+             == resource.data.get('best', 0) + 1
+        && request.resource.data.get('at', timestamp.date(1970, 1, 1)) == request.time
+        && request.time > resource.data.get('at', timestamp.date(1970, 1, 1));
+
+      // Nobody deletes a forever record, including its owner - "forever" is
+      // the feature. An admin can, for the same reason an admin can everywhere
+      // else here: somebody has to be able to clear a wrong row.
+      allow delete: if isAdminEmail();
+    }
+
     match /battles/{battleId} {
       // The two people in the fight, and an admin auditing it.
       //

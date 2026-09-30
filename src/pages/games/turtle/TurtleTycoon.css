@@ -1059,3 +1059,39 @@
 .tt-sandbox-verdict { text-align: center; font-weight: 800; }
 .tt-sandbox-verdict.hit { color: #7ede9a; }
 .tt-sandbox-verdict.miss { color: #ff9c8a; }
+
+/* ── THE FOR-FUN ARCADE ──────────────────────────────────────────────────────
+   Deliberately plainer than the quest board: nothing here is paid, and a
+   screen dressed like the parts that pay would be read as a place to earn. */
+.tt-arcade { display: flex; flex-direction: column; gap: 10px; }
+.tt-arcade-scores {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+}
+.tt-arcade-scores > div {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 8px 4px; border-radius: 12px; background: rgba(0,0,0,0.26);
+  border: 1px solid rgba(255,255,255,0.14);
+}
+.tt-arcade-scores > div > span:last-child {
+  font-size: 0.72rem; opacity: 0.8; text-align: center;
+}
+.tt-arcade-n { font-size: 1.3rem; font-weight: 800; color: var(--tt-gold); }
+.tt-arcade-stage {
+  padding: 10px; border-radius: 12px; background: rgba(0,0,0,0.22);
+  border: 1px solid rgba(255,255,255,0.14);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.tt-arcade-idle { align-items: center; }
+.tt-arcade-verdict { font-weight: 800; color: var(--tt-gold); }
+.tt-arcade-board { list-style: none; margin: 0; padding: 0; display: flex;
+  flex-direction: column; gap: 4px; }
+.tt-arcade-board li {
+  display: grid; grid-template-columns: 28px 1fr auto; align-items: center;
+  gap: 8px; padding: 7px 10px; border-radius: 10px;
+  background: rgba(0,0,0,0.22); border: 1px solid rgba(255,255,255,0.10);
+}
+/* Your own row, so a board of twenty is still a board you can find yourself
+   on without counting. */
+.tt-arcade-board li.me { border-color: var(--tt-gold); background: rgba(255,201,60,0.12); }
+.tt-arcade-rank { opacity: 0.7; font-weight: 700; }
+.tt-arcade-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
