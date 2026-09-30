@@ -282,17 +282,22 @@ export function memoryChain(hardness, rolls = []) {
  * cell, and the player hunts for 1, then 2, and so on. That is a Schulte
  * table, which is the game this was always pretending to be.
  *
- * ── THE TEN SECONDS, AND WHAT IT COSTS, SAID PLAINLY ───────────────────────
+ * ── THE TWENTY SECONDS, AND WHY IT MOVED ───────────────────────────────────
  *
- * KNOT_MS is what was asked for and it is deliberately one constant, because
- * the arithmetic is worth knowing before anybody defends it: twenty-five
- * numbers in ten seconds is 400ms per number, and a scattered 5x5 grid takes
- * a practised adult somewhere around 25-40 seconds. Ten seconds is not "hard",
- * it is faster than the visual search itself, so this is expected to be failed
- * almost every time by almost everybody.
+ * It shipped at ten, which was the number asked for, with the arithmetic
+ * written down beside it: twenty-five numbers in ten seconds is 400ms per
+ * number, and a scattered 5x5 grid takes a practised adult somewhere around
+ * 25-40 seconds. Ten seconds was not "hard", it was faster than the visual
+ * search itself, so it was expected to be failed by almost everybody almost
+ * every time. It was, and the limit was raised to twenty.
  *
- * That was the instruction and it is built as asked. It is ONE NUMBER here, so
- * moving it is a one-word change and needs no other edit anywhere.
+ * Twenty is 800ms a number. That lands at the fast end of what a person
+ * actually does on a grid this size rather than past it - so it is a real
+ * hurry, and a good run beats it. Which is the difference between a hard
+ * trial and a coin the player is not allowed to see.
+ *
+ * It is ONE NUMBER, which is why moving it was a one-word change and needed
+ * no other edit anywhere. Keep it that way.
  */
 
 /** How many strands. Every band gets the same knot: the ask was 1-25 flat,
@@ -300,7 +305,7 @@ export function memoryChain(hardness, rolls = []) {
 export const KNOT_STRANDS = 25;
 
 /** How long the whole knot may take. See the note above for the arithmetic. */
-export const KNOT_MS = 10000;
+export const KNOT_MS = 20000;
 
 /** How many across, so the grid and the scatter agree on the shape. */
 export const KNOT_COLS = 5;

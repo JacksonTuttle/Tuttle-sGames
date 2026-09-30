@@ -45,6 +45,7 @@ vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } 
 
 const { default: Trial } = await import('../../pages/games/turtle/trials');
 const { READY_MS } = await import('../../pages/games/turtle/trials/useReady');
+const { KNOT_MS } = await import('../../utils/turtle/escapeTrials');
 
 const CTX = { shell: 5, equipped: undefined, lockScale: 1, lockIndex: 0 };
 
@@ -107,6 +108,16 @@ const tick = async (ms) => {
  */
 const DEADLINE = ['ring', 'tumblers', 'crabs', 'current', 'mash', 'knot'];
 
+/**
+ * How long to wait before calling a trial stuck.
+ *
+ * The knot is the longest thing here by a distance — its own limit is the
+ * whole trial — so the budget is read off that plus room, rather than being a
+ * number somebody has to remember to raise. A trial that has not finished by
+ * then is not slow, it is being restarted.
+ */
+const PATIENCE = KNOT_MS + 5000;
+
 describe('a trial under a parent that redraws every second', () => {
   it.each(DEADLINE)('%s still reaches a verdict', async (id) => {
     /**
@@ -114,9 +125,12 @@ describe('a trial under a parent that redraws every second', () => {
      * the parent's timer can never finish, because every run of it is shorter
      * than the gap between restarts.
      *
-     * Twelve seconds is far longer than any trial takes when it is left alone
-     * (the longest is about seven), so a trial that has not produced a verdict
-     * by then is not slow, it is stuck.
+     * PATIENCE is DERIVED rather than typed, and that is not tidiness. It was
+     * twelve seconds, on the reasoning that the longest trial took about
+     * seven — and then the knot's limit was raised from ten seconds to twenty
+     * and this case started failing on a trial that was working perfectly.
+     * A hand-typed budget in a test about "did it finish" quietly becomes an
+     * assertion about how long the longest trial happens to be.
      *
      * Sabotage: put `onDone` back in any one of these dependency arrays and
      * that trial fails here by name while every other test in the repo stays
@@ -124,7 +138,7 @@ describe('a trial under a parent that redraws every second', () => {
      */
     const verdicts = [];
     render(<TickingHost id={id} hardness={3} onVerdict={(h) => verdicts.push(h)} />);
-    await tick(READY_MS + 12000);
+    await tick(READY_MS + PATIENCE);
     expect(verdicts.length, `${id} never finished — its clock is being restarted`)
       .toBeGreaterThan(0);
   });

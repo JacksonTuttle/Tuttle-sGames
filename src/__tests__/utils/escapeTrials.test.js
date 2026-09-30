@@ -306,16 +306,20 @@ describe('each trial gets harder with the band', () => {
       .toBeGreaterThan(5);
   });
 
-  it('GIVES THE WHOLE KNOT TEN SECONDS, and says so in one place', () => {
+  it('GIVES THE WHOLE KNOT TWENTY SECONDS, and says so in one place', () => {
     /**
-     * The limit that was asked for. Pinned because it is the number the whole
-     * trial turns on, and stated here so the arithmetic is on the record:
-     * 25 numbers in 10,000ms is 400ms a number, and a scattered 5x5 grid takes
-     * a practised adult roughly 25-40 seconds. This is expected to be failed
-     * almost every time, on purpose, and it is one constant to change.
+     * The limit the whole trial turns on, pinned with its arithmetic on the
+     * record. It shipped at ten seconds - 400ms a number, which is faster than
+     * the visual search on a scattered 5x5 grid and was failed by everybody
+     * every time - and was raised to twenty, which is 800ms a number and lands
+     * at the fast end of what a person actually manages rather than past it.
      */
-    expect(KNOT_MS).toBe(10000);
-    expect(KNOT_MS / KNOT_STRANDS).toBe(400);
+    expect(KNOT_MS).toBe(20000);
+    expect(KNOT_MS / KNOT_STRANDS).toBe(800);
+    // The floor the ten-second version fell through: a number has to be worth
+    // more time than it takes to find one, or the trial is not a trial.
+    expect(KNOT_MS / KNOT_STRANDS, 'below the time it takes to FIND a number')
+      .toBeGreaterThan(500);
   });
 
   it('the current runs faster through a narrower gap', () => {

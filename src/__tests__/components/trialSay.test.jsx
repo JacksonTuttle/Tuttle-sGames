@@ -214,7 +214,8 @@ describe('Memory chain shows what was pressed', () => {
  * so easy where it is all in line from 1-25."
  *
  * The scatter and the limit are pinned in escapeTrials.test.js, which is where
- * the numbers live. What is pinned HERE is that the component actually uses
+ * the numbers live — so nothing here names a number, and the limit moving from
+ * ten seconds to twenty needed no edit in this file. What is pinned HERE is that the component actually uses
  * them: that twenty-five cells are drawn, that the clock genuinely ends the
  * trial, and that the order is still enforced.
  */
@@ -238,7 +239,7 @@ describe('Untie the knot', () => {
     }
   });
 
-  it('RUNS OUT AFTER TEN SECONDS, which is the point of the change', async () => {
+  it('RUNS OUT WHEN ITS LIMIT SAYS, which is the point of the change', async () => {
     /**
      * Sabotage: drop the interval and this never reports anything. It matters
      * more than it looks — the knot is timed now, so the callback is held by
@@ -251,7 +252,7 @@ describe('Untie the knot', () => {
     await tick(READY_MS + KNOT_MS - 500);
     expect(seen, 'the knot gave up early').toEqual([]);
     await tick(1000);
-    expect(seen, 'the ten seconds never ran out').toEqual([false]);
+    expect(seen, 'the limit never ran out').toEqual([false]);
   });
 
   it('COUNTS DOWN WHERE THE PLAYER CAN SEE IT', async () => {
