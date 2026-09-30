@@ -46,6 +46,7 @@ vi.mock('firebase/firestore', async () => {
 
 const { default: TurtleTutorial } = await import('../../pages/games/turtle/TurtleTutorial');
 const { SCENES } = await import('../../utils/turtle/turtleTour');
+const { QUEST_TIERS } = await import('../../utils/turtle/turtleQuests');
 
 beforeEach(() => { h.writes = 0; });
 const body = () => document.body.textContent;
@@ -228,5 +229,33 @@ describe('finishing the lockpick, either way', () => {
     fireEvent.click(screen.getByText('win it'));
     await waitFor(() => expect(screen.getByText('On we go')).toBeTruthy());
     expect(body()).toMatch(/lives to spare|life to spare/i);
+  }, 20000);
+  it('OFFERS ONLY ROADS A NEW PLAYER CAN ACTUALLY TAKE', async () => {
+    /**
+     * The walkthrough's board used to be QUEST_TIERS.slice(0, 3) — the first
+     * three roads in the catalogue. Half the catalogue has to be FOUND before
+     * it appears on the real board, and the found ones are interleaved with
+     * the starting ones, so that slice taught a brand-new player about a quest
+     * they would then not see when they got there. In the one screen whose
+     * whole job is to explain what the board is.
+     *
+     * Sabotage: put QUEST_TIERS.slice(0, 3) back and this names the Reef Run.
+     */
+    render(<TurtleTutorial onClose={() => {}} />);
+    const board = SCENES.find(s => s.id === 'board');
+    for (const scene of SCENES) {
+      await waitFor(() => expect(body()).toMatch(new RegExp(escape(scene.title))));
+      if (scene.id === 'board') break;
+      await advance(scene);
+    }
+    const offered = [...document.querySelectorAll('.tt-tut-tier .tt-quest-name')]
+      .map(el => el.textContent);
+    expect(board, 'the walkthrough has no board scene any more').toBeTruthy();
+    expect(offered.length, 'the walkthrough board is empty').toBeGreaterThan(0);
+    const startable = QUEST_TIERS.filter(q => !q.found).map(q => q.name);
+    for (const name of offered) {
+      expect(startable, `the walkthrough offers the ${name}, which has to be found first`)
+        .toContain(name);
+    }
   }, 20000);
 });

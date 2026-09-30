@@ -122,7 +122,7 @@ export function msUntilSpin(turtle, now = Date.now()) {
  * the right design call as well — a road built for people who cannot check in
  * often should not be shortened by checking in.
  */
-export const NO_WHEEL_TIERS = ['odyssey', 'sunless', 'leviathan'];
+export const NO_WHEEL_TIERS = ['odyssey', 'maelstrom', 'sunless', 'starless', 'leviathan'];
 
 export function spinBlockedReason(turtle, now = Date.now()) {
   if (!turtle) return 'No turtle yet';

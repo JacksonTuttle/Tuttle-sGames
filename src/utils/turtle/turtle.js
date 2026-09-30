@@ -86,7 +86,7 @@ export function escapeReward(tier, turtle, misses) {
 // The roads, the board and who knows which live in turtleQuests.js — see its
 // header for why. Re-exported so no call site moved.
 export {
-  QUEST_TIERS, GRAND_TIERS, isGrandTier, STARTING_TIERS, FINDABLE_TIERS, knownTiers, ROAD_FIND_CHANCE, findRoad, tierById, BOARD_SIZE, MAX_BOARD_SIZE, boardSize, questBoard,
+  QUEST_TIERS, GRAND_TIERS, isGrandTier, STARTING_TIERS, FINDABLE_TIERS, knownTiers, ROAD_FIND_CHANCE, FIND_TAPER, findRoad, tierById, BOARD_SIZE, MAX_BOARD_SIZE, boardSize, questBoard,
 } from './turtleQuests';
 
 // ── THE MATHS ───────────────────────────────────────────────────────────────

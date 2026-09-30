@@ -210,8 +210,8 @@ export async function findAllRoads(uid) {
   await updateDoc(ref(uid), { roads: [...FINDABLE_TIERS] });
 }
 
-/** Back to the four he starts with — the only way to see a new player's board
- *  again once anything has been found. */
+/** Back to the roads he starts with — the only way to see a new player's
+ *  board again once anything has been found. */
 export async function forgetRoads(uid) {
   await updateDoc(ref(uid), { roads: [] });
 }

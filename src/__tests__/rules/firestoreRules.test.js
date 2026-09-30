@@ -30,6 +30,9 @@ import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, increment, serverTimestamp, deleteField,
   arrayUnion, arrayRemove, collection, query, where, limit, getDocs, writeBatch,
 } from 'firebase/firestore';
+// The real road catalogue, so the receipt case below walks every road the game
+// has rather than the ones somebody remembered to type into the test.
+import { QUEST_TIERS } from '../../utils/turtle/turtleQuests';
 
 let env;
 const PLAYER = 'player1';
@@ -3342,6 +3345,38 @@ describe('the turtle', () => {
 
     it('refuses one for a quest that does not exist', async () => {
       expect(await write(as(PLAYER), 'b1', receipt({ tier: 'infinite' }))).toBe('denied');
+    });
+
+    it('ACCEPTS ONE ON EVERY ROAD A BATTLE CAN HAPPEN ON', async () => {
+      /**
+       * ── THE BUG THIS EXISTS FOR, AND IT MINTED COINS ────────────────────
+       *
+       * This clause carried its own list of road ids and it went stale:
+       * ['short', 'day', 'long', 'epic'], three roads after the Reef Run, the
+       * Trade Winds and the Deep had shipped. A receipt naming one of those
+       * three was refused.
+       *
+       * And refused is WORSE than it sounds. The winner's spoils are a
+       * separate write on their own document under their own ceiling; this
+       * receipt is what bills the LOSER, because `unsettledFor` is what his
+       * "what do I owe" query matches on. recordBattle swallows a refusal by
+       * design, so that a broken receipt cannot cost a winner a haul they
+       * legitimately earned. Winner paid, loser never charged, coins out of
+       * nowhere — on three of the seven roads a turtle could be robbed on.
+       *
+       * Nothing caught it: the unit test asked whether 'reef' appeared
+       * ANYWHERE in firestore.rules, and it did, in the other clause.
+       *
+       * So this walks the real catalogue and writes a receipt for each road.
+       * Sabotage: narrow turtleRoads() back to four ids and this names the
+       * first road it left out.
+       */
+      const roads = QUEST_TIERS.filter(q => !q.grand);
+      expect(roads.length, 'no ordinary roads to check').toBeGreaterThan(6);
+      for (const q of roads) {
+        expect(await write(as(PLAYER), `b_${q.id}`, receipt({ tier: q.id })),
+          `a robbery on the ${q.name} is refused by the server`).toBe('allowed');
+      }
     });
 
     it('is read by both sides and by an admin, and by nobody else', async () => {

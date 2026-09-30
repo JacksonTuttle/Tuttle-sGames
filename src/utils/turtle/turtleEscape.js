@@ -40,7 +40,20 @@ import { clampRank } from './turtleRanks';
  * quest board is not a choice.
  */
 export const ESCAPE_MULT = {
-  short: 2, reef: 2.5, day: 3, trade: 3.5, long: 4, deep: 5, epic: 6,
+  // Every ordinary road, in catalogue order, and the order is checked: a test
+  // walks QUEST_TIERS and asserts these rise with it, because risk and reward
+  // moving together is what makes the board a choice.
+  //
+  // THE PRODUCT `haul * mult` IS THE REAL CONSTRAINT and it is not obvious from
+  // here. MAX_ESCAPE is derived from the largest of those products, and a rules
+  // ceiling is mirrored from it — so a road whose haul times its multiple beat
+  // the Great Voyage's 9,000 would raise the ordinary escape ceiling for every
+  // account in the game. The eight roads added in the 2.129 expansion were
+  // given multiples that interleave rather than extend, which is why the
+  // ceiling did not move: the largest product is still epic's.
+  short: 2, tide: 2.25, reef: 2.5, kelp: 2.75, day: 3, lagoon: 3.25, trade: 3.5,
+  wreck: 3.75, long: 4, strait: 4.25, trench: 4.5, deep: 5, monsoon: 5.25,
+  stormwall: 5.5, epic: 6,
   // THE GRAND ROADS GET THE SMALLEST MULTIPLE IN THE GAME, and that inversion
   // is the entire risk design rather than an oversight.
   //
@@ -54,7 +67,7 @@ export const ESCAPE_MULT = {
   // At two, with a lock this narrow, a capture is roughly break-even when you
   // pick your way out and a total loss when you do not. That is what makes the
   // haul itself the prize and the road itself the gamble.
-  odyssey: 2, sunless: 2, leviathan: 2,
+  odyssey: 2, maelstrom: 2, sunless: 2, starless: 2, leviathan: 2,
 };
 
 /**

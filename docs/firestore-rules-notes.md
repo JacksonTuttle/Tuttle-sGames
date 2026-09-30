@@ -95,6 +95,43 @@ costs a clause and nothing multiplies. Three dozen is room, not comfort:
 nothing warns first, and when it goes, every write to every user document
 fails at once.
 
+THE PLAIN PROFILE EDIT IS DELIBERATELY LAST, and it is the largest single
+saving in the chain. A display name, an avatar, anything not on the
+protected list — allowed for members and guests alike, which is why it sits
+outside the members-only block. It used to be FIRST, and that was expensive
+in a way nothing about it looked: `protectedUserFields()` is a list of about
+eighty names and it is BUILT every time that line is evaluated, so every
+write in the app, including every one that went on to match a game branch
+below, paid eighty expressions to find out it was not a profile edit.
+Against a hard ceiling of a thousand per request that is a twelfth of the
+whole budget, spent on the answer "no". Moving it last costs a real profile
+edit the walk down the chain of cheap `affectedKeys()` misses above, and
+gives every game write those eighty expressions back — which is what the
+golf tournament branch, the last and therefore the poorest, was short of
+when the placement ledger was added. The clause also bounds the name's
+length at forty: nothing did, and forty is room for any real name and no
+room for a paragraph in a leaderboard row.
+
+THE GOLF TOURNAMENT IS THE LEANEST BRANCH IN THE DISPATCHER, on purpose.
+The ordinary placement shape (three counters, exact payout arithmetic) was
+written first and MEASURED, and it tipped `users/{uid}` over the
+1000-expression budget — the marketplace escrow write started failing,
+which is the same breakage this file has seen twice before. One branch in
+and one out fitted, so the cost had to come out of this branch rather than
+out of somebody else's. What is left is the two invariants that actually
+matter: the watermark must STRICTLY ADVANCE, so a tournament can be settled
+once and never again, and the credit is capped at what a single tournament
+can possibly owe one player — the championship plus the cut, which is the
+largest legal payout there is.
+
+WHAT THAT GIVES UP, said plainly: the rule no longer checks that the amount
+matches a real placement, so a crafted write could claim 260,000 for a
+tournament it lost. That is the same trust model as every other placement
+there — they are all self-reported, and what bounds them is the watermark
+rather than the arithmetic — but it is one clause weaker, and the number
+behind it is the biggest in the game. The client settles ONE tournament per
+write so the cap is a real bound rather than a formality.
+
 ## users/{uid} — a new document is not a loophole
 
 The `allow create` clause pinned `coins`, `winStreak` and `longestWinStreak`
@@ -385,3 +422,43 @@ day too strict reads as players silently not being paid.
 This bounds SHAPE, not rate. A walk forward one real day at a time is still
 possible, which is exactly why the daily ledger exists alongside it: the
 shape makes the walk finite, the daily ceiling makes it slow and small.
+
+## turtle roads — two almost-identical lists, and the coins they minted
+
+`turtleRoads()` is one list used by two clauses: `isTurtleQuestStart` (a
+quest may only be started on a road that exists) and the `battles/{id}`
+create clause (a receipt may only name one). It used to be two literal
+lists, and this is what that cost.
+
+**The drift.** The quest list was kept current as roads were added. The
+receipt list was not: it still read `['short', 'day', 'long', 'epic']` after
+the Reef Run, the Trade Winds and the Deep had shipped, so a receipt naming
+any of those three was refused.
+
+**Why a refused receipt mints coins rather than losing them.** The two
+halves of a road robbery are separate writes on purpose — the spoils go on
+the winner's own user document under `ttBattleAt`, bounded by the same
+ceiling as an ordinary haul, and the receipt in `battles/{id}` is what
+records the debt. `unsettledFor` on that receipt is what the victim's "what
+do I owe" query matches on, which is a single equality filter because this
+project ships rules but no indexes. `recordBattle` is wrapped in a
+`try/catch` that logs and carries on, deliberately: a failed receipt must
+not cost the winner a haul they legitimately earned. Put those together and
+a refused receipt means the winner is paid, the loser is never billed, and
+the difference came from nowhere. On three of the seven roads a battle can
+happen on, for as long as those roads had existed.
+
+**Why the grand roads are on the list too, even though nothing writes them.**
+`encounterChance` is 0 for a grand road — nobody is out there, which is what
+keeps `MAX_STEAL` where it is — so no honest client ever writes a grand
+receipt. They are on the list anyway because "two lists that are ALMOST the
+same" is the exact shape that caused this. The `amount` ceiling is the same
+whichever road the receipt names, so admitting a road nothing will name buys
+nothing for an attacker and removes the chance to get the list wrong again.
+
+**What holds it now.** A test reads `turtleRoads()` back out of
+`firestore.rules`, asserts it matches `QUEST_TIERS` exactly, and asserts
+both clauses call the function rather than carrying a list. The emulator
+suite also creates a receipt on every ordinary road, because "the rules
+mention this id somewhere" was the assertion that let the drift through —
+`'reef'` did appear in the file, in the other clause.

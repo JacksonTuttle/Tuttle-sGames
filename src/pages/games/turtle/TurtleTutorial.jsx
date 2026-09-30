@@ -31,7 +31,7 @@ import EscapeGame from './EscapeGame';
 import SpinWheel from './SpinWheel';
 import { spinWheel } from '../../../utils/turtle/turtleSpin';
 import {
-  QUEST_TIERS, ESCAPE_MULT, TRACKS, SHELL_COLORS,
+  knownTiers, ESCAPE_MULT, TRACKS, SHELL_COLORS,
 } from '../../../utils/turtle/turtle';
 import {
   TRACKS as HUNT_TRACKS, MAX_DAILY, IDLE_CAP_HOURS,
@@ -187,7 +187,14 @@ function Art({ scene, picked, escaped, fought, spin, spinning, felled,
   if (scene.art === 'board') {
     return (
       <div className="tt-tut-board">
-        {QUEST_TIERS.slice(0, 3).map(tier => (
+        {/* THE ROADS A NEW PLAYER CAN ACTUALLY TAKE, not the first three in the
+            catalogue. Most of the board has to be FOUND, and half of the roads
+            near the top of the list are findable ones - so slicing QUEST_TIERS
+            put a quest in the walkthrough that the player would then not see
+            on their own board, in the one place whose whole job is to teach
+            them what the board is. knownTiers({}) is the starting set by
+            definition, which is the same source the real board reads. */}
+        {knownTiers({}).slice(0, 3).map(tier => (
           <button key={tier.id} className="tt-tut-tier" onClick={() => onPick(tier)}>
             <span className="tt-quest-icon">{tier.icon}</span>
             <div>

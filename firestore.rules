@@ -993,6 +993,25 @@ service cloud.firestore {
     // choose - the same shape as the daily-bonus hole the sweep found, bounded
     // only by the cooldown. See sameCentralDayAsLastClaim.
 
+    // EVERY ROAD THE GAME HAS, IN ONE PLACE, AND WHY IT IS ONE LIST.
+    //
+    // Two clauses need it: a quest may only be STARTED on a real road, and a
+    // battle receipt may only name one. They were separate literals and they
+    // drifted - the receipt list still read ['short','day','long','epic']
+    // three roads later - and THAT DRIFT MINTED COINS. The receipt is what
+    // bills the loser, the client swallows a refused receipt, so the winner
+    // banked spoils nobody was charged for on three of the seven roads a
+    // battle can happen on. Full account in docs/firestore-rules-notes.md.
+    //
+    // Mirrored from QUEST_TIERS in src/utils/turtle/turtleQuests.js. A test
+    // reads this list back out of the file and asserts BOTH clauses use it, so
+    // a road added there without arriving here fails loudly.
+    function turtleRoads() {
+      return ['short', 'tide', 'reef', 'kelp', 'day', 'lagoon', 'trade',
+        'wreck', 'long', 'strait', 'trench', 'deep', 'monsoon', 'stormwall',
+        'epic', 'odyssey', 'maelstrom', 'sunless', 'starless', 'leviathan'];
+    }
+
     // EMPTYING THE SATCHEL, bounded by TIME rather than by a flat ceiling.
     //
     // The trickle is worth at most 1,250 an hour (25 base at Fortune 10), so
@@ -2093,28 +2112,11 @@ service cloud.firestore {
         || (affected.hasOnly(['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds', 'wordHuntPlacementsThrough', 'coins', 'plDay', 'plNet'])
               && isValidPlacementCatchupG(before, after, ['wordHuntWins', 'wordHuntRunnerUps', 'wordHuntThirds'], 'wordHuntPlacementsThrough', [5000, 2500, 1000], 14))
         // THE GOLF TOURNAMENT - deliberately the leanest branch in this
-        // dispatcher. See the note above it in golfTournamentStore.js: the
-        // ordinary placement shape (three counters, exact payout arithmetic)
-        // was written first and MEASURED, and it tipped users/{uid} over
-        // Firestore's 1000-expression budget - the marketplace escrow write
-        // started failing, which is the same breakage this file has seen
-        // twice before. One branch in and one out fitted, so the cost had to
-        // come out of this branch rather than out of somebody else's.
-        //
-        // What is left is the two invariants that actually matter: the
-        // watermark must STRICTLY ADVANCE, so a tournament can be settled
-        // once and never again, and the credit is capped at what a single
-        // tournament can possibly owe one player - the championship plus the
-        // cut, which is the largest legal payout there is.
-        //
-        // WHAT THIS GIVES UP, said plainly: the rule no longer checks that
-        // the amount matches a real placement, so a crafted write could claim
-        // 260,000 for a tournament it lost. That is the same trust model as
-        // every other placement here - they are all self-reported, and what
-        // bounds them is the watermark rather than the arithmetic - but it is
-        // one clause weaker, and the number behind it is the biggest in the
-        // game. The client settles ONE tournament per write so the cap is a
-        // real bound rather than a formality.
+        // dispatcher: a strictly advancing watermark and one cap, and NOT the
+        // payout arithmetic, which measured over the 1000-expression budget
+        // and broke the marketplace write. What that gives up, and why the
+        // watermark is enough on its own, is in docs/firestore-rules-notes.md
+        // under "the order of the dispatcher".
         || (affected.hasOnly(['tourPlacementsThrough', 'coins', 'plDay', 'plNet'])
               && placementMarkOk(before, after, 'tourPlacementsThrough')
               && after.get('coins', 100) - before.get('coins', 100) >= 0
@@ -2124,26 +2126,14 @@ service cloud.firestore {
         ))
         // -- THE PLAIN PROFILE EDIT, DELIBERATELY LAST ----
         //
-        // A display name, an avatar, anything that is not on the protected
-        // list - allowed for members and guests alike, which is why it sits
-        // outside the members-only block.
-        //
-        // IT USED TO BE FIRST, and that was expensive in a way nothing about
-        // it looked. protectedUserFields() is a list of about eighty names
-        // and it is BUILT every time this line is evaluated - so every write
-        // in the app, including every one that goes on to match a game branch
-        // below, paid eighty expressions to find out it was not a profile
-        // edit. Against Firestore's hard ceiling of a thousand per request
-        // that is a twelfth of the whole budget, spent on the answer "no".
-        //
-        // Moving it last costs a real profile edit the walk down the chain of
-        // cheap affectedKeys() misses above, and gives every game write those
-        // eighty expressions back. That is what the golf tournament branch -
-        // the last and therefore the poorest - was short of when the
-        // placement ledger was added. Order carries no correctness meaning:
-        // every branch is independently guarded by its own field set.
-        // A name has a length. Nothing bounded it: forty is room for any
-        // real name and no room for a paragraph in a leaderboard row.
+        // A display name, an avatar, anything not on the protected list -
+        // members and guests alike, which is why it sits outside the
+        // members-only block. It is LAST because protectedUserFields() is
+        // about eighty names and is BUILT every time this line runs, so every
+        // write in the app used to pay a twelfth of the whole expression
+        // budget to learn it was not a profile edit. Order carries no
+        // correctness meaning - every branch is guarded by its own field set.
+        // Full note in docs/firestore-rules-notes.md.
         || (!affected.hasAny(protectedUserFields())
               && after.get('displayName', '') is string
               && after.get('displayName', '').size() <= 40);
@@ -2799,7 +2789,10 @@ service cloud.firestore {
         && request.resource.data.get('amount', -1) is int
         && request.resource.data.get('amount', -1) >= 0
         && request.resource.data.get('amount', -1) <= 1125000
-        && request.resource.data.get('tier', '') in ['short', 'day', 'long', 'epic']
+        // ONE SHARED LIST - see turtleRoads(). This clause used to carry four
+        // road ids of its own and silently refused every robbery on the other
+        // three, which minted the stolen coins.
+        && request.resource.data.get('tier', '') in turtleRoads()
         && request.resource.data.get('settled', true) == false
         && request.resource.data.get('createdAt', timestamp.date(1970, 1, 1)) == request.time;
 
@@ -2903,8 +2896,7 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quest'])
         && resource.data.get('quest', null) == null
         && q.keys().hasOnly(['tier', 'startedAt', 'ms'])
-        && q.get('tier', '') in ['short', 'reef', 'day', 'trade', 'long', 'deep', 'epic',
-             'odyssey', 'sunless', 'leviathan']
+        && q.get('tier', '') in turtleRoads()
         && q.get('startedAt', timestamp.date(1970, 1, 1)) == request.time
         && q.get('ms', 0) is int
         && q.get('ms', 0) >= 4896000

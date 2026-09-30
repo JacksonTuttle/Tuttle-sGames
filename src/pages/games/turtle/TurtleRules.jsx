@@ -49,9 +49,10 @@ export default function TurtleRules() {
 
       <h3>Quests</h3>
       <p>
-        Three offers sit on the board, and a new hand is dealt every time he comes
-        home. A quest takes <strong>real hours</strong> — you can close the app, and
-        he keeps going.
+        The board deals a hand of offers rather than the whole list, and a new
+        hand every time he comes home. It starts at three and widens by one for
+        every road he finds. A quest takes <strong>real hours</strong> — you can
+        close the app, and he keeps going.
       </p>
       <table className="golf-card-table">
         <thead><tr><th>Quest</th><th>Away</th><th>Risk</th></tr></thead>

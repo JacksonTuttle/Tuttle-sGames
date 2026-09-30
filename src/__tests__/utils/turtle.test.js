@@ -1061,18 +1061,21 @@ describe('prestige', () => {
  *
  * The board dealt three offers out of four tiers, so the choice was really
  * "short, or one of two others" — and it was the same choice on day one as on
- * day ninety. Three more roads exist now and none of them are on the board
- * until he turns them up on a trip.
+ * day ninety. There are twenty roads now and eleven of them are not on the
+ * board until he turns them up on a trip.
  *
- * WHERE THEIR NUMBERS SIT IS THE LOAD-BEARING PART. Every haul is under the
- * Great Voyage's and every length is inside the window the security rules
- * already allow, so the board gets wider without a single ceiling moving —
- * and a ceiling that moves has to move in firestore.rules too, for everybody.
+ * WHERE THEIR NUMBERS SIT IS THE LOAD-BEARING PART. Every ordinary haul is
+ * under the Great Voyage's and every length is inside the window the security
+ * rules already allow, so the board gets wider without a single ceiling moving
+ * — and a ceiling that moves has to move in firestore.rules too, for
+ * everybody. The same applies to the two grand roads added later: no shorter
+ * than the shortest that already existed, because the cooldown is derived from
+ * it, and no dearer than the dearest.
  */
 describe('finding new roads', () => {
   const known = (roads) => ({ name: 'Shelly', roads, collectedAt: null });
 
-  it('KEEPS THE FOUR HE STARTS WITH ON THE BOARD FROM DAY ONE', () => {
+  it('KEEPS THE ONES HE STARTS WITH ON THE BOARD FROM DAY ONE', () => {
     const ids = t.knownTiers(known([])).map(q => q.id);
     expect(ids).toEqual(t.STARTING_TIERS);
     expect(ids).toContain('short');
@@ -1093,13 +1096,20 @@ describe('finding new roads', () => {
   it('WIDENS THE BOARD BY ONE PER ROAD, up to a readable maximum', () => {
     expect(t.boardSize(known([]))).toBe(t.BOARD_SIZE);
     expect(t.boardSize(known(['reef']))).toBe(t.BOARD_SIZE + 1);
-    expect(t.boardSize(known(t.FINDABLE_TIERS))).toBe(t.BOARD_SIZE + 3);
-    expect(t.boardSize(known(['a', 'b', 'c', 'd', 'e', 'f']))).toBe(t.MAX_BOARD_SIZE);
+    expect(t.boardSize(known(['reef', 'trade', 'deep']))).toBe(t.BOARD_SIZE + 3);
+    // The cap, reached by finding everything. Counted rather than written as
+    // "+3": there were three findable roads when this was written and eleven
+    // after the expansion, and the number in the middle of the assertion was
+    // the only thing that had to change — which means it was asserting the
+    // size of the catalogue, not the behaviour.
+    expect(t.boardSize(known(t.FINDABLE_TIERS))).toBe(t.MAX_BOARD_SIZE);
+    expect(t.FINDABLE_TIERS.length, 'a cap nothing can reach is not a cap')
+      .toBeGreaterThan(t.MAX_BOARD_SIZE - t.BOARD_SIZE);
   });
 
   it('PUTS THE FOUND ROADS ON THE ACTUAL BOARD', () => {
     const all = t.questBoard({ name: 'Shelly', collectedAt: null, roads: t.FINDABLE_TIERS });
-    expect(all.length).toBe(t.BOARD_SIZE + 3);
+    expect(all.length).toBe(t.MAX_BOARD_SIZE);
     expect(all.map(q => q.id)).toContain('short');
     // Still sorted by length, so the board reads shortest-first as it always did.
     for (let i = 1; i < all.length; i++) {
@@ -1126,19 +1136,53 @@ describe('finding new roads', () => {
     }
   });
 
+  /** How often a Great Voyage turns up a road, given what is already known. */
+  const findRate = (roads) => {
+    const epic = t.tierById('epic');
+    let hits = 0;
+    for (let i = 0; i < 4000; i++) {
+      if (t.findRoad(epic, { roads }, mulberryish(i))) hits++;
+    }
+    return hits / 4000;
+  };
+
   it('gets rarer with each one already found', () => {
     // Otherwise the whole map arrives in an afternoon and the discovery is a
     // formality rather than something to chase.
-    const epic = t.tierById('epic');
-    const rate = (roads) => {
-      let hits = 0;
-      for (let i = 0; i < 4000; i++) {
-        const r = mulberryish(i);
-        if (t.findRoad(epic, { roads }, r)) hits++;
-      }
-      return hits / 4000;
-    };
-    expect(rate(['reef'])).toBeLessThan(rate([]));
+    expect(findRate(['reef'])).toBeLessThan(findRate([]));
+  });
+
+  it('STOPS GETTING RARER, or the last road on a long map is unreachable', () => {
+    /**
+     * The chance is divided by how many roads are already known, and that was a
+     * fine shape while there were three to find. With eleven it is not: the
+     * eleventh would come up on about 3% of Great Voyages, which is one find
+     * per month of daily play — and because the grand roads are gated on the
+     * ordinary ones being COMPLETE, that last 3% road is also the wall in front
+     * of every road behind it.
+     *
+     * So the divisor stops growing at FIND_TAPER. Asserted as a FLOOR on the
+     * rate rather than as "the divisor is capped", because the divisor is an
+     * implementation detail and the thing that matters is whether somebody who
+     * has found most of the map can still find the rest of it.
+     *
+     * Sabotage: take the Math.min back out of findRoad and the near-complete
+     * rate collapses to a third of the floor.
+     */
+    const ordinary = t.FINDABLE_TIERS.filter(id => !t.GRAND_TIERS.includes(id));
+    expect(ordinary.length, 'the taper only matters on a long map')
+      .toBeGreaterThan(t.FIND_TAPER + 1);
+
+    const atTaper = findRate(ordinary.slice(0, t.FIND_TAPER));
+    const nearlyDone = findRate(ordinary.slice(0, ordinary.length - 1));
+    expect(nearlyDone, 'the rate kept dropping past the taper')
+      .toBeGreaterThanOrEqual(atTaper * 0.9);
+
+    // And a floor in absolute terms too, so "it stopped dropping" cannot be
+    // satisfied by it having already dropped to nothing: better than one trip
+    // in fifteen, on the road that looks hardest for it.
+    expect(nearlyDone, 'the last road on the map is effectively unreachable')
+      .toBeGreaterThan(1 / 15);
   });
 
   it('MOVES NO ORDINARY CEILING, which is why they fit between the old roads', () => {
@@ -1271,10 +1315,49 @@ describe('finding new roads', () => {
     expect(sawGrand, 'the grand roads can never be found at all').toBe(true);
   });
 
-  it('THE RULES KNOW EVERY ROAD, or starting one would be refused', () => {
+  it('THE RULES KNOW EVERY ROAD, AND KNOW IT IN ONE PLACE', () => {
+    /**
+     * ── WHAT THIS REPLACED, BECAUSE IT IS THE WHOLE POINT OF THE CASE ───────
+     *
+     * The old version asserted that firestore.rules CONTAINED the string
+     * `'reef'` somewhere. It did — in the quest-start clause. It was missing
+     * from the battle-receipt clause, which carried a hand-written list of its
+     * own that still read ['short','day','long','epic'] three roads later, so
+     * every robbery on the Reef Run, the Trade Winds and the Deep was refused
+     * by the server.
+     *
+     * And a refused receipt MINTS COINS. The spoils land on the winner's own
+     * document under their own ceiling; the receipt is the thing that bills the
+     * loser (`unsettledFor` is what his "what do I owe" query matches); and
+     * recordBattle swallows a refusal on purpose, so that a failed receipt
+     * cannot cost a winner a haul they earned. Winner paid, loser never
+     * charged, on three of the seven roads a battle can happen on.
+     *
+     * So "the id appears in the file" is not the assertion. The assertion is
+     * that there is ONE list, that it matches the catalogue exactly, and that
+     * both clauses go through it — because a second list is how this happened.
+     */
     const rules = fs.readFileSync('firestore.rules', 'utf8');
-    for (const q of t.QUEST_TIERS) {
-      expect(rules, `${q.id} is not a tier the rules allow`).toContain(`'${q.id}'`);
+    const body = /function turtleRoads\(\)[\s\S]*?\n {4}\}/.exec(rules);
+    expect(body, 'firestore.rules has no turtleRoads() list').toBeTruthy();
+    const ids = [...body[0].matchAll(/'([a-z]+)'/g)].map(m => m[1]);
+    expect(ids, 'the rules list and QUEST_TIERS have drifted apart')
+      .toEqual(t.QUEST_TIERS.map(q => q.id));
+
+    // Both clauses call it, and NEITHER carries a list of road ids of its own.
+    // The second half is what a `toContain` check can never do: a clause that
+    // calls turtleRoads() AND keeps its old literal beside it would read as
+    // fixed while still refusing whatever the literal left out.
+    for (const fn of ['isTurtleQuestStart', 'battles']) {
+      const from = rules.indexOf(fn === 'battles' ? 'match /battles/' : `function ${fn}(`);
+      expect(from, `${fn} is not in firestore.rules`).toBeGreaterThan(-1);
+      const clause = rules.slice(from, rules.indexOf('\n    }', from));
+      expect(clause, `${fn} does not use the shared road list`)
+        .toContain("'') in turtleRoads()");
+      for (const q of t.QUEST_TIERS) {
+        expect(clause, `${fn} still carries '${q.id}' as a literal of its own`)
+          .not.toContain(`'${q.id}'`);
+      }
     }
   });
 });

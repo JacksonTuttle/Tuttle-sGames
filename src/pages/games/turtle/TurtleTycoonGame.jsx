@@ -3,7 +3,7 @@
  *
  * Three states, and the screen is really just deciding which one you are in:
  *   no turtle   the hatchery — name him, paint him, and the guided first run
- *   at home     satchel filling, three quests on the board, upgrades
+ *   at home     satchel filling, a hand of quests on the board, upgrades
  *   away        a timer, and nothing to do but wait
  *
  * All the numbers live in utils/turtle.js. This file renders them and calls
