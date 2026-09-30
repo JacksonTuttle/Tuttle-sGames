@@ -30,7 +30,7 @@
  * read at each.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, cleanup, act } from '@testing-library/react';
+import { render, cleanup, act, fireEvent } from '@testing-library/react';
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } }));
 
@@ -134,3 +134,76 @@ describe('Close the ring says what is actually happening', () => {
     expect(say()).toBe('Ready...');
   });
 });
+
+/**
+ * ── "CAN WE MAKE IT KNOWN WHAT THE USER CLICKS?" ────────────────────────────
+ *
+ * Memory chain is six identical links. A correct tap changed nothing on the
+ * tile — the only sign a press had landed was the "N to go" counter above,
+ * which is not where anybody is looking while pointing at a tile. So you could
+ * not tell a tap that missed from a tap that worked, or which link you hit.
+ */
+describe('Memory chain shows what was pressed', () => {
+  /**
+   * PINNED TO ONE TILE, and that is what makes the repeat case real.
+   *
+   * memoryChain turns each roll into a tile, so Math.random fixed at 0.5 gives
+   * a sequence that is the same link over and over — which is the ordinary
+   * play this is about: a chain repeats tiles, and pressing the same one twice
+   * in a row is a CORRECT answer, not a mistake. Without pinning it, the
+   * second press landed on a trial the first press had already lost, and the
+   * case passed or failed on the luck of the draw.
+   */
+  const play = async (roll = 0.5) => {
+    const seen = [];
+    vi.spyOn(Math, 'random').mockReturnValue(roll);
+    render(<Trial id="chain" hardness={4} ctx={CTX} onDone={(h) => seen.push(h)} />);
+    // Let the sequence play itself out, then it hands over to the player.
+    await tick(12000);
+    return seen;
+  };
+  /** The tile that sequence is made of, read from the model rather than
+   *  guessed — a changed tile count would otherwise silently aim this at the
+   *  wrong button. */
+  const RIGHT = Math.floor(0.5 * 6);
+  const cells = () => [...document.querySelectorAll('.tt-trial-cell')];
+  const pressedNow = () => cells().findIndex(c => c.className.includes('pressed'));
+
+  it('LIGHTS THE TILE THE PLAYER PRESSED', async () => {
+    await play();
+    expect(cells().length, 'the chain never handed over to the player').toBe(6);
+    await act(async () => { fireEvent.pointerDown(cells()[0]); });
+    expect(pressedNow(), 'nothing showed which link was pressed').toBe(0);
+  });
+
+  it('AND LIGHTS IT AGAIN WHEN THE SAME TILE IS PRESSED TWICE', async () => {
+    /**
+     * The case a naive fix misses, and the reason the state carries a counter.
+     * A sequence repeats tiles, so pressing the same one twice in a row is
+     * ordinary play — and `setPressed(i)` with the value it already holds is a
+     * no-op in React, so the second press would light nothing at all. That is
+     * precisely the press a player most needs confirmed.
+     *
+     * Driven by pressing one tile, letting the flash expire, and pressing the
+     * same tile again. Whether the taps are right or wrong does not matter:
+     * the flash is shown before the answer is judged, on purpose, so a wrong
+     * tap still shows what was hit.
+     */
+    await play();
+    await act(async () => { fireEvent.pointerDown(cells()[RIGHT]); });
+    expect(pressedNow()).toBe(RIGHT);
+    await tick(400);
+    expect(pressedNow(), 'the flash never cleared').toBe(-1);
+    await act(async () => { fireEvent.pointerDown(cells()[RIGHT]); });
+    expect(pressedNow(), 'the same tile pressed twice lit only once').toBe(RIGHT);
+  });
+
+  it('CLEARS, so the flash means THIS press and not the last one', async () => {
+    await play();
+    await act(async () => { fireEvent.pointerDown(cells()[1]); });
+    expect(pressedNow()).toBe(1);
+    await tick(400);
+    expect(pressedNow(), 'the tile stayed lit and stopped meaning anything').toBe(-1);
+  });
+});
+

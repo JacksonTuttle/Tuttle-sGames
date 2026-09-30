@@ -8,8 +8,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { crabField } from '../../../../utils/turtle/escapeTrials';
 import { useReady } from './useReady';
+import { useLatest } from './useLatest';
 
 export default function Crabs({ hardness, onDone }) {
+  // The parent redraws on a one-second timer, so onDone is a new function
+  // every second. Held by identity here, the clock below is never restarted
+  // by a render that had nothing to do with this trial. See useLatest.
+  const done = useLatest(onDone);
   const [f] = useState(() => crabField(hardness));
   // Laid out once: a field reshuffled mid-trial would move a fish out from
   // under a finger already on its way down.
@@ -31,21 +36,23 @@ export default function Crabs({ hardness, onDone }) {
   const doneRef = useRef(false);
 
   useEffect(() => {
-    if (!ready) return undefined;
+    // doneRef as well: a judged trial must not restart its clock on a later
+    // render. See useLatest for the bug this whole guard belongs to.
+    if (!ready || doneRef.current) return undefined;
     const t = setTimeout(() => {
       if (doneRef.current) return;
       doneRef.current = true;
-      onDone(false);          // ran out of time with fish still swimming
+      done(false);          // ran out of time with fish still swimming
     }, f.ms);
     return () => clearTimeout(t);
-  }, [ready, f.ms, onDone]);
+  }, [ready, f.ms, done]);
 
   const tap = (i) => {
     if (doneRef.current || !ready || caught.includes(i)) return;
-    if (field[i] === 'crab') { doneRef.current = true; onDone(false); return; }
+    if (field[i] === 'crab') { doneRef.current = true; done(false); return; }
     const next = [...caught, i];
     setCaught(next);
-    if (next.length >= f.fish) { doneRef.current = true; onDone(true); }
+    if (next.length >= f.fish) { doneRef.current = true; done(true); }
   };
 
   return (

@@ -9,8 +9,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { currentRun, rockTopPct, ROCK_CROSS } from '../../../../utils/turtle/escapeTrials';
 import { useReady } from './useReady';
+import { useLatest } from './useLatest';
 
 export default function Current({ hardness, onDone }) {
+  // The parent redraws on a one-second timer, so onDone is a new function
+  // every second. Held by identity here, the clock below is never restarted
+  // by a render that had nothing to do with this trial. See useLatest.
+  const done = useLatest(onDone);
   const [run] = useState(() => currentRun(hardness));
   // The gaps are laid out once, up front - the same rule the lockpick's target
   // follows, for the same reason.
@@ -34,14 +39,18 @@ export default function Current({ hardness, onDone }) {
   const passedRef = useRef(0);
 
   useEffect(() => {
-    if (!ready) return undefined;
+    // doneRef as well as ready: a trial that has already been judged must not
+    // start its rocks up again on a later render. Without it a lost run kept
+    // rolling rows behind the verdict for ever, because passedRef is not reset
+    // so nothing was ever judged a second time either.
+    if (!ready || doneRef.current) return undefined;
     startRef.current = performance.now();
     const step = () => {
       const elapsed = (performance.now() - startRef.current) / 1000;
       const travelled = elapsed * run.speed;
       const idx = Math.floor(travelled);
       if (idx >= run.rocks) {
-        if (!doneRef.current) { doneRef.current = true; onDone(true); }
+        if (!doneRef.current) { doneRef.current = true; done(true); }
         return;
       }
       // The moment a rock row crosses him: judged once per row, on the way
@@ -57,7 +66,7 @@ export default function Current({ hardness, onDone }) {
           const lo = gaps[idx];
           const inGap = xRef.current >= lo && xRef.current <= lo + run.gap;
           passedRef.current = idx + 1;
-          if (!inGap) { doneRef.current = true; onDone(false); return; }
+          if (!inGap) { doneRef.current = true; done(false); return; }
         }
       }
       // `top`, NOT `transform: translateY(%)`. A percentage in a transform is
@@ -73,7 +82,7 @@ export default function Current({ hardness, onDone }) {
     };
     rafRef.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [ready, run, gaps, onDone]);
+  }, [ready, run, gaps, done]);
 
   // Dragging rather than buttons: a thumb already on the screen can steer
   // without looking for a control, and the stage is the full width.

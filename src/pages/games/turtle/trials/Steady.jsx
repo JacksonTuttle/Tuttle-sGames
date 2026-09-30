@@ -8,8 +8,13 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { steadyBand } from '../../../../utils/turtle/escapeTrials';
+import { useLatest } from './useLatest';
 
 export default function Steady({ hardness, onDone }) {
+  // The parent redraws on a one-second timer, so onDone is a new function
+  // every second. Held by identity here, the clock below is never restarted
+  // by a render that had nothing to do with this trial. See useLatest.
+  const done = useLatest(onDone);
   const [band] = useState(() => steadyBand(hardness, Math.random()));
   const [held, setHeld] = useState(false);
   const fillRef = useRef(null);
@@ -20,7 +25,9 @@ export default function Steady({ hardness, onDone }) {
   // The meter is driven straight onto the node, like the lockpick's needle:
   // sixty re-renders a second is the game being wrong, not a performance nit.
   useEffect(() => {
-    if (!held) return undefined;
+    // doneRef as well: a judged trial must not restart its clock on a later
+    // render. See useLatest for the bug this whole guard belongs to.
+    if (!held || doneRef.current) return undefined;
     startRef.current = performance.now();
     const step = () => {
       const at = Math.min(1, (performance.now() - startRef.current) / band.ms);
@@ -28,14 +35,14 @@ export default function Steady({ hardness, onDone }) {
       // Ran off the end without letting go - that is a miss, and it has to be
       // judged here rather than waiting for a release that may never come.
       if (at >= 1) {
-        if (!doneRef.current) { doneRef.current = true; onDone(false); }
+        if (!doneRef.current) { doneRef.current = true; done(false); }
         return;
       }
       rafRef.current = requestAnimationFrame(step);
     };
     rafRef.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [held, band.ms, onDone]);
+  }, [held, band.ms, done]);
 
   const press = () => { if (!doneRef.current) setHeld(true); };
   const release = () => {
@@ -43,7 +50,7 @@ export default function Steady({ hardness, onDone }) {
     doneRef.current = true;
     cancelAnimationFrame(rafRef.current);
     const at = Math.min(1, (performance.now() - startRef.current) / band.ms);
-    onDone(at >= band.lo && at <= band.hi);
+    done(at >= band.lo && at <= band.hi);
   };
 
   return (

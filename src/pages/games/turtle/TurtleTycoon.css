@@ -965,6 +965,14 @@
    from across the room. */
 .tt-trial-cell.odd { filter: hue-rotate(115deg) saturate(1.5); }
 .tt-trial-cell.lit { background: var(--tt-gold); color: #2a1e0a; }
+/* THE PLAYER'S OWN PRESS, which the memory chain had no sign of at all. Read
+   deliberately differently from `.lit`: gold is the game showing you the
+   sequence, and this is you answering it, so a player mid-recall is never
+   confused about which of the two they are looking at. */
+.tt-trial-cell.pressed {
+  background: rgba(126,222,154,0.55); color: #10240f;
+  border-color: #7ede9a; transform: scale(0.94);
+}
 .tt-trial-cell.gone { opacity: 0.25; }
 
 .tt-trial-bubbles {

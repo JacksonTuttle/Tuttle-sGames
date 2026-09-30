@@ -9,6 +9,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { ringTiming } from '../../../../utils/turtle/escapeTrials';
 import { useReady } from './useReady';
+import { useLatest } from './useLatest';
 
 /**
  * How big the ring starts, as a multiple of the mark.
@@ -21,6 +22,10 @@ import { useReady } from './useReady';
 const START_SCALE = 3;
 
 export default function Ring({ hardness, onDone }) {
+  // The parent redraws on a one-second timer, so onDone is a new function
+  // every second. Held by identity here, the clock below is never restarted
+  // by a render that had nothing to do with this trial. See useLatest.
+  const done = useLatest(onDone);
   const [t] = useState(() => ringTiming(hardness));
   const ready = useReady();
   /**
@@ -45,7 +50,9 @@ export default function Ring({ hardness, onDone }) {
   const doneRef = useRef(false);
 
   useEffect(() => {
-    if (!ready) return undefined;
+    // doneRef as well: a judged trial must not restart its clock on a later
+    // render. See useLatest for the bug this whole guard belongs to.
+    if (!ready || doneRef.current) return undefined;
     startRef.current = performance.now();
     const step = () => {
       const at = (performance.now() - startRef.current) / t.ms;
@@ -60,7 +67,7 @@ export default function Ring({ hardness, onDone }) {
         // screen immediately, and wrong anyway: the line's whole job is that
         // it cannot say that when it is not true.
         setLive(false);
-        if (!doneRef.current) { doneRef.current = true; onDone(false); }
+        if (!doneRef.current) { doneRef.current = true; done(false); }
         return;
       }
       if (ringRef.current) {
@@ -76,7 +83,7 @@ export default function Ring({ hardness, onDone }) {
     };
     rafRef.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [ready, t.ms, t.slack, onDone]);
+  }, [ready, t.ms, t.slack, done]);
 
   const tap = () => {
     // Before the beat there is nothing to judge: a tap now is somebody
@@ -85,7 +92,7 @@ export default function Ring({ hardness, onDone }) {
     doneRef.current = true;
     cancelAnimationFrame(rafRef.current);
     const at = (performance.now() - startRef.current) / t.ms;
-    onDone(Math.abs(at - 1) <= t.slack);
+    done(Math.abs(at - 1) <= t.slack);
   };
 
   return (

@@ -8,8 +8,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { mashTarget } from '../../../../utils/turtle/escapeTrials';
 import { useReady } from './useReady';
+import { useLatest } from './useLatest';
 
 export default function Mash({ hardness, onDone }) {
+  // The parent redraws on a one-second timer, so onDone is a new function
+  // every second. Held by identity here, the clock below is never restarted
+  // by a render that had nothing to do with this trial. See useLatest.
+  const done = useLatest(onDone);
   const [target] = useState(() => mashTarget(hardness));
   const [taps, setTaps] = useState(0);
   // Three seconds is generous, but it still should not be spent reading.
@@ -19,20 +24,22 @@ export default function Mash({ hardness, onDone }) {
   const doneRef = useRef(false);
 
   useEffect(() => {
-    if (!ready) return undefined;
+    // doneRef as well: a judged trial must not restart its clock on a later
+    // render. See useLatest for the bug this whole guard belongs to.
+    if (!ready || doneRef.current) return undefined;
     const t = setTimeout(() => {
       if (doneRef.current) return;
       doneRef.current = true;
-      onDone(false);
+      done(false);
     }, target.ms);
     return () => clearTimeout(t);
-  }, [ready, target.ms, onDone]);
+  }, [ready, target.ms, done]);
 
   const hit = () => {
     if (doneRef.current || !ready) return;
     const next = taps + 1;
     setTaps(next);
-    if (next >= target.taps) { doneRef.current = true; onDone(true); }
+    if (next >= target.taps) { doneRef.current = true; done(true); }
   };
 
   const pct = Math.min(100, (taps / target.taps) * 100);
