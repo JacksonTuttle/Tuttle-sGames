@@ -7,9 +7,13 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { tumblerSpeeds } from '../../../../utils/turtle/escapeTrials';
+import { useReady } from './useReady';
 
 export default function Tumblers({ hardness, onDone }) {
   const [speeds] = useState(() => tumblerSpeeds(hardness));
+  // The first pin reaches the slot in 725ms on a Great Voyage - gone before a
+  // player who was reading the blurb has looked up. See useReady.
+  const ready = useReady();
   const [pin, setPin] = useState(0);
   const barRef = useRef(null);
   const startRef = useRef(0);
@@ -17,7 +21,7 @@ export default function Tumblers({ hardness, onDone }) {
   const doneRef = useRef(false);
 
   useEffect(() => {
-    if (doneRef.current) return undefined;
+    if (doneRef.current || !ready) return undefined;
     startRef.current = performance.now();
     const step = () => {
       const at = ((performance.now() - startRef.current) / 1000) * speeds[pin];
@@ -30,10 +34,10 @@ export default function Tumblers({ hardness, onDone }) {
     };
     rafRef.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [pin, speeds, onDone]);
+  }, [ready, pin, speeds, onDone]);
 
   const tap = () => {
-    if (doneRef.current) return;
+    if (doneRef.current || !ready) return;
     const at = ((performance.now() - startRef.current) / 1000) * speeds[pin];
     // The slot is the bottom fifth. Generous, because there are three of them
     // and a miss on any one ends it.
@@ -45,12 +49,14 @@ export default function Tumblers({ hardness, onDone }) {
 
   return (
     <>
-      <div className="tt-trial-say">Pin {pin + 1} of 3 — catch it in the slot.</div>
+      <div className="tt-trial-say">{ready ? `Pin ${pin + 1} of 3` : 'Ready...'}</div>
       <div className="tt-trial-shaft">
         <div className="tt-trial-slot" />
         <div className="tt-trial-pin" ref={barRef} />
       </div>
-      <button className="tt-btn tt-primary tt-escape-tap" onPointerDown={tap}>Catch</button>
+      <button className="tt-btn tt-primary tt-escape-tap" onPointerDown={tap} disabled={!ready}>
+        Catch
+      </button>
     </>
   );
 }

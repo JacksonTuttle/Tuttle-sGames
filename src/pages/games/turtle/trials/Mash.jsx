@@ -7,25 +7,29 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { mashTarget } from '../../../../utils/turtle/escapeTrials';
+import { useReady } from './useReady';
 
 export default function Mash({ hardness, onDone }) {
   const [target] = useState(() => mashTarget(hardness));
   const [taps, setTaps] = useState(0);
+  // Three seconds is generous, but it still should not be spent reading.
+  const ready = useReady();
   // The verdict is fired from a timer and from a tap, and both must not fire:
   // a ref rather than state because the timeout closes over its own render.
   const doneRef = useRef(false);
 
   useEffect(() => {
+    if (!ready) return undefined;
     const t = setTimeout(() => {
       if (doneRef.current) return;
       doneRef.current = true;
       onDone(false);
     }, target.ms);
     return () => clearTimeout(t);
-  }, [target.ms, onDone]);
+  }, [ready, target.ms, onDone]);
 
   const hit = () => {
-    if (doneRef.current) return;
+    if (doneRef.current || !ready) return;
     const next = taps + 1;
     setTaps(next);
     if (next >= target.taps) { doneRef.current = true; onDone(true); }
@@ -34,11 +38,13 @@ export default function Mash({ hardness, onDone }) {
   const pct = Math.min(100, (taps / target.taps) * 100);
   return (
     <>
-      <div className="tt-trial-say">Heave! {target.taps - taps} more</div>
+      <div className="tt-trial-say">
+        {ready ? `Heave! ${target.taps - taps} more` : 'Ready...'}
+      </div>
       <div className="tt-bar-track tt-trial-mash">
         <div className="tt-trial-fill" style={{ width: `${pct}%` }} />
       </div>
-      <button className="tt-btn tt-primary tt-escape-tap" onPointerDown={hit}>
+      <button className="tt-btn tt-primary tt-escape-tap" onPointerDown={hit} disabled={!ready}>
         Pull!
       </button>
     </>

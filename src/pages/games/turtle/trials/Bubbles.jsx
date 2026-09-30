@@ -8,16 +8,29 @@
  */
 import { useState, useEffect } from 'react';
 import { bubbleCount } from '../../../../utils/turtle/escapeTrials';
+import { useReady } from './useReady';
 
 export default function Bubbles({ hardness, onDone }) {
   const [q] = useState(() => bubbleCount(hardness, Math.random()));
   const [showing, setShowing] = useState(true);
+  // The flash IS the question here, so showing it before the player is
+  // looking does not make the trial hard - it makes it a guess.
+  const ready = useReady();
 
   useEffect(() => {
+    if (!ready) return undefined;
     const t = setTimeout(() => setShowing(false), q.ms);
     return () => clearTimeout(t);
-  }, [q.ms]);
+  }, [ready, q.ms]);
 
+  if (!ready) {
+    return (
+      <>
+        <div className="tt-trial-say">Ready...</div>
+        <div className="tt-trial-bubbles" />
+      </>
+    );
+  }
   if (showing) {
     return (
       <>

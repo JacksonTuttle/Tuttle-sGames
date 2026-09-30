@@ -8,6 +8,7 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { currentRun } from '../../../../utils/turtle/escapeTrials';
+import { useReady } from './useReady';
 
 export default function Current({ hardness, onDone }) {
   const [run] = useState(() => currentRun(hardness));
@@ -22,6 +23,8 @@ export default function Current({ hardness, onDone }) {
   // whenever it likes, and the rocks would jump to a different gap without a
   // frame having passed. The loop below is the only thing that moves it.
   const [row, setRow] = useState(0);
+  // The rocks do not start coming until the player has read what to do.
+  const ready = useReady();
   const stageRef = useRef(null);
   const rowRef = useRef(null);
   const xRef = useRef(0.5);
@@ -31,6 +34,7 @@ export default function Current({ hardness, onDone }) {
   const passedRef = useRef(0);
 
   useEffect(() => {
+    if (!ready) return undefined;
     startRef.current = performance.now();
     const step = () => {
       const elapsed = (performance.now() - startRef.current) / 1000;
@@ -60,7 +64,7 @@ export default function Current({ hardness, onDone }) {
     };
     rafRef.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [run, gaps, onDone]);
+  }, [ready, run, gaps, onDone]);
 
   // Dragging rather than buttons: a thumb already on the screen can steer
   // without looking for a control, and the stage is the full width.
@@ -75,7 +79,7 @@ export default function Current({ hardness, onDone }) {
   const lo = gaps[Math.min(run.rocks - 1, row)] ?? 0.3;
   return (
     <>
-      <div className="tt-trial-say">Slide him through the gaps.</div>
+      <div className="tt-trial-say">{ready ? 'Slide him through!' : 'Ready...'}</div>
       <div className="tt-trial-stage" ref={stageRef}
         onPointerDown={steer} onPointerMove={steer}>
         <div className="tt-trial-rocks" ref={rowRef}>

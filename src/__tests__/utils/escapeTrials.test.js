@@ -209,6 +209,28 @@ describe('each trial gets harder with the band', () => {
     expect(ringTiming(5).slack, 'the hardest ring cannot be hit at all').toBeGreaterThan(0);
   });
 
+  it('BUT NEVER BELOW A WINDOW A HUMAN CAN HIT — the ring felt broken at 50ms', () => {
+    /**
+     * "This one feels broken." The window used to be a FRACTION of a close
+     * that was itself shrinking, so the two multiplied: 50ms either side on a
+     * grand road, which is about the jitter in a deliberate tap on a phone.
+     * That is a coin flip, and a coin flip dressed as a minigame is what this
+     * whole set exists not to be.
+     *
+     * Ninety milliseconds is the floor because it is comfortably above that
+     * jitter; it is asserted in MILLISECONDS because a ratio hides exactly the
+     * multiplication that caused this.
+     */
+    for (let h = 1; h <= 5; h += 1) {
+      const t = ringTiming(h);
+      expect(t.windowMs, `band ${h} window`).toBeGreaterThanOrEqual(90);
+      // And the derived fraction still describes the same window.
+      expect(t.slack * t.ms, `band ${h} fraction`).toBeCloseTo(t.windowMs, 6);
+      // Long enough to SEE it coming, too - the ring is the only warning.
+      expect(t.ms, `band ${h} close`).toBeGreaterThanOrEqual(1400);
+    }
+  });
+
   it('the crab field gets busier and shorter', () => {
     expect(crabField(5).crabs).toBeGreaterThan(crabField(1).crabs);
     expect(crabField(5).ms).toBeLessThan(crabField(1).ms);

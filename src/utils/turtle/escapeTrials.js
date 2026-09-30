@@ -177,9 +177,27 @@ export function bubbleCount(hardness, roll = 0) {
   return { real, options, ms: 1400 - hardness * 120 };
 }
 
-/** The shrinking ring: how fast it closes and how much slack there is. */
+/**
+ * The shrinking ring: how fast it closes, and how much slack there is.
+ *
+ * ── THE WINDOW IS IN MILLISECONDS, NOT IN A FRACTION OF THE CLOSE ───────────
+ *
+ * It used to be a fraction (0.14 - hardness * 0.018) of a close that was
+ * itself getting shorter, so the two shrank together and multiplied: on a
+ * grand road that came out at FIFTY MILLISECONDS either side. Human tap
+ * jitter on a phone is around that on its own, so the hardest ring was not
+ * difficult, it was a coin flip - and a coin flip dressed as a minigame is
+ * the thing this whole set of trials exists not to be.
+ *
+ * So the window is stated in milliseconds and the fraction is derived from
+ * it. 100ms either side at the top is demanding and still a thing a
+ * deliberate tap can hit; `windowMs` is returned as well so a test can hold
+ * the floor rather than checking a ratio.
+ */
 export function ringTiming(hardness) {
-  return { ms: 2200 - hardness * 240, slack: 0.14 - hardness * 0.018 };
+  const ms = 2400 - hardness * 200;         // 2200 down to 1400
+  const windowMs = 200 - hardness * 20;     // 180 down to 100, either side
+  return { ms, windowMs, slack: windowMs / ms };
 }
 
 /** Fish and crabs: how many of each, and how long they stay. */

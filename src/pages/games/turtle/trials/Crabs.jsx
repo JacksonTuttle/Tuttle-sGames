@@ -7,6 +7,7 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { crabField } from '../../../../utils/turtle/escapeTrials';
+import { useReady } from './useReady';
 
 export default function Crabs({ hardness, onDone }) {
   const [f] = useState(() => crabField(hardness));
@@ -24,19 +25,23 @@ export default function Crabs({ hardness, onDone }) {
     return cells;
   });
   const [caught, setCaught] = useState([]);
+  // The clock cannot start while the player is still reading which of these
+  // to leave alone - and on this one that instruction is the whole trial.
+  const ready = useReady();
   const doneRef = useRef(false);
 
   useEffect(() => {
+    if (!ready) return undefined;
     const t = setTimeout(() => {
       if (doneRef.current) return;
       doneRef.current = true;
       onDone(false);          // ran out of time with fish still swimming
     }, f.ms);
     return () => clearTimeout(t);
-  }, [f.ms, onDone]);
+  }, [ready, f.ms, onDone]);
 
   const tap = (i) => {
-    if (doneRef.current || caught.includes(i)) return;
+    if (doneRef.current || !ready || caught.includes(i)) return;
     if (field[i] === 'crab') { doneRef.current = true; onDone(false); return; }
     const next = [...caught, i];
     setCaught(next);
@@ -45,7 +50,9 @@ export default function Crabs({ hardness, onDone }) {
 
   return (
     <>
-      <div className="tt-trial-say">Take the fish. {f.fish - caught.length} left.</div>
+      <div className="tt-trial-say">
+        {ready ? `Take the fish. ${f.fish - caught.length} left.` : 'Ready...'}
+      </div>
       <div className="tt-trial-grid" style={{ '--cols': 4 }}>
         {field.map((kind, i) => (
           <button key={i} className={`tt-trial-cell${caught.includes(i) ? ' gone' : ''}`}
