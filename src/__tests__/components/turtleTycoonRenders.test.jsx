@@ -240,7 +240,10 @@ describe('captured', () => {
     await waitFor(() => expect(screen.getByText('Go and get him')).toBeTruthy());
     fireEvent.click(screen.getByText('Go and get him'));
     await waitFor(() => expect(h.calls).toContainEqual(['attempt']));
-    await waitFor(() => expect(screen.getByText('Pick the lock')).toBeTruthy());
+    // The trial is drawn from the road's band, so WHICH minigame appears is
+    // not fixed any more - what this case is about is that one of them is on
+    // screen by the time the attempt has been recorded.
+    await waitFor(() => expect(document.querySelector('.tt-trial-blurb')).toBeTruthy());
   });
 
   it('honours a spent attempt rather than handing back a second go', async () => {
@@ -262,10 +265,16 @@ describe('captured', () => {
     h.turtle = turtle({ quest: { ...HELD, captured: true } });
     render(<TurtleTycoonGame />);
     fireEvent.click(await screen.findByText('Go and get him'));
-    await waitFor(() => expect(body()).toMatch(/Lock 1 \/ 3/));
+    // "1 / 3" rather than "Lock 1 / 3": the counter now carries the name of
+    // whichever trial was dealt, because with twelve of them a player needs to
+    // be told what they are about to be asked to do.
+    await waitFor(() => expect(body()).toMatch(/1 \/ 3/));
     expect(document.querySelectorAll('.tt-lives b.on').length).toBe(3);
-    expect(document.querySelector('.tt-bar-zone')).toBeTruthy();
-    expect(document.querySelector('.tt-bar-needle')).toBeTruthy();
+    // A blurb and something to interact with, whichever trial came up - the
+    // bar and needle belong to the lockpick alone now.
+    expect(document.querySelector('.tt-trial-blurb')).toBeTruthy();
+    expect(document.querySelector('.tt-escape button, .tt-escape .tt-trial-cell'),
+      'the trial rendered nothing to tap').toBeTruthy();
   });
 });
 

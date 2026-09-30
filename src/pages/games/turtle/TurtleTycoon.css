@@ -928,3 +928,91 @@
   vertical-align: middle;
 }
 .tt-quest-card.tt-grand .tt-risk { color: #ff9db0; font-weight: 800; }
+
+/* ── THE ESCAPE TRIALS ──────────────────────────────────────────────────────
+   Eleven minigames share one frame, so everything here is sized for a 390px
+   phone held one-handed: nothing narrower than a thumb (44px), nothing that
+   needs two hands, and no layout that changes height between trials — a stage
+   that grows when the next trial arrives shifts the button out from under a
+   finger already on its way down. */
+.tt-trial-blurb {
+  font-size: 0.82rem; opacity: 0.75; text-align: center; margin: -2px 0 2px;
+}
+.tt-trial-say {
+  font-size: 0.95rem; font-weight: 700; text-align: center; min-height: 1.3em;
+}
+.tt-trial-fill {
+  position: absolute; left: 0; top: 0; height: 100%; width: 0;
+  background: linear-gradient(90deg, #c99a3a, var(--tt-gold)); border-radius: 99px;
+}
+.tt-trial-steady { opacity: 0.85; }
+.tt-trial-mash { position: relative; }
+
+/* A grid of taps — shells, fish, links, strands. --cols is set inline because
+   the count is the trial's, not the stylesheet's. */
+.tt-trial-grid {
+  display: grid; grid-template-columns: repeat(var(--cols, 3), 1fr);
+  gap: 8px; width: 100%; max-width: 320px; margin: 0 auto;
+}
+.tt-trial-cell {
+  aspect-ratio: 1; min-height: 52px; border-radius: 12px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.18); background: rgba(0,0,0,0.28);
+  color: var(--tt-cream); font-size: 1.5rem; font-weight: 800;
+  display: grid; place-items: center; touch-action: manipulation;
+}
+/* The odd one out is a HUE change rather than a different glyph: a different
+   emoji renders at a different size on some phones, which would give it away
+   from across the room. */
+.tt-trial-cell.odd { filter: hue-rotate(115deg) saturate(1.5); }
+.tt-trial-cell.lit { background: var(--tt-gold); color: #2a1e0a; }
+.tt-trial-cell.gone { opacity: 0.25; }
+
+.tt-trial-bubbles {
+  display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+  font-size: 1.6rem; min-height: 96px; align-items: center;
+}
+.tt-trial-answers { display: flex; gap: 10px; justify-content: center; }
+.tt-trial-answer { min-width: 64px; min-height: 52px; font-size: 1.2rem; }
+
+.tt-trial-ring-stage {
+  position: relative; height: 150px; display: grid; place-items: center;
+}
+.tt-trial-mark {
+  width: 46px; height: 46px; border-radius: 50%;
+  border: 3px solid var(--tt-gold); opacity: 0.85;
+}
+.tt-trial-ring {
+  position: absolute; width: 46px; height: 46px; border-radius: 50%;
+  border: 3px solid #7ede9a; will-change: transform;
+}
+
+.tt-trial-shaft {
+  position: relative; height: 150px; width: 76px; margin: 0 auto;
+  border-radius: 12px; background: rgba(0,0,0,0.3);
+  border: 1px solid rgba(255,255,255,0.15); overflow: hidden;
+}
+.tt-trial-slot {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 22%;
+  background: rgba(126,222,154,0.25); border-top: 2px solid #7ede9a;
+}
+.tt-trial-pin {
+  position: absolute; left: 22%; width: 56%; height: 16px; top: 0;
+  border-radius: 4px; background: linear-gradient(180deg, var(--tt-gold), #c88b3a);
+}
+
+.tt-trial-stage {
+  position: relative; height: 170px; width: 100%; overflow: hidden;
+  border-radius: 12px; background: rgba(0,0,0,0.3);
+  border: 1px solid rgba(255,255,255,0.15); touch-action: none;
+}
+.tt-trial-rocks { position: absolute; left: 0; right: 0; top: 0; height: 26px; }
+.tt-trial-rock {
+  position: absolute; left: 0; top: 0; height: 100%;
+  background: #6b4a2f; border-radius: 0 6px 6px 0;
+}
+.tt-trial-rock-r { left: auto; right: 0; border-radius: 6px 0 0 6px; }
+.tt-trial-swimmer {
+  position: absolute; bottom: 10px; font-size: 1.7rem;
+  transform: translateX(-50%); pointer-events: none;
+}
+.tt-trial-dodge { display: grid; place-items: center; min-height: 88px; font-size: 2.6rem; }

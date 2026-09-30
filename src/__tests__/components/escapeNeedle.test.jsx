@@ -40,10 +40,33 @@ vi.mock('firebase/firestore', () => ({
   arrayUnion: (...v) => v,
 }));
 
-const { default: EscapeGame } = await import('../../pages/games/turtle/EscapeGame');
+/**
+ * RENDERED AS THE TRIAL, NOT THE SHELL. The needle moved to trials/Lockpick
+ * when ten more minigames arrived: the shell now deals three trials at random
+ * from the road's band, so rendering it here would test the needle only on the
+ * runs where a lockpick happened to come up. Every assertion below is about
+ * the needle, so the needle is what it mounts.
+ */
+const { default: Lockpick } = await import('../../pages/games/turtle/trials/Lockpick');
 const {
   escapeZone, escapeZoneAt, escapeSpeed, ESCAPE_MARGIN, ESCAPE_LOCKS, ESCAPE_LIVES, MAX_RANK,
 } = await import('../../utils/turtle/turtle');
+
+/** What the shell hands a trial: the turtle's Shell rank, its gear and the
+ *  road's lock scale. TURTLE below is kept for the cases that still want one. */
+const CTX = { shell: 4, equipped: undefined, lockScale: undefined, lockIndex: 0 };
+
+/**
+ * THE VERDICTS, WHICH ARE NOW WHAT A TRIAL IS RESPONSIBLE FOR.
+ *
+ * These cases used to read the SHELL - "Lock 2", the row of hearts - because
+ * the needle and the scoreboard were one component. Split apart, the lockpick
+ * reports one thing and one thing only: onDone(true) or onDone(false). Reading
+ * the callback is both a smaller claim and a truer one; the shell's own
+ * counting is covered where the shell is.
+ */
+let verdicts;
+const render1 = () => render(<Lockpick ctx={CTX} onDone={(hit) => verdicts.push(hit)} />);
 
 const TURTLE = {
   name: 'Shelly', color: 'moss', pattern: 'plates',
@@ -56,6 +79,7 @@ const TURTLE = {
 // StrictMode case below.
 let pending, nextId, clock;
 beforeEach(() => {
+  verdicts = [];
   pending = new Map();
   nextId = 1;
   clock = 0;
@@ -88,7 +112,6 @@ function drawnZone() {
 }
 
 /** Lives still showing. */
-const lives = () => document.querySelectorAll('.tt-lives b.on').length;
 
 /** Run frames until the needle satisfies `pred`, at a fine step so it can be
  *  parked precisely. Returns false if it never got there. */
@@ -141,7 +164,7 @@ function sweep(frames, stepMs = 64) {
 describe('the needle sweeps', () => {
   it('MOVES AT ALL — it does not sit at the left edge', () => {
     // The reported symptom, stated as plainly as it was reported.
-    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    render(<Lockpick ctx={CTX} onDone={() => {}} />);
     expect(needle(), 'no needle in the bar').toBeTruthy();
     const trace = sweep(10);
     expect(Math.max(...trace), 'the needle never left the left edge').toBeGreaterThan(0.1);
@@ -152,7 +175,7 @@ describe('the needle sweeps', () => {
     // and stops is as unplayable as one that never moves, and the target zone
     // is in the MIDDLE — so a sweep that dies early can still look like it is
     // working while making the game impossible to lose.
-    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    render(<Lockpick ctx={CTX} onDone={() => {}} />);
     const trace = sweep(60);
     const peak = Math.max(...trace);
     expect(peak, 'never reached the far end').toBeGreaterThan(0.95);
@@ -162,7 +185,7 @@ describe('the needle sweeps', () => {
   });
 
   it('crosses the middle, where the target zone is', () => {
-    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    render(<Lockpick ctx={CTX} onDone={() => {}} />);
     const trace = sweep(60);
     expect(trace.some((p) => p > 0.4 && p < 0.6), 'never passed through the zone').toBe(true);
   });
@@ -174,7 +197,7 @@ describe('the needle sweeps', () => {
     // this file exists for.
     render(
       <StrictMode>
-        <EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />
+        <Lockpick ctx={CTX} onDone={() => {}} />
       </StrictMode>,
     );
     const trace = sweep(10);
@@ -184,7 +207,7 @@ describe('the needle sweeps', () => {
   it('stops when the component goes away', () => {
     // The other direction: a loop that outlives its node writes to a detached
     // element forever.
-    const { unmount } = render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    const { unmount } = render(<Lockpick ctx={CTX} onDone={() => {}} />);
     sweep(5);
     unmount();
     sweep(5);
@@ -272,19 +295,18 @@ describe('the green you see is the green you are judged against', () => {
   // scoring against a different one would read to a player as the game
   // cheating — and with the haul on the line, it would be.
   it('COUNTS A TAP INSIDE THE DRAWN GREEN AS A HIT', () => {
-    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    render1();
     const z = drawnZone();
     const mid = (z.lo + z.hi) / 2;
 
     expect(sweepUntil((p) => p !== null && Math.abs(p - mid) < z.width / 4)).toBe(true);
     fireEvent.click(screen.getByText('Pick the lock'));
 
-    expect(document.body.textContent).toMatch(/Lock 2/);
-    expect(lives()).toBe(ESCAPE_LIVES);
+    expect(verdicts, 'a tap dead centre of the green was not a hit').toEqual([true]);
   });
 
   it('COUNTS A TAP OUTSIDE IT AS A MISS', () => {
-    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    render1();
     const z = drawnZone();
     // Somewhere the green demonstrably is not, on whichever side has room.
     const target = z.lo > 0.3 ? z.lo / 2 : (z.hi + 1) / 2;
@@ -292,8 +314,7 @@ describe('the green you see is the green you are judged against', () => {
     expect(sweepUntil((p) => p !== null && Math.abs(p - target) < 0.03)).toBe(true);
     fireEvent.click(screen.getByText('Pick the lock'));
 
-    expect(document.body.textContent).toMatch(/Lock 1/);
-    expect(lives()).toBe(ESCAPE_LIVES - 1);
+    expect(verdicts, 'a tap well outside the green was not a miss').toEqual([false]);
   });
 
   it('JUDGES THE PRESS, NOT THE RELEASE — the bug players reported', () => {
@@ -305,7 +326,7 @@ describe('the green you see is the green you are judged against', () => {
     // a player pressing dead centre was routinely judged after the needle had
     // left. Every test in this file fired a bare click, which in jsdom is
     // instantaneous, so none of them could see it.
-    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    render1();
     const z = drawnZone();
     const mid = (z.lo + z.hi) / 2;
     expect(sweepUntil((p) => p !== null && Math.abs(p - mid) < z.width / 8)).toBe(true);
@@ -317,34 +338,31 @@ describe('the green you see is the green you are judged against', () => {
     const windowMs = (z.width / escapeSpeed(0)) * 1000;
     pressAndRelease(screen.getByText('Pick the lock'), Math.ceil(windowMs * 1.5));
 
-    expect(document.body.textContent, 'a press dead centre of the green was scored a miss')
-      .toMatch(/Lock 2/);
-    expect(lives()).toBe(ESCAPE_LIVES);
+    expect(verdicts, 'a press dead centre of the green was scored a miss').toEqual([true]);
   });
 
   it('DOES NOT SCORE THE SAME TAP TWICE', () => {
     // The click still fires after the press. If both were judged, one tap
     // would spend two locks — or two lives.
-    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    render1();
     const z = drawnZone();
     const target = z.lo > 0.3 ? z.lo / 2 : (z.hi + 1) / 2;
     expect(sweepUntil((p) => p !== null && Math.abs(p - target) < 0.03)).toBe(true);
 
     pressAndRelease(screen.getByText('Pick the lock'), 60);
-    expect(lives(), 'one tap cost two lives').toBe(ESCAPE_LIVES - 1);
+    expect(verdicts, 'one tap was judged twice').toEqual([false]);
   });
 
   it('STILL WORKS FROM THE KEYBOARD, which has no press to judge', () => {
     // A click with no pointer event before it is somebody on a keyboard. If
     // the duplicate guard swallowed those, the minigame would be unplayable
     // without a touchscreen.
-    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    render1();
     const z = drawnZone();
     const mid = (z.lo + z.hi) / 2;
     expect(sweepUntil((p) => p !== null && Math.abs(p - mid) < z.width / 8)).toBe(true);
     fireEvent.click(screen.getByText('Pick the lock'));
-    expect(document.body.textContent, 'a keyboard tap did nothing at all')
-      .toMatch(/Lock 2/);
+    expect(verdicts, 'a keyboard tap did nothing at all').toEqual([true]);
   });
 
   it('READS THE NEEDLE AT THE TAP, not where the last frame left it', () => {
@@ -353,7 +371,7 @@ describe('the green you see is the green you are judged against', () => {
     // the needle just short of the green, let real time pass WITHOUT running a
     // frame, and press: the needle has moved into the zone even though nothing
     // has been drawn yet.
-    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    render1();
     const z = drawnZone();
     // Just outside the near edge, travelling towards it.
     const reached = sweepUntil((p, prev) => {
@@ -366,14 +384,16 @@ describe('the green you see is the green you are judged against', () => {
     // No frames run — only the clock moves, as it does between two frames.
     clock += 40;
     fireEvent.pointerDown(screen.getByText('Pick the lock'));
-    const moved = document.body.textContent.match(/Lock 2/) || lives() === ESCAPE_LIVES;
-    expect(moved, 'the tap was judged against a stale frame').toBeTruthy();
+    // The needle has travelled into the green in those 40ms even though no
+    // frame has drawn it there. Judged against the last frame it is a miss;
+    // judged against the clock it is a hit, and the hit is the honest answer.
+    expect(verdicts, 'the tap was judged against a stale frame').toEqual([true]);
   });
 
   it('does not move the target out from under a lock in progress', () => {
     // The zone is rolled once and held. Re-rolling it on a re-render would
     // move the green after you had committed to a tap.
-    render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+    render(<Lockpick ctx={CTX} onDone={() => {}} />);
     const first = drawnZone();
     sweep(20);
     expect(drawnZone()).toEqual(first);
@@ -383,7 +403,7 @@ describe('the green you see is the green you are judged against', () => {
     // Three locks in the same place would be the old game with extra steps.
     const seen = new Set();
     for (let attempt = 0; attempt < 12; attempt += 1) {
-      render(<EscapeGame turtle={TURTLE} onFinish={() => {}} onGiveUp={() => {}} />);
+      render(<Lockpick ctx={CTX} onDone={() => {}} />);
       seen.add(drawnZone().lo.toFixed(3));
       cleanup();
     }

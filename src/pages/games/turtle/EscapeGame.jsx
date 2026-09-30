@@ -1,30 +1,38 @@
 /**
- * EscapeGame — three locks, three lives, one attempt.
+ * EscapeGame — three trials, three lives, one attempt.
  *
- * A needle sweeps across a bar; tap while it is in the green and a lock
- * springs. The zone shrinks and the needle quickens with each lock, and a miss
- * costs a life. Open all three and he is free, and what that pays depends on
- * how cleanly you did it — see escapeReward.
+ * This file is the SHELL: it owns the lives, which trial you are on, the
+ * verdict and the two screens either side. The trials themselves live in
+ * ./trials, one file each, and all eleven talk to this through one prop —
+ * `onDone(hit)`.
  *
- * WHY A TIMING BAR. It had to be playable one-handed in under half a minute by
- * somebody who has just woken up and found their turtle in a net, and it had
- * to be SKILL — a coin flip dressed as a minigame makes a big win feel
- * unearned and a loss feel arbitrary. It is also the swing meter from Golf in
- * spirit, so it is a shape half the players here already know.
+ * ── WHY ELEVEN ──────────────────────────────────────────────────────────────
  *
- * THE NEEDLE IS DRIVEN IMPERATIVELY, on purpose. A 60fps position in React
- * state re-renders the whole screen sixty times a second and drops frames on
- * an older phone, which in a game about tapping at the right moment is not a
- * performance nit — it is the game being wrong. The same pattern the golf
- * power bar and swing meter use: rAF writes a transform straight to the node,
- * and React only ever hears about the outcome of a tap.
+ * "People are getting way too used to the same pick the lock game." The
+ * lockpick was the only thing between a capture and the biggest payout in the
+ * turtle game, and a minigame you have solved is a loading screen with a
+ * button on it. Three are drawn per capture now, never the same one twice, and
+ * WHICH three depends on the road — see escapeTrials.js for the bands and why
+ * they are read off `risk` rather than a list of road ids.
+ *
+ * NONE OF THIS MOVES A COIN. Every trial still ends in the same "did you
+ * fumble it" the grade has always been computed from, so escapeReward,
+ * ESCAPE_GRADE and every rules ceiling are untouched.
+ *
+ * WHAT THE TRIALS HAVE IN COMMON, and it is worth stating because it is the
+ * thing a twelfth would have to honour: each one is playable one-handed, each
+ * ends in under about five seconds, each judges on PRESS rather than release
+ * where timing is involved, and each lays its puzzle out ONCE up front — a
+ * target regenerated between being drawn and being judged scores the player
+ * against something they were never shown.
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Turtle from '../../../components/Turtle';
 import {
-  ESCAPE_LOCKS, ESCAPE_LIVES, ESCAPE_MULT, escapeZoneAt, escapeSpeed, escapeReward,
-  advanceNeedle, ranks, tierById,
+  ESCAPE_LOCKS, ESCAPE_LIVES, ESCAPE_MULT, escapeReward, ranks, tierById,
 } from '../../../utils/turtle/turtle';
+import { pickTrials, trialById } from '../../../utils/turtle/escapeTrials';
+import Trial from './trials';
 import './TurtleTycoon.css';
 import { num as n } from '../../../utils/format';
 
@@ -34,139 +42,55 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp, equipped }) {
   const tier = tierById(turtle?.quest?.tier);
   const shell = ranks(turtle).shell;
 
-  const [lock, setLock] = useState(0);        // which lock we are on
+  const [lock, setLock] = useState(0);        // which trial we are on
   const [misses, setMisses] = useState(0);
   const [flash, setFlash] = useState(null);   // 'hit' | 'miss', for the shake
   const [done, setDone] = useState(null);     // 'free' | 'lost'
 
-  const needleRef = useRef(null);
-  const posRef = useRef(0);                   // 0..1 across the bar
-  const dirRef = useRef(1);
-  const rafRef = useRef(0);
-  const lastRef = useRef(0);
-  const lockRef = useRef(0);
-  const liveRef = useRef(true);
-
-  // Every lock's target is placed ONCE, up front, and held in a ref.
-  //
-  // It has to be a ref rather than anything recomputed during render, because
-  // two different things read it and they must agree exactly: the div that
-  // draws the green, and the tap that judges whether you were in it. A zone
-  // rerolled between those two is a game that scores you against a target it
-  // did not show you — which is far worse than the easy version this replaces.
-  //
-  // Placing all three at the start (rather than each as it arrives) also means
-  // a re-render can never disturb a lock already in progress.
-  // A lazy state initialiser rather than a ref filled in during render: it runs
-  // exactly once per attempt, which is what this needs, and it keeps the roll
-  // out of the render body — where an impure call is free to be re-run at any
-  // time React feels like it, and would silently move the target.
-  const [zones] = useState(() => Array.from(
-    { length: ESCAPE_LOCKS },
-    // The grand roads pass a lockScale, which narrows every target. Read off
-    // the tier the same way the reward is, so a road cannot be hard to escape
-    // and cheap to escape from at the same time.
-    (_, i) => escapeZoneAt(i, shell, Math.random(), equipped, tier?.lockScale),
-  ));
-  const zoneOf = (i) => zones[Math.min(i, ESCAPE_LOCKS - 1)];
-  const zone = zoneOf(lock);
-
-  // The sweep. One loop for the whole game — restarted only when the lock
-  // changes, because the speed does.
-  useEffect(() => {
-    lockRef.current = lock;
-    lastRef.current = 0;
-    // Re-arm the liveness latch every time the sweep starts. It is a ref so a
-    // tap can stop the loop from outside, but a latch that is only ever set
-    // false outlives the loop it was meant to stop: React mounts, tears down
-    // and remounts effects (StrictMode does exactly this), the teardown lowers
-    // the flag, and the remounted loop then returns on its first frame
-    // forever. The needle parks at zero and the minigame cannot be played.
-    liveRef.current = true;
-    const step = (t) => {
-      if (!liveRef.current) return;
-      if (!lastRef.current) lastRef.current = t;
-      const dt = Math.min(64, t - lastRef.current) / 1000;   // clamped, so a
-      lastRef.current = t;                                   // backgrounded tab
-      const speed = escapeSpeed(lockRef.current);            // cannot teleport
-      const nx = advanceNeedle(posRef.current, dirRef.current, speed, dt);
-      posRef.current = nx.pos;
-      dirRef.current = nx.dir;
-      if (needleRef.current) {
-        needleRef.current.style.transform = `translateX(${posRef.current * 100}%)`;
-      }
-      rafRef.current = requestAnimationFrame(step);
-    };
-    rafRef.current = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafRef.current);
-  }, [lock]);
-
-  useEffect(() => () => { liveRef.current = false; }, []);
-
-  const stop = useCallback(() => {
-    liveRef.current = false;
-    cancelAnimationFrame(rafRef.current);
-  }, []);
+  /**
+   * THE THREE TRIALS, DRAWN ONCE, IN A LAZY INITIALISER.
+   *
+   * The same rule every trial follows internally, for the same reason: a draw
+   * made during render is free to be re-run whenever React likes, and a
+   * rescue that swapped its second trial half way through would be a game
+   * changing the question after the player had started answering it.
+   *
+   * Read off the road's `risk`, so a harder road deals harder trials.
+   */
+  const [trials] = useState(() =>
+    pickTrials(tier?.risk, [Math.random(), Math.random(), Math.random()]));
+  const trial = trialById(trials[Math.min(lock, trials.length - 1)]);
 
   /**
-   * Where the needle is RIGHT NOW, not where the last frame left it.
+   * ONE VERDICT PER TRIAL, AND THE LATCH THAT MAKES IT ONE.
    *
-   * posRef is written once a frame, so reading it straight gives a position up
-   * to sixteen milliseconds old. Against the hardest lock — where the needle
-   * is inside the green for a hundred and ten milliseconds — that is a seventh
-   * of the whole window handed away for nothing.
+   * Eleven trials means eleven chances to report twice - a timer that fires as
+   * a tap lands, a pointer event followed by its click. Each trial guards its
+   * own, and this guards them all: a second verdict for a lock that has
+   * already been judged is dropped here, where there is one place to look for
+   * it rather than eleven.
    */
-  const posNow = () => {
-    if (!lastRef.current) return posRef.current;
-    // FLOORED AT ZERO as well as capped. The frame loop is stamped with the
-    // clock requestAnimationFrame hands it and this reads the clock directly;
-    // they share an origin in a browser, and anywhere they did not, a negative
-    // gap would run the needle BACKWARDS at the exact moment it is being
-    // judged. Zero just means "wherever the last frame left it", which is the
-    // old behaviour and is never wrong, only slightly stale.
-    const gap = performance.now() - lastRef.current;
-    const dt = Math.max(0, Math.min(64, gap)) / 1000;
-    return advanceNeedle(
-      posRef.current, dirRef.current, escapeSpeed(lockRef.current), dt).pos;
-  };
+  const judged = useRef(-1);
+  useEffect(() => { judged.current = -1; }, [lock, misses]);
 
-  // When a press was last judged, so the click that follows it is ignored.
-  // Kept as a time rather than a boolean: a press that never produces a click
-  // — a finger sliding off the button — would leave a flag stuck true and
-  // silently swallow the next keyboard tap.
-  // Starts at -Infinity rather than 0, and that is not tidiness: a clock that
-  // begins near zero — a freshly loaded page, or any test harness — makes 0
-  // read as "a press just happened", so the first keyboard tap of the attempt
-  // would be swallowed as a duplicate of a press that never occurred.
-  const pressedAt = useRef(-Infinity);
-
-  const tap = () => {
-    if (done) return;
-    const at = posNow();
-    const z = zoneOf(lockRef.current);
-    const hit = at >= z.lo && at <= z.hi;
-
+  const onDone = useCallback((hit) => {
+    if (done || judged.current === lock) return;
+    judged.current = lock;
+    setFlash(hit ? 'hit' : 'miss');
+    setTimeout(() => setFlash(null), 260);
     if (hit) {
       const next = lock + 1;
-      setFlash('hit');
-      setTimeout(() => setFlash(null), 260);
-      if (next >= ESCAPE_LOCKS) { stop(); setDone('free'); onFinish(misses); }
+      if (next >= ESCAPE_LOCKS) { setDone('free'); onFinish(misses); }
       else setLock(next);
       return;
     }
-
     const m = misses + 1;
     setMisses(m);
-    setFlash('miss');
-    setTimeout(() => setFlash(null), 260);
-    if (m >= ESCAPE_LIVES) { stop(); setDone('lost'); onFinish(null); }
-  };
-
-  const onPress = () => { pressedAt.current = performance.now(); tap(); };
-  const onClick = () => {
-    if (performance.now() - pressedAt.current < 700) return;
-    tap();
-  };
+    // A miss costs a life and the SAME trial comes round again, freshly dealt
+    // - which is what it has always done, and what the `key` below makes true
+    // for a trial that holds its own puzzle in state.
+    if (m >= ESCAPE_LIVES) { setDone('lost'); onFinish(null); }
+  }, [done, lock, misses, onFinish]);
 
   if (done) {
     const freed = done === 'free';
@@ -208,7 +132,7 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp, equipped }) {
       </div>
 
       <div className="tt-escape-meta">
-        <span>Lock {lock + 1} / {ESCAPE_LOCKS}</span>
+        <span>{trial.name} — {lock + 1} / {ESCAPE_LOCKS}</span>
         <span className="tt-lives">
           {Array.from({ length: ESCAPE_LIVES }, (_, i) => (
             <b key={i} className={i < ESCAPE_LIVES - misses ? 'on' : ''}>♥</b>
@@ -216,27 +140,21 @@ export default function EscapeGame({ turtle, onFinish, onGiveUp, equipped }) {
         </span>
       </div>
 
-      <div className="tt-bar-track">
-        <div className="tt-bar-zone" style={{ left: `${zone.lo * 100}%`, width: `${zone.width * 100}%` }} />
-        <div className="tt-bar-needle" ref={needleRef} />
-      </div>
+      <div className="tt-trial-blurb">{trial.blurb}</div>
 
-      {/* JUDGED ON PRESS, NOT ON RELEASE, and this is the whole bug report:
-          "people hit the green and it says they didn't".
+      {/* KEYED ON THE TRIAL AND THE MISS COUNT. Each trial holds its own
+          puzzle in state so it cannot be moved under the player mid-attempt -
+          which also means a retry after a miss has to REMOUNT it, or the
+          second go would be the first one's board with the clock already run
+          down. The key is what deals a fresh one. */}
+      <Trial
+        id={trial.id}
+        key={`${trial.id}-${lock}-${misses}`}
+        hardness={trial.hardness}
+        ctx={{ shell, equipped, lockScale: tier?.lockScale, lockIndex: lock }}
+        onDone={onDone}
+      />
 
-          A click fires when the finger comes UP. A deliberate tap on a phone
-          holds for something between eighty and two hundred milliseconds, and
-          on the third lock the needle is inside the green for a hundred and
-          ten — so a player pressing dead centre was routinely judged after the
-          needle had already left. The press is the moment they meant.
-
-          The click handler stays for the keyboard, which has no pointer event
-          at all, and ignores anything that follows a press it already
-          judged. */}
-      <button className="tt-btn tt-primary tt-escape-tap"
-        onPointerDown={onPress} onClick={onClick}>
-        Pick the lock
-      </button>
       <button className="tt-btn tt-give-up" onClick={onGiveUp}>
         Give up — he comes home with nothing
       </button>

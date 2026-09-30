@@ -1,0 +1,252 @@
+/**
+ * escapeTrials.test.js — which minigame a road deals, and how hard it is.
+ *
+ * "People are getting way too used to the same pick the lock game", and then:
+ * "harder roads = harder mini games". Both are claims about the PICKER rather
+ * than about any one trial, so this is where they are pinned. The trials
+ * themselves are components; what can be got wrong without a screen is the
+ * draw, and the draw is what decides whether a Short Trip ever hands somebody
+ * the grand-road trial.
+ */
+import { describe, it, expect } from 'vitest';
+import {
+  TRIALS, TRIAL_IDS, trialById, bandForRisk, pickTrials,
+  mashTarget, oddOneOut, dodgeSide, steadyBand, bubbleCount, ringTiming,
+  crabField, tumblerSpeeds, memoryChain, knotOrder, currentRun,
+} from '../../utils/turtle/escapeTrials';
+import { QUEST_TIERS } from '../../utils/turtle/turtle';
+
+/** Every roll a picker could be handed, coarsely. */
+const rolls = (a, b, c) => [a, b, c];
+
+describe('the set of trials', () => {
+  it('IS TWELVE, WITH NO DUPLICATE IDS', () => {
+    // The ask was "10 more" beside the lockpick; the twelfth is the third
+    // band-1 trial the picker turned out to need - see the case below that
+    // caught an easy road dealing a harder trial than its band.
+    expect(TRIALS).toHaveLength(12);
+    expect(new Set(TRIAL_IDS).size).toBe(12);
+    expect(TRIAL_IDS).toContain('lockpick');
+  });
+
+  it('every trial has a hardness band, a name and a blurb', () => {
+    // The blurb is the only instruction a player gets before a trial they have
+    // never seen, mid-rescue, with the haul on the line. One missing reads as
+    // the game having lost its nerve at exactly the wrong moment.
+    for (const t of TRIALS) {
+      expect(t.hardness, `${t.id} hardness`).toBeGreaterThanOrEqual(1);
+      expect(t.hardness, `${t.id} hardness`).toBeLessThanOrEqual(5);
+      expect(t.name.length, `${t.id} name`).toBeGreaterThan(2);
+      expect(t.blurb.length, `${t.id} blurb`).toBeGreaterThan(10);
+    }
+  });
+
+  it('SPREADS ACROSS THE BANDS, so there is something to pick at every road', () => {
+    // A set that is all band 3 makes bandForRisk decorative: every road would
+    // deal the same three trials and the "harder roads" half of the ask would
+    // be a comment rather than a behaviour.
+    const byBand = {};
+    for (const t of TRIALS) byBand[t.hardness] = (byBand[t.hardness] || 0) + 1;
+    for (let band = 1; band <= 5; band += 1) {
+      expect(byBand[band] || 0, `band ${band} is empty`).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('falls back to a real trial for an id that does not exist', () => {
+    // A rescue must never dead-end on a missing trial: the attempt is already
+    // spent by the time this is read.
+    expect(trialById('no-such-trial')).toBe(TRIALS[0]);
+  });
+});
+
+describe('harder roads, harder trials', () => {
+  it('BANDS EVERY ROAD ON THE BOARD, low to high', () => {
+    const band = (id) => bandForRisk(QUEST_TIERS.find(t => t.id === id).risk);
+    expect(band('short'), 'the gentlest road is not band 1').toBe(1);
+    expect(band('reef')).toBe(1);
+    expect(band('day')).toBe(2);
+    expect(band('epic')).toBe(4);
+    // The grand roads, whose whole design is that being captured should
+    // frighten you.
+    expect(band('odyssey')).toBe(5);
+    expect(band('sunless')).toBe(5);
+    expect(band('leviathan')).toBe(5);
+  });
+
+  it('NEVER RISES AS THE ROAD GETS SAFER', () => {
+    // Read off `risk` rather than a list of ids precisely so this holds for a
+    // road nobody has written yet.
+    const sorted = [...QUEST_TIERS].sort((a, b) => a.risk - b.risk);
+    for (let i = 1; i < sorted.length; i += 1) {
+      expect(bandForRisk(sorted[i].risk), `${sorted[i].id} after ${sorted[i - 1].id}`)
+        .toBeGreaterThanOrEqual(bandForRisk(sorted[i - 1].risk));
+    }
+  });
+
+  it('NEVER DEALS A HARDER TRIAL THAN THE ROAD, on any roll', () => {
+    // The failure that would make an easy road feel broken: a Short Trip
+    // handing somebody Against the Current because band 1 ran out of trials.
+    for (const tier of QUEST_TIERS) {
+      const band = bandForRisk(tier.risk);
+      for (let r = 0; r < 20; r += 1) {
+        const picked = pickTrials(tier.risk, rolls(r / 20, (r * 7 % 20) / 20, (r * 13 % 20) / 20));
+        for (const id of picked) {
+          expect(trialById(id).hardness, `${tier.id} dealt ${id}`).toBeLessThanOrEqual(band);
+        }
+      }
+    }
+  });
+
+  it('WARMS UP: the first trial is never harder than the ones after it', () => {
+    // The lockpick's own zones shrink lock by lock, and three trials of flat
+    // difficulty would have thrown that tension away.
+    for (const tier of QUEST_TIERS) {
+      for (let r = 0; r < 10; r += 1) {
+        const [a, b, c] = pickTrials(tier.risk, rolls(r / 10, (r * 3 % 10) / 10, (r * 7 % 10) / 10))
+          .map(id => trialById(id).hardness);
+        expect(a, `${tier.id} opened harder than it continued`).toBeLessThanOrEqual(Math.max(b, c));
+      }
+    }
+  });
+});
+
+describe('the draw itself', () => {
+  it('IS THREE, AND NEVER THE SAME TRIAL TWICE IN ONE CAPTURE', () => {
+    // The whole complaint was repetition. Drawing independently would repeat
+    // inside a single rescue better than one attempt in five.
+    for (const tier of QUEST_TIERS) {
+      for (let r = 0; r < 25; r += 1) {
+        const picked = pickTrials(tier.risk, rolls((r % 5) / 5, (r % 7) / 7, (r % 11) / 11));
+        expect(picked).toHaveLength(3);
+        expect(new Set(picked).size, `${tier.id} dealt a repeat: ${picked.join(', ')}`).toBe(3);
+      }
+    }
+  });
+
+  it('DEALS DIFFERENT HANDS FOR DIFFERENT ROLLS, or it is one game again', () => {
+    const hands = new Set();
+    for (let r = 0; r < 30; r += 1) {
+      hands.add(pickTrials(1.0, rolls(r / 30, (r * 11 % 30) / 30, (r * 17 % 30) / 30)).join(','));
+    }
+    expect(hands.size, 'every capture on this road deals the same three').toBeGreaterThan(3);
+  });
+
+  it('survives junk rolls rather than dealing nothing', () => {
+    // The caller owns the randomness, so the caller can hand it anything.
+    for (const bad of [[], [null, undefined, NaN], [-1, 2, 99], ['a', 'b', 'c']]) {
+      const picked = pickTrials(1.0, bad);
+      expect(picked).toHaveLength(3);
+      for (const id of picked) expect(TRIAL_IDS).toContain(id);
+    }
+  });
+});
+
+describe('each trial gets harder with the band', () => {
+  /**
+   * One case per trial, all asserting the same direction: band 5 must ask more
+   * than band 1. Without this a trial can be wired into the set at hardness 5
+   * while playing exactly as it does at hardness 1 — which is the quiet way
+   * "harder roads = harder mini games" becomes untrue for one of eleven.
+   */
+  it('the rope wants more taps', () => {
+    expect(mashTarget(5).taps).toBeGreaterThan(mashTarget(1).taps);
+  });
+
+  it('EVERY BAND HAS THREE TRIALS TO DRAW FROM, which is what a capture needs', () => {
+    // Three locks, no repeats. A band with fewer than three distinct trials at
+    // or below it cannot fill a capture without reaching for a harder one -
+    // which is exactly how "short dealt lockpick" happened.
+    for (let band = 1; band <= 5; band += 1) {
+      const pool = TRIALS.filter(t => t.hardness <= band);
+      expect(pool.length, `band ${band} can only draw ${pool.length}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('the trapper looks both ways, and never a third way', () => {
+    expect(dodgeSide(1, 0.2)).toBe('left');
+    expect(dodgeSide(1, 0.8)).toBe('right');
+    for (const roll of [0, 0.5, 0.999999, 1, -1, NaN]) {
+      expect(['left', 'right'], `roll ${roll}`).toContain(dodgeSide(1, roll));
+    }
+  });
+
+  it('the grid gets bigger, and the odd one stays inside it', () => {
+    expect(oddOneOut(5, 0.5).count).toBeGreaterThan(oddOneOut(1, 0.5).count);
+    for (let h = 1; h <= 5; h += 1) {
+      for (const roll of [0, 0.5, 0.999999, 1, 2]) {
+        const { count, odd } = oddOneOut(h, roll);
+        expect(odd, `h${h} roll ${roll}`).toBeGreaterThanOrEqual(0);
+        expect(odd, `h${h} roll ${roll}`).toBeLessThan(count);
+      }
+    }
+  });
+
+  it('the steady band narrows, and never runs off either end', () => {
+    expect(steadyBand(5, 0.5).width).toBeLessThan(steadyBand(1, 0.5).width);
+    for (let h = 1; h <= 5; h += 1) {
+      for (const roll of [0, 0.5, 1]) {
+        const b = steadyBand(h, roll);
+        expect(b.lo, `h${h}`).toBeGreaterThanOrEqual(0);
+        expect(b.hi, `h${h}`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('the bubbles flash for less time, and the answers include the truth', () => {
+    expect(bubbleCount(5, 0.5).ms).toBeLessThan(bubbleCount(1, 0.5).ms);
+    for (let h = 1; h <= 5; h += 1) {
+      for (const roll of [0, 0.3, 0.7, 0.999999]) {
+        const q = bubbleCount(h, roll);
+        expect(q.options, `h${h} roll ${roll}`).toContain(q.real);
+        expect(q.real).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('the ring closes faster and forgives less', () => {
+    expect(ringTiming(5).ms).toBeLessThan(ringTiming(1).ms);
+    expect(ringTiming(5).slack).toBeLessThan(ringTiming(1).slack);
+    expect(ringTiming(5).slack, 'the hardest ring cannot be hit at all').toBeGreaterThan(0);
+  });
+
+  it('the crab field gets busier and shorter', () => {
+    expect(crabField(5).crabs).toBeGreaterThan(crabField(1).crabs);
+    expect(crabField(5).ms).toBeLessThan(crabField(1).ms);
+    expect(crabField(1).fish, 'a field with no fish cannot be won').toBeGreaterThan(0);
+  });
+
+  it('the tumblers fall faster, all three of them', () => {
+    const easy = tumblerSpeeds(1);
+    const hard = tumblerSpeeds(5);
+    expect(hard).toHaveLength(3);
+    hard.forEach((s, i) => expect(s, `pin ${i}`).toBeGreaterThan(easy[i]));
+  });
+
+  it('the chain gets longer, and every link is a real tile', () => {
+    expect(memoryChain(5, [0.5]).length).toBeGreaterThan(memoryChain(1, [0.5]).length);
+    for (let h = 1; h <= 5; h += 1) {
+      for (const tile of memoryChain(h, [0, 0.2, 0.4, 0.6, 0.8, 0.999999, 1, -1])) {
+        expect(tile, `h${h}`).toBeGreaterThanOrEqual(0);
+        expect(tile, `h${h}`).toBeLessThan(6);
+      }
+    }
+  });
+
+  it('the knot gets more strands, and stays a permutation of them', () => {
+    expect(knotOrder(5, [0.5, 0.5, 0.5, 0.5]).length)
+      .toBeGreaterThan(knotOrder(1, [0.5, 0.5, 0.5, 0.5]).length);
+    for (let h = 1; h <= 5; h += 1) {
+      const order = knotOrder(h, [0.1, 0.9, 0.3, 0.7, 0.5, 0.2]);
+      // Every strand exactly once, or the knot cannot be untied at all.
+      expect([...order].sort((a, b) => a - b), `h${h}`)
+        .toEqual(Array.from({ length: order.length }, (_, i) => i));
+    }
+  });
+
+  it('the current runs faster through a narrower gap', () => {
+    expect(currentRun(5).speed).toBeGreaterThan(currentRun(1).speed);
+    expect(currentRun(5).gap).toBeLessThan(currentRun(1).gap);
+    expect(currentRun(5).gap, 'the hardest gap is too narrow to swim through')
+      .toBeGreaterThan(0.15);
+  });
+});
