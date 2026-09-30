@@ -2426,6 +2426,9 @@ describe('the turtle', () => {
   });
 
   describe('the admin test path', () => {
+    // The payout cooldowns are stamps on users/{uid}, not on the turtle, so
+    // the cases about them need to aim at the other document.
+    const updUser = (db, uid, data) => attempt(db, 'users', uid, data);
     // The one deliberate hole in this feature. Every interesting state in the
     // game is hours or days from a fresh turtle, so the screens most likely to
     // be broken are the ones nobody can reach to look at.
@@ -2451,6 +2454,52 @@ describe('the turtle', () => {
     it("refuses it from somebody else's ordinary account, too", async () => {
       await seed('turtles', PLAYER, hatched());
       expect(await upd(as(OTHER), PLAYER, { fortune: 10 })).toBe('denied');
+    });
+
+    it('LETS AN ADMIN CLEAR THE PAYOUT COOLDOWNS on the user document',
+      async () => {
+        /**
+         * "How as an admin can I clear the cooldown?" — asked from a capture
+         * screen showing "He is still counting the last haul, give him 5
+         * hours". The rescue's cooldown is six hours, and it is the second of
+         * the two bounds on the biggest ordinary payout in the game: the
+         * ceiling says how much, `ttEscapeAt` says how often.
+         *
+         * It lives on users/{uid} rather than on the turtle, which is why
+         * every other button on the test panel could not touch it and why the
+         * panel now has one action that writes to the money document. This is
+         * the rule that makes that safe: the admin clause, not the app.
+         */
+        await seed('users', PLAYER, { coins: 100, ttEscapeAt: new Date() });
+        expect(await updUser(as('admin', ADMIN_EMAIL), PLAYER, {
+          ttQuestAt: new Date(0), ttEscapeAt: new Date(0), ttGrandAt: new Date(0),
+          ttBattleAt: new Date(0), ttUpgradeAt: new Date(0),
+        })).toBe('allowed');
+      });
+
+    it('AND REFUSES IT FROM THE PLAYER WHOSE COOLDOWN IT IS', async () => {
+      /**
+       * The half that matters, and it is the whole reason a button for this is
+       * allowed to exist. Backdating your own `ttEscapeAt` would turn a
+       * six-hour limit on a 6,750,000 payout into no limit at all — so the
+       * clause a player's own write has to satisfy pins the stamp to
+       * `request.time`, and 1970 is not that.
+       */
+      await seed('users', PLAYER, { coins: 100, ttEscapeAt: new Date() });
+      expect(await updUser(as(PLAYER), PLAYER, { ttEscapeAt: new Date(0) }))
+        .toBe('denied');
+      expect(await updUser(as(PLAYER), PLAYER, { ttQuestAt: new Date(0) }))
+        .toBe('denied');
+      // Nor by paying themselves with the cooldown cleared in the same write.
+      expect(await updUser(as(PLAYER), PLAYER, {
+        coins: 6750000, ttEscapeAt: new Date(0),
+      })).toBe('denied');
+    });
+
+    it('and not from another player either', async () => {
+      await seed('users', OTHER, { coins: 100, ttEscapeAt: new Date() });
+      expect(await updUser(as(PLAYER), OTHER, { ttEscapeAt: new Date(0) }))
+        .toBe('denied');
     });
 
     it('lets an admin seed an opponent on another account', async () => {

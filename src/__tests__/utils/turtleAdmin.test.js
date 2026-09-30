@@ -38,28 +38,97 @@ const turtle = (over = {}) => ({
 beforeEach(() => { h.writes.length = 0; });
 const last = () => h.writes[h.writes.length - 1].data;
 
+/**
+ * THE ONE ACTION ALLOWED NEAR THE MONEY DOCUMENT, named here rather than
+ * inferred.
+ *
+ * Every other button writes to `turtles/{uid}` and nothing else, and that was
+ * a deliberate boundary: a panel that can reach `users/{uid}` is one mistake
+ * away from being a coin button. Clearing the payout cooldowns has to cross
+ * it, because the cooldowns are stamps on the user document — so the crossing
+ * is pinned to one id and one field list instead of the rule being dropped.
+ */
+const USER_DOC_ACTIONS = ['payoutReady'];
+
 describe('every button on the panel', () => {
   it('RUNS, ALL OF THEM, AND WRITES SOMETHING', async () => {
     for (const action of a.ADMIN_ACTIONS) {
       h.writes.length = 0;
       await action.run('me', turtle());
       expect(h.writes, `${action.id} wrote nothing`).toHaveLength(1);
-      expect(h.writes[0].ref.col, `${action.id} wrote to the wrong place`).toBe('turtles');
+      const expected = USER_DOC_ACTIONS.includes(action.id) ? 'users' : 'turtles';
+      expect(h.writes[0].ref.col, `${action.id} wrote to the wrong place`).toBe(expected);
     }
   });
 
   it('NEVER TOUCHES COINS, on any of them', async () => {
-    // The whole point. Setting up a state is not being paid for it — the
-    // payout still has to go the ordinary way, through the ordinary limits,
-    // or an admin is testing something production does not do.
+    // The whole point, and it is about COINS rather than about which document
+    // a write lands on. Setting up a state is not being paid for it — the
+    // payout still has to go the ordinary way, through the ordinary limits, or
+    // an admin is testing something production does not do.
     for (const action of a.ADMIN_ACTIONS) {
       h.writes.length = 0;
       await action.run('me', turtle());
       for (const w of h.writes) {
-        expect(w.ref.col, `${action.id} touched the user doc`).not.toBe('users');
+        // `coins` only. `lifetime` is the turtle's own earned-so-far stat and
+        // several buttons set it on purpose to reach a milestone — it is a
+        // number on turtles/{uid}, not money.
         expect(Object.keys(w.data), `${action.id} moved coins`).not.toContain('coins');
+        if (!USER_DOC_ACTIONS.includes(action.id)) {
+          expect(w.ref.col, `${action.id} touched the user doc`).not.toBe('users');
+        }
       }
     }
+  });
+
+  it('CLEARS ONLY THE COOLDOWN STAMPS, and not the satchel rate limiter', async () => {
+    /**
+     * The field list is the whole of the safety here, so it is asserted rather
+     * than trusted. A `coins` key added to this write later would be a coin
+     * button on the one action allowed to reach the money document.
+     *
+     * `ttAt` is excluded ON PURPOSE and its absence is checked: it is the
+     * satchel's rate limiter, and its clause bounds a collection by elapsed
+     * time alone up to a 450,000 ceiling — so clearing it does not make
+     * anything testable, it hands over 450,000 coins for two button presses.
+     * Every other stamp on the list gates a payout that still has to be
+     * earned.
+     */
+    h.writes.length = 0;
+    await a.clearPayoutCooldowns('me');
+    expect(h.writes).toHaveLength(1);
+    expect(h.writes[0].ref.col).toBe('users');
+    expect(h.writes[0].ref.id).toBe('me');
+    expect(Object.keys(h.writes[0].data).sort()).toEqual([...a.PAYOUT_STAMPS].sort());
+    expect(a.PAYOUT_STAMPS, 'clearing ttAt is a coin faucet, not a test shortcut')
+      .not.toContain('ttAt');
+    expect(a.PAYOUT_STAMPS, 'the rescue cooldown is the one that was asked about')
+      .toContain('ttEscapeAt');
+    // Epoch, so every clause reads it as "no wait" rather than as a recent
+    // claim. A stamp of `now` would make the cooldown WORSE.
+    for (const v of Object.values(h.writes[0].data)) {
+      expect(v instanceof Date && v.getTime() === 0, 'a stamp was not cleared to 1970')
+        .toBe(true);
+    }
+  });
+
+  it('AND THE CLEARED STAMPS REALLY DO LIFT THE WAIT', async () => {
+    // Read back through the model the screen uses, rather than asserting that
+    // 1970 "looks cleared": payoutWaitMs is what decides whether the button is
+    // offered, and a stamp it still counted as recent would leave the panel
+    // saying it had done something it had not.
+    // Read as a Firestore Timestamp, which is the shape these come back as —
+    // tsMillis understands `toMillis()` and numbers, and a raw JS Date reads
+    // as 0. Writing a Date is correct (Firestore converts it on the way in);
+    // asserting against one here would have passed for the wrong reason.
+    const stamp = (ms) => ({ toMillis: () => ms });
+    for (const f of a.PAYOUT_STAMPS) {
+      expect(t.payoutWaitMs(stamp(0), f, Date.now()), `${f} still reads as waiting`)
+        .toBe(0);
+    }
+    // And the check is not vacuous: a fresh stamp DOES read as a wait.
+    expect(t.payoutWaitMs(stamp(Date.now()), 'ttEscapeAt', Date.now()))
+      .toBeGreaterThan(0);
   });
 
   it('gives every button a group and a label', async () => {

@@ -288,6 +288,59 @@ export async function readyArtifacts(uid) {
 }
 
 /**
+ * ── CLEARING THE PAYOUT COOLDOWNS, AND THE LINE IT CROSSES ─────────────────
+ *
+ * "How as an admin can I clear the cooldown?" — asked from the capture screen,
+ * blocked behind "He is still counting the last haul — give him 5 hours".
+ *
+ * The rescue's cooldown is SIX HOURS (ESCAPE_CLAIM_COOLDOWN_MS), and it is the
+ * second of the two bounds on the biggest ordinary payout in the game: the
+ * ceiling says how much, the cooldown says how often. Nothing in the app could
+ * clear it, because it does not live on the turtle — it is `ttEscapeAt` on
+ * `users/{uid}`, and every other button on this panel writes to
+ * `turtles/{uid}` only. So testing an escape twice meant waiting six hours, on
+ * the one screen that exists so nobody has to wait.
+ *
+ * THIS IS THE ONLY ACTION HERE THAT WRITES TO THE USER DOCUMENT, and that was
+ * a deliberate boundary rather than an accident: a test panel that can reach
+ * the money document is one mistake away from being a coin button. It is
+ * crossed narrowly and on purpose.
+ *
+ *   - It writes an EXPLICIT LIST of stamp fields and nothing else. A test
+ *     holds that list, so this cannot quietly grow a `coins` key later.
+ *   - It never writes a coin. A cleared cooldown does not pay anything; the
+ *     claim that follows goes through the ordinary path, the ordinary
+ *     ceilings and the ordinary coin log, which is the whole point of testing
+ *     with it.
+ *   - The control is the RULE, not this file: `users/{uid}` takes
+ *     `allow update: if isAdminEmail()`, so a normal client calling this
+ *     function is refused by the server. As always here, the app's own check
+ *     is advice and the rule is the control.
+ *
+ * `ttAt` IS DELIBERATELY NOT ON THE LIST. It is the satchel's rate limiter,
+ * and its clause bounds a collection by ELAPSED TIME alone up to a 450,000
+ * ceiling — so clearing it does not make anything testable, it simply hands
+ * over 450,000 coins for two button presses. Every other stamp here gates a
+ * payout the player still has to go and earn.
+ */
+export const PAYOUT_STAMPS = [
+  'ttQuestAt',     // a haul, 80 minutes
+  'ttEscapeAt',    // a rescue, 6 hours - the one that prompted this
+  'ttGrandAt',     // a grand road, measured in days
+  'ttBattleAt',    // spoils from a road robbery
+  'ttUpgradeAt',   // buying a rank; coins only ever go DOWN through it
+];
+
+/** Let him be claimed from again straight away. Epoch rather than a delete so
+ *  it reads the same as readyArtifacts above: payoutWaitMs treats a stamp of
+ *  1970 as no wait at all, and so does every clause in the rules. */
+export async function clearPayoutCooldowns(uid) {
+  const stamps = {};
+  for (const f of PAYOUT_STAMPS) stamps[f] = new Date(0);
+  await updateDoc(doc(db, 'users', uid), stamps);
+}
+
+/**
  * The whole menu, as data.
  *
  * Exported as a list rather than wired into the screen one button at a time so
@@ -363,6 +416,9 @@ export const ADMIN_ACTIONS = [
     run: (uid) => clearArtifacts(uid) },
   { id: 'artifactsReady', group: 'Finds', label: 'Clear every cooldown',
     run: (uid) => readyArtifacts(uid) },
+
+  { id: 'payoutReady', group: 'Cooldowns', label: '\u23F1 Let him be claimed again',
+    run: (uid) => clearPayoutCooldowns(uid) },
 ];
 
 /**
