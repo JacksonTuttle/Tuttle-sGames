@@ -36,7 +36,7 @@ vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } 
 
 const { default: Trial } = await import('../../pages/games/turtle/trials');
 const { READY_MS } = await import('../../pages/games/turtle/trials/useReady');
-const { ringTiming } = await import('../../utils/turtle/escapeTrials');
+const { ringTiming, KNOT_STRANDS, KNOT_MS } = await import('../../utils/turtle/escapeTrials');
 
 const CTX = { shell: 5, equipped: undefined, lockScale: 1, lockIndex: 0 };
 const say = () => document.querySelector('.tt-trial-say')?.textContent?.trim();
@@ -204,6 +204,87 @@ describe('Memory chain shows what was pressed', () => {
     expect(pressedNow()).toBe(1);
     await tick(400);
     expect(pressedNow(), 'the tile stayed lit and stopped meaning anything').toBe(-1);
+  });
+});
+
+/**
+ * ── UNTIE THE KNOT: 25 SCATTERED STRANDS AGAINST A TEN-SECOND CLOCK ────────
+ *
+ * "Make untie the knot 1-25. And make it within 10 seconds. Also don't make it
+ * so easy where it is all in line from 1-25."
+ *
+ * The scatter and the limit are pinned in escapeTrials.test.js, which is where
+ * the numbers live. What is pinned HERE is that the component actually uses
+ * them: that twenty-five cells are drawn, that the clock genuinely ends the
+ * trial, and that the order is still enforced.
+ */
+describe('Untie the knot', () => {
+  const open = (onVerdict = () => {}) => render(
+    <Trial id="knot" hardness={4} ctx={CTX} onDone={onVerdict} />,
+  );
+  const cells = () => [...document.querySelectorAll('.tt-trial-cell')];
+  /** The cell showing a given number, which is the only way to tap one now
+   *  that position and number are no longer the same thing. */
+  const cellFor = (n) => cells().find(c => c.textContent.trim() === String(n));
+
+  it('DRAWS ALL TWENTY-FIVE STRANDS', async () => {
+    open();
+    await tick(READY_MS + 50);
+    expect(cells()).toHaveLength(KNOT_STRANDS);
+    // And every number from 1 to 25 is actually reachable on screen - a layout
+    // that lost one would be a knot nobody could finish.
+    for (let n = 1; n <= KNOT_STRANDS; n += 1) {
+      expect(cellFor(n), `strand ${n} is not on the board`).toBeTruthy();
+    }
+  });
+
+  it('RUNS OUT AFTER TEN SECONDS, which is the point of the change', async () => {
+    /**
+     * Sabotage: drop the interval and this never reports anything. It matters
+     * more than it looks — the knot is timed now, so the callback is held by
+     * identity; if it were not, the parent's one-second redraw would restart
+     * this clock and the ten seconds would never elapse at all. That failure
+     * looks like a trial that simply works, which is why it needs a case.
+     */
+    const seen = [];
+    open((hit) => seen.push(hit));
+    await tick(READY_MS + KNOT_MS - 500);
+    expect(seen, 'the knot gave up early').toEqual([]);
+    await tick(1000);
+    expect(seen, 'the ten seconds never ran out').toEqual([false]);
+  });
+
+  it('COUNTS DOWN WHERE THE PLAYER CAN SEE IT', async () => {
+    // A limit with nothing counting down is a trial that ends for no reason
+    // the player can name, which is the complaint this whole run of work
+    // started from.
+    open();
+    await tick(READY_MS + 100);
+    const early = document.querySelector('.tt-trial-say').textContent;
+    await tick(3000);
+    const later = document.querySelector('.tt-trial-say').textContent;
+    expect(early, 'no clock is shown at all').toMatch(/[\d.]+s/);
+    expect(later, 'the clock on screen never moved').not.toBe(early);
+  });
+
+  it('STILL REFUSES A STRAND OUT OF ORDER', async () => {
+    const seen = [];
+    open((hit) => seen.push(hit));
+    await tick(READY_MS + 50);
+    await act(async () => { fireEvent.pointerDown(cellFor(2)); });
+    expect(seen, 'pulling 2 before 1 was accepted').toEqual([false]);
+  });
+
+  it('AND ACCEPTS THEM IN ORDER, all twenty-five of them', async () => {
+    // The other half: a knot that refused everything would pass the case above
+    // and be unfinishable. Played properly, straight through.
+    const seen = [];
+    open((hit) => seen.push(hit));
+    await tick(READY_MS + 50);
+    for (let n = 1; n <= KNOT_STRANDS; n += 1) {
+      await act(async () => { fireEvent.pointerDown(cellFor(n)); });
+    }
+    expect(seen, 'a perfectly played knot was not a win').toEqual([true]);
   });
 });
 

@@ -63,7 +63,7 @@ export const TRIALS = [
   { id: 'crabs', hardness: 3, name: 'Fish, not crabs', blurb: 'Tap the fish. Leave the crabs alone.' },
   { id: 'tumblers', hardness: 3, name: 'Three tumblers', blurb: 'Catch each pin as it falls.' },
   { id: 'chain', hardness: 4, name: 'Memory chain', blurb: 'Watch the links, then repeat them.' },
-  { id: 'knot', hardness: 4, name: 'Untie the knot', blurb: 'Pull the strands in the order shown.' },
+  { id: 'knot', hardness: 4, name: 'Untie the knot', blurb: 'Pull all 25 strands in order, fast.' },
   { id: 'current', hardness: 5, name: 'Against the current', blurb: 'Steer him home without touching the rocks.' },
 ];
 
@@ -263,16 +263,70 @@ export function memoryChain(hardness, rolls = []) {
     Math.floor(Math.min(0.999999, Math.max(0, Number(rolls[i]) || 0)) * tiles));
 }
 
-/** The knot: strands, numbered, to be pulled in order. */
-export function knotOrder(hardness, rolls = []) {
-  const strands = 3 + Math.min(3, hardness - 1);
-  const order = Array.from({ length: strands }, (_, i) => i);
-  // A seeded shuffle, so the same rolls always give the same knot.
-  for (let i = order.length - 1; i > 0; i--) {
+/**
+ * ── THE KNOT: TWENTY-FIVE STRANDS, SCATTERED, IN TEN SECONDS ───────────────
+ *
+ * "Make untie the knot 1-25. And make it within 10 seconds. Also don't make it
+ * so easy where it is all in line from 1-25. Change it up."
+ *
+ * THE OLD ONE WAS IN LINE, AND ITS SHUFFLE WAS DOING NOTHING. It shuffled a
+ * list of strand IDS and then rendered that list in order with the label
+ * `i + 1` - so the SHUFFLE decided which hidden id sat where, and the NUMBERS
+ * on screen were always drawn 1, 2, 3, ... left to right. The file's own
+ * header said "the numbers are scattered, so the eye has to hunt"; they never
+ * were, and the trial was: tap the six buttons from left to right. Which is
+ * exactly what was reported.
+ *
+ * So the shuffle now decides the thing the player can SEE. The layout is a
+ * permutation indexed by CELL: `layout[cell]` is the number printed in that
+ * cell, and the player hunts for 1, then 2, and so on. That is a Schulte
+ * table, which is the game this was always pretending to be.
+ *
+ * ── THE TEN SECONDS, AND WHAT IT COSTS, SAID PLAINLY ───────────────────────
+ *
+ * KNOT_MS is what was asked for and it is deliberately one constant, because
+ * the arithmetic is worth knowing before anybody defends it: twenty-five
+ * numbers in ten seconds is 400ms per number, and a scattered 5x5 grid takes
+ * a practised adult somewhere around 25-40 seconds. Ten seconds is not "hard",
+ * it is faster than the visual search itself, so this is expected to be failed
+ * almost every time by almost everybody.
+ *
+ * That was the instruction and it is built as asked. It is ONE NUMBER here, so
+ * moving it is a one-word change and needs no other edit anywhere.
+ */
+
+/** How many strands. Every band gets the same knot: the ask was 1-25 flat,
+ *  not a count that grows with the road. */
+export const KNOT_STRANDS = 25;
+
+/** How long the whole knot may take. See the note above for the arithmetic. */
+export const KNOT_MS = 10000;
+
+/** How many across, so the grid and the scatter agree on the shape. */
+export const KNOT_COLS = 5;
+
+/**
+ * The knot: which NUMBER sits in which CELL.
+ *
+ * Returns an array of length KNOT_STRANDS where the index is the cell and the
+ * value is the number printed there, so `layout.indexOf(1)` is the cell to tap
+ * first. Seeded, so the same rolls always lay out the same knot.
+ */
+export function knotLayout(rolls = []) {
+  const layout = Array.from({ length: KNOT_STRANDS }, (_, i) => i + 1);
+  // Fisher-Yates, seeded. Walked from the end so every position can still
+  // reach every value, which a forward pass does not give.
+  for (let i = layout.length - 1; i > 0; i--) {
     const j = Math.floor(Math.min(0.999999, Math.max(0, Number(rolls[i]) || 0)) * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
+    [layout[i], layout[j]] = [layout[j], layout[i]];
   }
-  return order;
+  // A SHUFFLE MAY LEGALLY PRODUCE THE SORTED ORDER, and the one thing this was
+  // asked not to be is "all in line from 1-25". It is one chance in 25
+  // factorial from a real RNG and certain from a caller that hands over rolls
+  // of zero - which every test that pins a seed does. Rotating by one is
+  // enough to make it never the thing it must never be.
+  if (layout.every((n, i) => n === i + 1)) layout.push(layout.shift());
+  return layout;
 }
 
 /**

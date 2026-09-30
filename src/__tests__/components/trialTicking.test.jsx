@@ -105,7 +105,7 @@ const tick = async (ms) => {
  * verdict by itself" is not true of a working one either. It gets its own case
  * below, on the thing its clock does do.
  */
-const DEADLINE = ['ring', 'tumblers', 'crabs', 'current', 'mash'];
+const DEADLINE = ['ring', 'tumblers', 'crabs', 'current', 'mash', 'knot'];
 
 describe('a trial under a parent that redraws every second', () => {
   it.each(DEADLINE)('%s still reaches a verdict', async (id) => {

@@ -35,11 +35,16 @@ const { TRIALS, ROCK_FROM } = await import('../../utils/turtle/escapeTrials');
 
 /**
  * The trials that start a clock of their own on arrival. The others - Odd one
- * out, Slip past him, Untie the knot, Steady hand (which starts on the press)
- * and Memory chain (which plays its sequence and only then takes an answer) -
- * cannot run out from under anybody, so there is nothing here to hold.
+ * out, Slip past him, Steady hand (which starts on the press) and Memory chain
+ * (which plays its sequence and only then takes an answer) - cannot run out
+ * from under anybody, so there is nothing here to hold.
+ *
+ * Untie the knot moved ONTO this list when it was given a ten-second limit,
+ * and the case at the bottom of this file is what made that happen rather than
+ * being remembered: it reads every trial's source and fails a timed one that
+ * is not guarded. It caught this the moment the clock was added.
  */
-const TIMED = ['ring', 'tumblers', 'crabs', 'current', 'mash', 'bubbles'];
+const TIMED = ['ring', 'tumblers', 'crabs', 'current', 'mash', 'bubbles', 'knot'];
 
 /**
  * ── WHAT "THE CLOCK HAS NOT STARTED" LOOKS LIKE, PER TRIAL ──────────────────
@@ -93,6 +98,10 @@ const notMoved = {
   // that must not have happened is the verdict.
   crabs: () => ({ what: 'the field timed out', still: true }),
   mash: () => ({ what: 'the rope slipped', still: true }),
+  // The knot gained a ten-second limit, so it joined this list. Its clock is a
+  // deadline with nothing animating, so the thing that must not have happened
+  // is the verdict - and, visibly, the countdown must not have started.
+  knot: () => ({ what: 'the knot ran down', still: true }),
   // The flash IS the question, so it must not have been shown yet.
   bubbles: () => ({
     what: 'the bubbles flashed',
@@ -180,7 +189,6 @@ describe('a timed trial waits for the player', () => {
       lockpick: 'the needle sweeps for ever; there is no deadline to miss',
       oddOne: 'no clock at all - a wrong tap is the only way to lose',
       dodge: 'no clock at all',
-      knot: 'no clock; the order stays on screen',
       steady: 'the clock starts on the press, so the player starts it',
       chain: 'plays its sequence first and only then takes an answer',
     };

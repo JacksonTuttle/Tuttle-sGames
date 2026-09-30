@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import {
   TRIALS, TRIAL_IDS, trialById, bandForRisk, pickTrials,
   mashTarget, oddOneOut, dodgeSide, steadyBand, bubbleCount, ringTiming,
-  crabField, tumblerSpeeds, memoryChain, knotOrder, currentRun,
+  crabField, tumblerSpeeds, memoryChain, knotLayout, KNOT_STRANDS, KNOT_MS, KNOT_COLS, currentRun,
   TUMBLER_PIN, TUMBLER_SLOT, TUMBLER_CATCH, pinTopPct,
   ROCK_FROM, ROCK_TO, ROCK_H, SWIMMER_AT, ROCK_CROSS, rockTopPct,
 } from '../../utils/turtle/escapeTrials';
@@ -257,15 +257,65 @@ describe('each trial gets harder with the band', () => {
     }
   });
 
-  it('the knot gets more strands, and stays a permutation of them', () => {
-    expect(knotOrder(5, [0.5, 0.5, 0.5, 0.5]).length)
-      .toBeGreaterThan(knotOrder(1, [0.5, 0.5, 0.5, 0.5]).length);
-    for (let h = 1; h <= 5; h += 1) {
-      const order = knotOrder(h, [0.1, 0.9, 0.3, 0.7, 0.5, 0.2]);
-      // Every strand exactly once, or the knot cannot be untied at all.
-      expect([...order].sort((a, b) => a - b), `h${h}`)
-        .toEqual(Array.from({ length: order.length }, (_, i) => i));
+  it('THE KNOT IS 25 STRANDS AND STAYS A PERMUTATION OF THEM', () => {
+    // Every number exactly once, or the knot cannot be untied at all: a
+    // missing 14 is a trial nobody can finish and a duplicated 14 is one that
+    // ends on a tap that looked right.
+    const layout = knotLayout(Array.from({ length: KNOT_STRANDS }, (_, i) => (i * 37 % 100) / 100));
+    expect(layout).toHaveLength(KNOT_STRANDS);
+    expect([...layout].sort((a, b) => a - b))
+      .toEqual(Array.from({ length: KNOT_STRANDS }, (_, i) => i + 1));
+    expect(KNOT_STRANDS).toBe(25);
+    // The grid has to be able to hold them in whole rows, or the last row is a
+    // ragged one and the scatter reads as a mistake.
+    expect(KNOT_STRANDS % KNOT_COLS, 'the last row of the knot is ragged').toBe(0);
+  });
+
+  it('IS NEVER LAID OUT IN LINE FROM 1 TO 25, which is the whole ask', () => {
+    /**
+     * "Don't make it so easy where it is all in line from 1-25."
+     *
+     * The old knot ALWAYS was. It shuffled hidden strand ids and then drew
+     * them in that order with the label `i + 1`, so the shuffle changed only
+     * what nobody could see and the numbers ran left to right every single
+     * time. The trial was "press the buttons in order".
+     *
+     * Two things are checked. The sorted layout is refused outright, including
+     * from the degenerate rolls a seeded caller hands over. And across many
+     * real shuffles the numbers must genuinely move about, rather than the
+     * scatter being one swap away from a queue.
+     */
+    expect(knotLayout([]), 'rolls of zero laid the knot out in order')
+      .not.toEqual(Array.from({ length: KNOT_STRANDS }, (_, i) => i + 1));
+    expect(knotLayout(Array.from({ length: KNOT_STRANDS }, () => 0.999999)))
+      .not.toEqual(Array.from({ length: KNOT_STRANDS }, (_, i) => i + 1));
+
+    // How far a number sits from where it would be in a queue, averaged. A
+    // real shuffle of 25 moves things about eight cells on average; anything
+    // near zero is a list that is still basically in order.
+    let drift = 0;
+    const runs = 200;
+    for (let r = 0; r < runs; r += 1) {
+      const layout = knotLayout(Array.from({ length: KNOT_STRANDS }, () => Math.random()));
+      for (let cell = 0; cell < layout.length; cell += 1) {
+        drift += Math.abs(layout[cell] - (cell + 1));
+      }
     }
+    const perCell = drift / (runs * KNOT_STRANDS);
+    expect(perCell, `numbers sit ${perCell.toFixed(1)} cells from sorted on average`)
+      .toBeGreaterThan(5);
+  });
+
+  it('GIVES THE WHOLE KNOT TEN SECONDS, and says so in one place', () => {
+    /**
+     * The limit that was asked for. Pinned because it is the number the whole
+     * trial turns on, and stated here so the arithmetic is on the record:
+     * 25 numbers in 10,000ms is 400ms a number, and a scattered 5x5 grid takes
+     * a practised adult roughly 25-40 seconds. This is expected to be failed
+     * almost every time, on purpose, and it is one constant to change.
+     */
+    expect(KNOT_MS).toBe(10000);
+    expect(KNOT_MS / KNOT_STRANDS).toBe(400);
   });
 
   it('the current runs faster through a narrower gap', () => {

@@ -963,6 +963,10 @@
 /* The odd one out is a HUE change rather than a different glyph: a different
    emoji renders at a different size on some phones, which would give it away
    from across the room. */
+/* TWENTY-FIVE CELLS ON A PHONE. At 390px a five-column grid leaves about 60px
+   a cell, and the shared 1.5rem is sized for one character - two digits in it
+   crowd the edges and read as cramped rather than as a number to hunt for. */
+.tt-trial-knot .tt-trial-cell { min-height: 44px; font-size: 1.05rem; font-weight: 700; }
 .tt-trial-cell.odd { filter: hue-rotate(115deg) saturate(1.5); }
 .tt-trial-cell.lit { background: var(--tt-gold); color: #2a1e0a; }
 /* THE PLAYER'S OWN PRESS, which the memory chain had no sign of at all. Read
