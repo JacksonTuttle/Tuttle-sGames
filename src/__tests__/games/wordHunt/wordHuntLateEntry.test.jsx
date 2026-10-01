@@ -52,7 +52,7 @@ vi.mock('../../../pages/games/wordHunt/utils/wordHuntRoomStore', async (io) => (
   listenEntries: (code, cb) => { cb(h.entries); return () => {}; },
   markLoaded: vi.fn(), markRevealSeen: vi.fn(), fireGo: vi.fn(), setReady: vi.fn(), markRoundEnded: vi.fn(),
   revealRoom: vi.fn(), closeRoom: vi.fn(), beginRound: vi.fn(), leaveRoom: vi.fn(),
-  setRevealStep: vi.fn(),
+  setRevealStep: vi.fn(), recordRoundWins: vi.fn(),
   adoptRevealEntries: vi.fn((code, uids) => { h.adopted.push(uids); return Promise.resolve(); }),
 }));
 vi.mock('react-router-dom', async (io) => ({ ...(await io()), useNavigate: () => () => {} }));

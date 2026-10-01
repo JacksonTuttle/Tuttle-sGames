@@ -8,9 +8,10 @@
  * function returning a list of steps instead of a component full of timeouts.
  */
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
 import {
   buildReveal, standings, scoreEntry, cleanWords, wordFinders,
-  readyToReveal, SUBMIT_GRACE_MS, MAX_ROOM_PLAYERS,
+  readyToReveal, SUBMIT_GRACE_MS, MAX_ROOM_PLAYERS, tallyWins, winsFor,
   revealEntries, revealReady, revealIndex,
   revealHold, revealMissing, REVEAL_HOLD_MS, friendsRoundWin,
   roundWinners, lateRevealUids,
@@ -203,8 +204,20 @@ describe('when the room is ready to reveal', () => {
 });
 
 describe('the room cap', () => {
-  it('is six', () => {
-    expect(MAX_ROOM_PLAYERS).toBe(6);
+  it('IS TEN, and the lobby copy reads it rather than restating it', () => {
+    // Raised from six when a room filled up. The number is pinned here because
+    // it is the one the invite machinery hands to joinRoom as maxHumanPlayers,
+    // so a change to it is a change to who can get in.
+    expect(MAX_ROOM_PLAYERS).toBe(10);
+    // And the two places that TELL a player the cap read the constant rather
+    // than printing a number of their own. A hard-typed count in copy is how
+    // this app once told players to go to a tab that no longer existed — and
+    // here it would be an invite screen promising a room size the join path
+    // does not actually allow.
+    const src = fs.readFileSync('src/pages/games/wordHunt/WordHuntFriendsGame.jsx', 'utf8');
+    const printed = src.match(/\{MAX_ROOM_PLAYERS\}/g) || [];
+    expect(printed.length, 'the screen stopped reading the cap from the constant')
+      .toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -351,5 +364,75 @@ describe('lateRevealUids - an entry the reveal was not built from', () => {
 
   it('SKIPS AN ENTRY STILL BEING WRITTEN, which is not a round anybody finished', () => {
     expect(lateRevealUids([{ uid: 'pal', words: [] }], ['host'])).toEqual([]);
+  });
+});
+
+/**
+ * ── THE SESSION TALLY ──────────────────────────────────────────────────────
+ *
+ * "A record of how many they have won during that session." A room keeps
+ * nothing between rounds — the entries are deleted when the next one starts —
+ * so the count has to accumulate on the room document as it goes, and the
+ * thing that can go wrong is counting the same round twice.
+ */
+describe('how many rounds each player has won this session', () => {
+  it('ADDS A WIN FOR THE ROUND, and moves the watermark with it', () => {
+    const out = tallyWins({ a: 2 }, ['a'], 5, 4);
+    expect(out).toEqual({ wins: { a: 3 }, winsThrough: 5 });
+  });
+
+  it('STARTS FROM NOTHING on the first round of a session', () => {
+    expect(tallyWins(undefined, ['a'], 1, undefined))
+      .toEqual({ wins: { a: 1 }, winsThrough: 1 });
+  });
+
+  it('COUNTS EVERY TIED WINNER, rather than inventing a tiebreak', () => {
+    // The final table already shows a tie as T1/T1 instead of picking one, so
+    // deciding a winner here would make the two halves of the screen disagree
+    // — which is the bug this mode has already had once.
+    expect(tallyWins({ b: 1 }, ['a', 'b'], 2, 1))
+      .toEqual({ wins: { a: 1, b: 2 }, winsThrough: 2 });
+  });
+
+  it('REFUSES TO COUNT THE SAME ROUND TWICE, which is the whole guard', () => {
+    /**
+     * The host writes this from a render effect on a live room, so it runs
+     * again on every snapshot. Without the watermark a round would be counted
+     * once per snapshot and a three-round session would read as thirty.
+     *
+     * Sabotage: drop the `alreadyCounted >= r` check and this fails.
+     */
+    expect(tallyWins({ a: 3 }, ['a'], 5, 5), 'the round was counted again')
+      .toBeNull();
+    expect(tallyWins({ a: 3 }, ['a'], 5, 9), 'an older round was re-counted')
+      .toBeNull();
+  });
+
+  it('MOVES THE WATERMARK EVEN WHEN NOBODY WON', () => {
+    // A round with no entries has no winner. If that left the watermark alone
+    // the host would retry it on every snapshot for as long as the reveal is
+    // open, which is the same loop the guard above exists to stop.
+    expect(tallyWins({ a: 1 }, [], 4, 3))
+      .toEqual({ wins: { a: 1 }, winsThrough: 4 });
+  });
+
+  it('does not count a round that does not exist', () => {
+    expect(tallyWins({}, ['a'], 0, 0)).toBeNull();
+    expect(tallyWins({}, ['a'], undefined, 0)).toBeNull();
+  });
+
+  it('NEVER MUTATES WHAT IT WAS GIVEN', () => {
+    // The previous tally comes straight off the room snapshot, which React is
+    // still holding and comparing against.
+    const prev = { a: 2 };
+    tallyWins(prev, ['a'], 3, 2);
+    expect(prev, 'the room snapshot was written through').toEqual({ a: 2 });
+  });
+
+  it('reads a missing or odd tally as zero rather than NaN', () => {
+    expect(winsFor(undefined, 'a')).toBe(0);
+    expect(winsFor({}, 'a')).toBe(0);
+    expect(winsFor({ a: 'lots' }, 'a')).toBe(0);
+    expect(winsFor({ a: 4 }, 'a')).toBe(4);
   });
 });

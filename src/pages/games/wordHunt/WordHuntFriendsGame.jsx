@@ -1,11 +1,11 @@
 /**
- * WordHuntFriendsGame — a room code, up to six people, one board, ninety
+ * WordHuntFriendsGame — a room code, up to ten people, one board, ninety
  * seconds, and a reveal at the end.
  *
  * ── WHY THIS IS ITS OWN SCREEN AND NOT A THIRD MODE IN WordHuntGame ─────────
  *
  * WordHuntGame already has two modes and nine hundred lines, and almost none of
- * what a room needs — a lobby, a start barrier, six people's submissions, a
+ * what a room needs — a lobby, a start barrier, everybody's submissions, a
  * reveal that plays in phases — has anything to say to the daily board. Bolting
  * a third mode on would have meant every `if (mode === …)` in that file growing
  * a third arm, on the screen that owns the app's one ranked leaderboard.
@@ -39,6 +39,7 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import LoadingDots from '../../../components/LoadingDots';
 import { useWordTrace } from '../../../hooks/useWordTrace';
 import { useRevealCatchUp } from '../../../hooks/useRevealCatchUp';
+import { useSessionWins } from '../../../hooks/useSessionWins';
 import { useVersusWinReport } from '../../../hooks/useVersusWinReport';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import {
@@ -133,7 +134,7 @@ export default function WordHuntFriendsGame() {
   const [banner, setBanner] = useState(null);
   const [boardSkin, setBoardSkin] = useState(null);
   // Which player's word list is open on the final table. One at a time —
-  // six open lists on a phone is a scroll, not a comparison.
+  // a screen of open lists on a phone is a scroll, not a comparison.
   const [openUid, setOpenUid] = useState(null);
   /**
    * What this round paid, for the reveal: { paid, status, worth }. Null until
@@ -397,7 +398,7 @@ export default function WordHuntFriendsGame() {
    * SUBMIT_GRACE_MS after it. This used to hand it `Date.now() - 1`, so the
    * elapsed time was a millisecond every single time it was asked, always less
    * than the grace, and the give-up branch was unreachable code. The only way a
-   * reveal could ever start was for all six players to submit — so one phone
+   * reveal could ever start was for every player to submit — so one phone
    * that locked its screen held everybody else on a dead board with no way out
    * but closing the room.
    *
@@ -501,8 +502,8 @@ export default function WordHuntFriendsGame() {
   });
   const table = useMemo(() => standings(roundEntries), [roundEntries]);
   // The longest word that was on this board, shown once the reveal has run.
-  // Memoised on the board, so six snapshots of a live room do not walk the
-  // grid six times.
+  // Memoised on the board, so a burst of snapshots from a live room does not
+  // walk the grid once per snapshot.
   const best = useMemo(
     () => (room?.phase === 'reveal' && board && dict ? longestWord(board, dict) : null),
     [room?.phase, board, dict],
@@ -547,6 +548,9 @@ export default function WordHuntFriendsGame() {
     const late = lateRevealUids(roundEntries, room?.revealUids);
     if (late.length) adoptRevealEntries(code, [...room.revealUids, ...late]);
   }, [isHost, room?.phase, room?.revealStep, room?.revealUids, roundEntries, code]);
+
+  // The host banks who won each round onto the room, once per round.
+  useSessionWins({ isHost, room, table, code });
 
   // Who loaded this round and is not on the reveal yet - for the line under
   // the first step, on every phone, so a held reveal says why. Never yourself:
@@ -969,7 +973,8 @@ export default function WordHuntFriendsGame() {
               {/* What this phone's round paid - only once the reveal is over,
                   so a coin line cannot give the round away above the words. */}
               <RoundPayLine roundPay={roundPay} />
-              <FinalTable table={table} ready={ready} openUid={openUid} setOpenUid={setOpenUid} nameOf={nameOf} />
+              <FinalTable table={table} ready={ready} openUid={openUid} setOpenUid={setOpenUid}
+                nameOf={nameOf} wins={room?.wins} />
 
               {/* The reveal is not the host's to end — see the note by the ready
                   button. Everybody says when they have finished reading. */}

@@ -261,6 +261,25 @@
   font-size: 0.72rem;
   color: rgba(255, 255, 255, 0.5);
   white-space: nowrap;
+  /* A column so the session win tally can sit under the word count. It went
+     beside the name first, and at 390px "NOT READY" plus the trophy wrapped
+     onto two ragged lines — `wh-final-who` is already holding a name and a
+     pill in about 78px. */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+/* Rounds won this session. Gold because it is the only thing on this row that
+   survives the round, and small because the score is still the headline. */
+.wh-final-wins {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: #ffd76a;
+  background: rgba(255, 215, 106, 0.14);
+  border: 1px solid rgba(255, 215, 106, 0.45);
 }
 /* The score sits between the count and the chevron, so its auto margin has to
    go — two auto margins would split the space and push them apart. */

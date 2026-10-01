@@ -41,6 +41,7 @@ vi.mock('../../../utils/sound', async (io) => ({
 }));
 vi.mock('../../../pages/games/wordHunt/utils/wordHuntRoomStore', async (io) => ({
   ...(await io()),
+  recordRoundWins: vi.fn(),
   listenRoom: (code, cb) => { h.roomCb = cb; cb(h.room); return () => {}; },
   listenEntries: (code, cb) => { cb(h.entries); return () => {}; },
   markLoaded: vi.fn(), fireGo: vi.fn(), setReady: vi.fn(), markRoundEnded: vi.fn(),

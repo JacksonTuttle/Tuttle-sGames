@@ -14,9 +14,9 @@
  * file-size ceiling; the markup and class names are unchanged.
  */
 import { ReadyFace, ReadyPill } from './ReadyRoster';
-import { tieRanks } from '../utils/wordHuntRoom';
+import { tieRanks, winsFor } from '../utils/wordHuntRoom';
 
-export default function FinalTable({ table, ready, openUid, setOpenUid, nameOf }) {
+export default function FinalTable({ table, ready, openUid, setOpenUid, nameOf, wins }) {
   // Tour-style ranks (T1, T1, 3), the daily leaderboard's rule. The rows
   // used to be numbered by position, so a tie read as 1 and 2.
   const ranks = tieRanks(table);
@@ -38,8 +38,23 @@ export default function FinalTable({ table, ready, openUid, setOpenUid, nameOf }
               <span className="wh-friends-name">{nameOf(r.uid)}</span>
               <ReadyPill isReady={ready[r.uid] === true} />
             </span>
+            {/* THE SESSION TALLY GOES HERE, not beside the name.
+                `wh-final-who` is already a column holding the name and the
+                ready pill in about 78px, and a third thing on the pill's line
+                wrapped "NOT READY" and the trophy onto two ragged lines at
+                390px — measured, not guessed. The count column is secondary
+                text with room under it.
+
+                Hidden at zero rather than shown as "0": on round one
+                everybody is on nothing, and a column of zeroes is noise on
+                the busiest row in the app. */}
             <span className="wh-final-count">
-              {r.words} {r.words === 1 ? 'word' : 'words'}
+              <span>{r.words} {r.words === 1 ? 'word' : 'words'}</span>
+              {winsFor(wins, r.uid) > 0 && (
+                <span className="wh-final-wins" title="Rounds won this session">
+                  {'\u{1F3C6}'} {winsFor(wins, r.uid)}
+                </span>
+              )}
             </span>
             <span className="wh-friends-score">{r.score}</span>
             <span className="wh-final-chev">{openUid === r.uid ? '▾' : '▸'}</span>

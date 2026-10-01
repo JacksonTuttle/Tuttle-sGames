@@ -16,7 +16,7 @@
  *
  * Nothing in this file moves a coin, and nothing on a room document ever
  * will. For its first months a friends room paid nothing at all, on purpose:
- * a room is six people playing rounds back to back with a Play Again button,
+ * a room is a group playing rounds back to back with a Play Again button,
  * so any per-round payout is a faucet whose rate is set by how fast a family
  * can tap, and the cheapest correct bound was zero.
  *
@@ -261,6 +261,17 @@ export function revealRoom(code, uids = []) {
     phase: 'reveal', endedAt: Date.now(), revealStep: 0, revealUids: uids,
     revealSeen: {},
   }).catch(() => {});
+}
+
+/**
+ * Host: write the session win tally for the round that just finished.
+ *
+ * Both fields in ONE write, because they are one fact: a tally without its
+ * watermark would be counted again on the next snapshot, and a watermark
+ * without its tally would lose the round for good. See tallyWins.
+ */
+export function recordRoundWins(code, wins, winsThrough) {
+  return updateDoc(roomRef(code), { wins, winsThrough }).catch(() => {});
 }
 
 /** Host: the reveal moves to its next step, for everyone at once. */

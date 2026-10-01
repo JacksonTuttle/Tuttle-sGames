@@ -41,7 +41,7 @@ vi.mock('../../../pages/games/wordHunt/utils/wordHuntRoomStore', async (io) => (
   listenEntries: (code, cb) => { cb(h.entries); return () => {}; },
   markLoaded: vi.fn(), markRevealSeen: vi.fn(), fireGo: vi.fn(), setReady: vi.fn(), markRoundEnded: vi.fn(),
   revealRoom: vi.fn(), closeRoom: vi.fn(), beginRound: vi.fn(), leaveRoom: vi.fn(),
-  setRevealStep: vi.fn(), submitEntry: vi.fn(async () => {}),
+  setRevealStep: vi.fn(), recordRoundWins: vi.fn(), submitEntry: vi.fn(async () => {}),
 }));
 // The trace is the test's: it says what path is under the finger and can
 // let go of one, without a layout engine to aim pointer events at.

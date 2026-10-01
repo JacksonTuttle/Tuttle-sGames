@@ -31,8 +31,20 @@
  */
 import { scoreForWord } from './gameLogic';
 
-/** Six is the cap. A seventh player would not fit the lobby or the reveal. */
-export const MAX_ROOM_PLAYERS = 6;
+/**
+ * TEN IS THE CAP, raised from six because a room filled up.
+ *
+ * The old comment said a seventh "would not fit the lobby or the reveal", and
+ * the lobby part was simply wrong — it is a vertical list that scrolls, and it
+ * was checked at 390px with ten in it before this moved.
+ *
+ * THE REVEAL IS THE REAL COST and it is worth knowing: it walks each player's
+ * unique words in turn at 2,200ms a card, so ten players make the per-player
+ * phase about twice as long as six did. That is the price of a bigger room
+ * rather than a bug, it only happens on rounds where people actually found
+ * unique words, and any phone can tap through it.
+ */
+export const MAX_ROOM_PLAYERS = 10;
 
 /** How long the room waits for a straggler's words before revealing anyway. */
 export const SUBMIT_GRACE_MS = 6000;
@@ -514,3 +526,48 @@ export function stepWait({ deadline, ms, now }) {
   const live = deadline && deadline > now ? deadline : now + ms;
   return { deadline: live, wait: Math.max(0, live - now) };
 }
+
+
+/**
+ * ── HOW MANY ROUNDS EACH PLAYER HAS WON THIS SESSION ───────────────────────
+ *
+ * "I think it would be cool if it showed a record of how many they have won
+ * during that session of word hunt."
+ *
+ * A room plays rounds back to back and keeps NOTHING between them: the entries
+ * for a round are deleted when the next one starts (see nextRound), so by
+ * round nine there is no trace of who won rounds one to eight. The tally
+ * therefore has to be accumulated as it goes, and it lives on the room
+ * document because that is the only thing in this mode that outlives a round.
+ *
+ * ── EVERY TIED PLAYER GETS THE WIN ─────────────────────────────────────────
+ *
+ * roundWinners returns every uid on the top score, and all of them are counted.
+ * The alternative is deciding a tiebreak nobody asked for, in a mode whose
+ * final table already shows ties as T1/T1 rather than picking one.
+ *
+ * ── AND WHO WRITES IT ──────────────────────────────────────────────────────
+ *
+ * The host, once per round, guarded by `winsThrough`. That watermark is the
+ * whole of the correctness here: the host's screen re-renders on every
+ * snapshot of a live room, so without it the same round would be counted again
+ * on each one. It is compared against the round it is counting rather than
+ * simply bumped, so a second attempt at the same round is a no-op rather than
+ * a double count.
+ *
+ * Returns null when there is nothing to write, which is the common case.
+ */
+export function tallyWins(prevWins, winnerUids, round, winsThrough) {
+  const alreadyCounted = Number(winsThrough) || 0;
+  const r = Number(round) || 0;
+  if (!r || alreadyCounted >= r) return null;
+  const uids = (winnerUids || []).filter(Boolean);
+  // A round nobody played has no winner, and must still move the watermark or
+  // the host retries it on every snapshot for as long as the reveal is open.
+  const wins = { ...(prevWins || {}) };
+  for (const uid of uids) wins[uid] = (Number(wins[uid]) || 0) + 1;
+  return { wins, winsThrough: r };
+}
+
+/** This player's session wins, for the row on the final table. */
+export const winsFor = (wins, uid) => Number(wins?.[uid]) || 0;
