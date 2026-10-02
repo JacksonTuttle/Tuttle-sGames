@@ -576,17 +576,29 @@
   color: #ffb066;
 }
 
-.lobby-ready-badge {
-  margin-left: 8px;
-  background: rgba(104, 211, 145, 0.16);
-  color: #68d391;
-}
+/* ── WHO IS READY, READ AT A GLANCE ──────────────────────────────────────────
+   Word Hunt's answer to the same report, brought to the Golf, Five Crowns and
+   Grand Prix lobbies that share this list: a coloured caption is not enough,
+   because four faces in a row look identical at arm's length and the caption
+   is the smallest text on screen. So the state is on the FACE — a ring when
+   ready, dimmed when not — and the pill is the label for anyone who cannot
+   see green.
 
-.lobby-not-ready-badge {
-  margin-left: 8px;
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.3);
-}
+   DELIBERATELY TERSE. This file is in the entry chunk, so every rule here is
+   bytes on every launch; the first version of this block put the first load
+   exactly on the budget. The transition and the outer glow went, and neither
+   is missed on a row that only changes when somebody taps a button. */
+/* Hung on the avatar itself rather than a wrapper. The wrapper was a span and
+   a rule of its own to carry a ring the avatar could already carry. */
+.golf-player-item.ready .golf-player-avatar { box-shadow: 0 0 0 3px #4ade80; }
+.golf-player-item.waiting .golf-player-avatar { opacity: 0.55; filter: grayscale(0.6); }
+/* The pill RIDES .golf-status-badge rather than redeclaring its shape. The
+   first version spelled out padding, radius, weight and spacing again and put
+   the first load 22 bytes over budget; the badge beside it already had all of
+   them. Only the colours are new. */
+.lobby-ready-pip { margin-left: 8px; }
+.lobby-ready-pip.on { background: #2f9e5a; color: #f2fff6; }
+.lobby-ready-pip.off { border: 1px solid rgba(245,196,81,0.75); color: #f5c451; }
 
 .win-streak-badge + .golf-status-badge {
   margin-left: auto;

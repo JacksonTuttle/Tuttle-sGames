@@ -4,6 +4,7 @@ import { doc, getDoc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'fir
 import { db, auth } from '../../../firebase';
 import { generateRoomCode, buildInitialFCState, roundSequenceForMode } from './utils/gameLogic';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
+import { waitingLabel } from '../../../utils/social/lobbyReady';
 import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -305,8 +306,8 @@ export default function FiveCrownsHostGame() {
         {players.length < 2 && (
           <div className="golf-info">Waiting for at least 1 more player to join...</div>
         )}
-        {players.length >= 2 && !allNonHostReady && (
-          <div className="golf-info">Waiting for all players to ready up...</div>
+        {players.length >= 2 && waitingLabel(nonHostPlayers, ready) && (
+          <div className="golf-info">{waitingLabel(nonHostPlayers, ready)}</div>
         )}
 
         <button
