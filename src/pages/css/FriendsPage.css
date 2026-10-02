@@ -296,3 +296,17 @@
   touch-action: manipulation;
 }
 .friend-modal-x:active { background: rgba(255,255,255,0.14); }
+
+/* ── MESSAGE, FROM A LOBBY'S INVITE PANEL ───────────────────────────────────
+   Icon only, and narrow. That row already carries a status dot, an avatar, a
+   name and the invite button; a second worded button pushed the invite off a
+   390px screen. Square so the emoji is centred rather than sitting on the
+   left of a button sized for text. */
+.invite-dm-btn {
+  flex: 0 0 auto;
+  min-width: 40px;
+  width: 40px;
+  padding: 0;
+  font-size: 1.05rem;
+  line-height: 1;
+}

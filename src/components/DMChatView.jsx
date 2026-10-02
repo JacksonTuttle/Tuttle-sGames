@@ -10,8 +10,18 @@ import './DMChatView.css';
 
 const MESSAGE_MAX_LENGTH = 500;
 
-/** Full-screen DM conversation overlay with one friend. */
-export default function DMChatView({ friend, onClose }) {
+/**
+ * Full-screen DM conversation overlay with one friend.
+ *
+ * `initialText` seeds the box and nothing else — the thread, the history and
+ * the send path are identical however it was opened. It exists for the lobby
+ * invite panel, where the whole point of the button is "tell them the room
+ * code", and an empty box would make the player type what the screen already
+ * knows. Seeded ONCE, as the initial state rather than an effect, so it does
+ * not fight the typing: a prop that kept writing into the box would undo a
+ * player who edited the line, which is the first thing anybody does with it.
+ */
+export default function DMChatView({ friend, onClose, initialText = '' }) {
   const user = auth.currentUser;
   const myUid = user?.uid;
 
@@ -21,7 +31,7 @@ export default function DMChatView({ friend, onClose }) {
   // serverTimestamp() write, so show these immediately and drop them once
   // the real message arrives.
   const [pending, setPending] = useState([]);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText);
   // A send the database refused. This used to be swallowed: the text jumped
   // back into the box and nothing else happened, so "DMs aren't working" was
   // reported with no way to tell WHY from either the screen or the error log.

@@ -85,4 +85,32 @@ describe('healFriendUids, at launch', () => {
     await healFriendUids('me');
     expect(h.sets).toEqual([]);
   });
+
+  it('OPENS WITH A DRAFT WHEN IT WAS GIVEN ONE, and sends that', async () => {
+    /**
+     * The lobby invite panel opens this view pre-filled with a room code,
+     * because "tell them the code" is the whole job and the screen already
+     * knows it.
+     *
+     * ASSERTED ON THE REAL VIEW, because the panel's own tests stub this
+     * component — they can only prove the prop was PASSED. Sabotage found
+     * that hole: dropping `useState(initialText)` left every case over there
+     * green while the box opened empty.
+     */
+    render(<DMChatView friend={{ uid: 'them', displayName: 'Them' }} onClose={() => {}}
+      initialText="Come play Word Hunt with me — room code RYKHSQ" />);
+    const box = screen.getByPlaceholderText('Message…');
+    expect(box.value, 'the draft never reached the box').toContain('RYKHSQ');
+  });
+
+  it('AND IS STILL EDITABLE — the draft is a suggestion, not a canned send', async () => {
+    // Seeded as initial state rather than from an effect on purpose: a prop
+    // that kept writing into the box would undo a player typing over it,
+    // which is the first thing anybody does with a prepared message.
+    render(<DMChatView friend={{ uid: 'them', displayName: 'Them' }} onClose={() => {}}
+      initialText="room code RYKHSQ" />);
+    const box = screen.getByPlaceholderText('Message…');
+    fireEvent.change(box, { target: { value: 'come on then' } });
+    expect(box.value, 'the draft was written back over the typing').toBe('come on then');
+  });
 });
