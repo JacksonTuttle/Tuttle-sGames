@@ -139,7 +139,11 @@ describe('the rate-limited faucets stay rate-limited', () => {
     expect(funGap).toBeLessThan(dailyGap);
     const funDailyCap = Number(rules.slice(rules.indexOf('function isValidWordHuntFunAward'))
       .match(/dailyTotalOk\(before, after, 'whFunLastAwardAt', 'whFunEarnedToday', (\d+)\)/)[1]);
-    expect(funDailyCap).toBe(5000);
+    // READ from the client constant, never typed. It was typed as 5,000, and
+    // raising the allowance failed this case on a rule that was already
+    // correct — which is the opposite of what this file is for: the whole
+    // job here is catching the client and the rule DISAGREEING.
+    expect(funDailyCap).toBe(FUN_DAILY_COIN_CAP);
     // And the daily board's own total is exactly one round's worth.
     const dailyCap = Number(rules.slice(rules.indexOf('function isValidWordHuntDailyAward'))
       .match(/dailyTotalOk\(before, after, 'whFunLastAwardAt', 'whEarnedToday', (\d+)\)/)[1]);
@@ -196,7 +200,39 @@ describe('the shape of a day', () => {
 
   it('makes placing worth more than turning up', () => {
     expect(PLACEMENT_COINS[3]).toBeGreaterThan(bestRound);
-    expect(PLACEMENT_COINS[1]).toBeGreaterThan(FUN_DAILY_COIN_CAP / 2);
+    // Winning a board has to beat the best a single round can ever pay, or
+    // the leaderboard stops being the reason to play well. That is the
+    // ordering this line defends, and it is the one that still holds.
+    expect(PLACEMENT_COINS[1]).toBeGreaterThan(ROUND_COIN_CAP);
+  });
+
+  it('KEEPS THE FOR-FUN DAY FROM CLIMBING ANY FURTHER ON ITS OWN', () => {
+    /**
+     * ── A TRADE THAT WAS MADE ON PURPOSE, AND WHAT REPLACED THE TRIPWIRE ────
+     *
+     * This used to read `PLACEMENT_COINS[1] > FUN_DAILY_COIN_CAP / 2` — a
+     * board win had to be worth more than half a day of grinding Word Hunt
+     * for fun. Asked for directly ("can we remove the limit of the 5k coins
+     * on word hunt?") the fun day went from 5,000 to 50,000, and that
+     * ordering is now deliberately the other way round: a full day of
+     * for-fun play out-earns winning the daily board, because the cap was
+     * being hit by ordinary play and a family's phone time is the thing
+     * being paid for here.
+     *
+     * The tripwire did its job — it stopped the change for a look — so it is
+     * replaced rather than deleted, with the bound that is actually load
+     * bearing now: the for-fun day may not exceed TWICE the daily bonus cap.
+     * It sits exactly on that line at 50,000, which makes this a ratchet.
+     * Raising FUN_DAILY_COIN_CAP again fails here, and that is the point:
+     * the next raise is a decision somebody makes, not one that happens.
+     *
+     * Sabotage: set FUN_DAILY_COIN_CAP to 50001 and this fails.
+     */
+    expect(FUN_DAILY_COIN_CAP).toBeLessThanOrEqual(DAILY_BONUS_CAP * 2);
+    // And it is still a RATE-limited faucet, not a once-per-period one: the
+    // day's whole allowance has to take many rounds to reach, or the cap is
+    // just a placement prize wearing a cooldown.
+    expect(FUN_DAILY_COIN_CAP).toBeGreaterThan(ROUND_COIN_CAP * 10);
   });
 
   it('makes a day of playing worth roughly a day of showing up', () => {

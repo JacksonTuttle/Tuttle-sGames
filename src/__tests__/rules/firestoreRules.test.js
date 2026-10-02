@@ -33,6 +33,7 @@ import {
 // The real road catalogue, so the receipt case below walks every road the game
 // has rather than the ones somebody remembered to type into the test.
 import { QUEST_TIERS } from '../../utils/turtle/turtleQuests';
+import { FUN_DAILY_COIN_CAP } from '../../pages/games/wordHunt/utils/gameLogic';
 
 let env;
 const PLAYER = 'player1';
@@ -464,13 +465,18 @@ describe('Word Hunt payouts', () => {
   });
 
   it('refuses a for-fun payout past the daily allowance', async () => {
+    // Ten short of the allowance, asking for a hundred. The numbers are READ
+    // from FUN_DAILY_COIN_CAP, not typed: they were typed as 4,990 and 5,090,
+    // and raising the allowance to 50,000 turned this case into a payout the
+    // rule should ALLOW — so it reported the cap as broken when the cap was
+    // working. A case about the edge has to move when the edge moves.
     await seed('users', PLAYER, {
       coins: 500, whFunLastAwardAt: agoSeconds(60),
-      whFunDate: '2026-08-11', whFunEarnedToday: 4990,
+      whFunDate: '2026-08-11', whFunEarnedToday: FUN_DAILY_COIN_CAP - 10,
     });
     expect(await attempt(as(PLAYER), 'users', PLAYER, {
       coins: increment(100), whFunLastAwardAt: serverTimestamp(),
-      whFunDate: '2026-08-11', whFunEarnedToday: 5090,
+      whFunDate: '2026-08-11', whFunEarnedToday: FUN_DAILY_COIN_CAP + 90,
     })).toBe('denied');
   });
 });

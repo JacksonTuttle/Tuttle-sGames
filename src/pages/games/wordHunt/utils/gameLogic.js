@@ -36,7 +36,24 @@ export const ROUND_COIN_CAP = 1500;
 // So for-fun earnings stop at this much per Central day. The daily board's
 // own round is exempt: it can only be played once, so it can't be farmed, and
 // the whole point of the daily is that it's worth showing up for.
-export const FUN_DAILY_COIN_CAP = 5000;
+//
+// ── WHY THIS IS 50,000 AND NOT REMOVED ──────────────────────────────────────
+//
+// "Can we remove the limit of the 5k coins on word hunt?" It was 5,000, and
+// 5,000 was being hit by ordinary play.
+//
+// REMOVING IT OUTRIGHT WAS THE WRONG SHAPE, and the reason is in the rule
+// rather than in the balance: the award cooldown is TEN SECONDS, and it is
+// only ten because this total existed to catch what a rate cannot. Delete the
+// total and the whole bound on the faucet becomes 1,500 per 10s — 540,000 an
+// hour, which is half the casino's entire daily cap every hour, with nothing
+// above it. A bound you can out-wait is not a bound.
+//
+// 50,000 is roughly thirty-four near-perfect rounds, which is an hour of
+// uninterrupted play and far past anybody's evening, so in practice the limit
+// is gone. What is kept is the thing that matters: a ceiling that exists, so a
+// client that starts claiming rounds it never played still runs into something.
+export const FUN_DAILY_COIN_CAP = 50000;
 
 /** Coins earned by a finished round scoring `points`. */
 export function coinsForRound(points) {

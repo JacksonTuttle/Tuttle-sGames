@@ -71,6 +71,7 @@ vi.mock('../../../pages/games/wordHunt/utils/wordHuntRoomStore', async (io) => (
 vi.mock('react-router-dom', async (io) => ({ ...(await io()), useNavigate: () => () => {} }));
 
 const { default: Friends } = await import('../../../pages/games/wordHunt/WordHuntFriendsGame');
+const { FUN_DAILY_COIN_CAP } = await import('../../../pages/games/wordHunt/utils/gameLogic');
 const { WORD_HUNT_SECONDS, scoreForWord } = await import('../../../pages/games/wordHunt/utils/gameLogic');
 
 const STAR = scoreForWord('STAR');   // 200
@@ -185,7 +186,13 @@ describe('the reveal says what the round paid', () => {
     const lines = [...container.querySelectorAll('.wh-friends-pay .dg-saved')].map(e => e.textContent.trim());
     // The coin mark is an SVG with a "$" in it, hence the loose start.
     expect(lines[0]).toMatch(/\+8 coins$/);
-    expect(lines[1]).toMatch(/25 points earns 1 coin, up to 5,000 a day across friends rounds and Play for Fun/);
+    // The CAP IS READ, not typed. It was typed as "5,000" and raising the
+    // allowance failed this case on copy that was perfectly correct — a
+    // hard-typed number in an expected string quietly turns a test about the
+    // sentence into a test about the number.
+    expect(lines[1]).toMatch(new RegExp(
+      `25 points earns 1 coin, up to ${FUN_DAILY_COIN_CAP.toLocaleString()} a day `
+      + 'across friends rounds and Play for Fun'));
     expect(container.textContent, 'the day\'s running total leaked onto the screen').not.toMatch(/240/);
   });
 
@@ -202,7 +209,7 @@ describe('the reveal says what the round paid', () => {
     h.result = { paid: 0, earnedToday: 5000, status: 'capped' };
     const { container } = await play();
     const text = await revealText(container);
-    expect(text).toMatch(/5,000-coin fun limit/);
+    expect(text).toMatch(new RegExp(`${FUN_DAILY_COIN_CAP.toLocaleString()}-coin fun limit`));
     expect(text).not.toMatch(/\+\d+ coins/);
   });
 

@@ -25,6 +25,7 @@ vi.mock('firebase/firestore', async (io) => ({
 vi.mock('../../utils/economy/coinLog', () => ({ logCoins: (line) => h.logs.push(line) }));
 
 const { awardFunRoundCoins } = await import('../../utils/daily/dailyWordHunt');
+const { FUN_DAILY_COIN_CAP } = await import('../../pages/games/wordHunt/utils/gameLogic');
 
 beforeEach(() => { h.writes.length = 0; h.logs.length = 0; h.user = {}; });
 
@@ -51,12 +52,18 @@ describe('awardFunRoundCoins with the friends flag', () => {
   });
 
   it('SHARES THE DAY\'S ALLOWANCE WITH PLAY FOR FUN - one pot, not two', async () => {
-    // 4,990 already earned today on the solo board: a 500-point room round
-    // is worth 20 and gets the last 10; the next one gets nothing and is told
-    // it is the cap, not a refusal.
-    h.user = { whFunEarnedToday: 4990, whFunLastAwardAt: Date.now() };
-    expect(await awardFunRoundCoins('u1', 500, { friends: true })).toMatchObject({ paid: 10, earnedToday: 5000, status: 'paid' });
-    h.user = { whFunEarnedToday: 5000, whFunLastAwardAt: Date.now() };
+    // Ten coins short of the day's allowance on the solo board: a 500-point
+    // room round is worth 20 and gets the last 10; the next one gets nothing
+    // and is told it is the cap, not a refusal.
+    //
+    // The allowance is READ, not typed. It was typed as 4,990 and 5,000, so
+    // raising FUN_DAILY_COIN_CAP failed this case on a partial payout that
+    // was behaving exactly as designed — the case is about the REMAINDER
+    // arithmetic at the edge, and the edge moves with the cap.
+    h.user = { whFunEarnedToday: FUN_DAILY_COIN_CAP - 10, whFunLastAwardAt: Date.now() };
+    expect(await awardFunRoundCoins('u1', 500, { friends: true }))
+      .toMatchObject({ paid: 10, earnedToday: FUN_DAILY_COIN_CAP, status: 'paid' });
+    h.user = { whFunEarnedToday: FUN_DAILY_COIN_CAP, whFunLastAwardAt: Date.now() };
     expect(await awardFunRoundCoins('u1', 500, { friends: true })).toMatchObject({ paid: 0, status: 'capped' });
     expect(h.writes, 'a capped round still wrote something').toHaveLength(1);
   });

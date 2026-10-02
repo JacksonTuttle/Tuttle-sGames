@@ -1724,14 +1724,18 @@ service cloud.firestore {
     }
 
     // Play for Fun: the same award plus a running daily total that turns the
-    // rate into FUN_DAILY_COIN_CAP (5000) a day. `whFunEarnedToday` must land
-    // on the old total plus this payout. The day is the last award's server
+    // rate into FUN_DAILY_COIN_CAP (50000) a day. Raised from 5,000 when
+    // ordinary play started hitting it - NOT removed, because the 10-second
+    // cooldown above is only ten on the strength of this total: without it
+    // the faucet is 1,500 per 10s, 540,000 an hour, with nothing above it.
+    // `whFunEarnedToday` must land on the old total plus this payout. The
+    // day is the last award's server
     // stamp, not the client's `whFunDate` string, which it used to be - a
     // string the writer chose and could reset by changing (see the note on
     // isValidGolfFunHoleAward).
     function isValidWordHuntFunAward(before, after) {
       return isValidWordHuntRoundAward(before, after, 10)
-        && dailyTotalOk(before, after, 'whFunLastAwardAt', 'whFunEarnedToday', 5000);
+        && dailyTotalOk(before, after, 'whFunLastAwardAt', 'whFunEarnedToday', 50000);
     }
     // The DAILY board: one round a day by construction in the client, and now
     // by the rule too - the total is one round's worth. Found by the sweep:
