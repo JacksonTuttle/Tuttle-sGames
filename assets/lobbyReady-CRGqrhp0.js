@@ -1,0 +1,1 @@
+import{H as r}from"./index-CtsCNE28.js";function i(t=[],e={}){return(t||[]).filter(n=>n&&e[n.uid]!==!0)}function a(t=[],e={}){const n=i(t,e);return n.length?n.length===1?`Waiting on ${r(n[0].name||"one player")} to ready up…`:`Waiting on ${n.length} of ${t.length} to ready up…`:null}export{a as w};
