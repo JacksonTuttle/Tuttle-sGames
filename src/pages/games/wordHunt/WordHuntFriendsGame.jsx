@@ -932,7 +932,7 @@ export default function WordHuntFriendsGame() {
         {/* ── AN EXIT, WHICH THIS SCREEN DID NOT HAVE ─────────────────────────
             The lobby has a back button and the round has a quit button; the
             reveal had neither, and the only control on it that left the room
-            was the HOST's "Finish up". So once a round ended, everyone who had
+            was the HOST's "Close Room". So once a round ended, everyone who had
             joined was held here until the host did something — reported as "a
             player isn't able to leave the lobby I guess that joined the host".
 
@@ -994,11 +994,16 @@ export default function WordHuntFriendsGame() {
                     {everyoneReady ? 'Play again'
                       : `Waiting on ${players.length - readyCount} of ${players.length}`}
                   </button>
+                  {/* "Close Room", not "Finish up". It calls closeRoom and
+                      sends everybody home, and the old label did not say so:
+                      reported as hard to understand at the end of a game,
+                      where the choice is between another round and ending the
+                      session for the whole room. */}
                   <button
                     className="dg-btn"
                     onClick={async () => { await closeRoom(code); navigate('/home'); }}
                   >
-                    Finish up
+                    Close Room
                   </button>
                 </>
               ) : (

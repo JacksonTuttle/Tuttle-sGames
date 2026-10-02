@@ -11,31 +11,36 @@ import '../pages/css/FriendsPage.css';
  * and lets them fire off a `gameInvites` doc pointing at the current room.
  * Shared between Golf, Five Crowns, Word Hunt and Grand Prix lobbies.
  *
- * ── MESSAGING FROM HERE, AND WHY IT CHANGED WHO IS LISTED ──────────────────
+ * ── MESSAGING FROM HERE ─────────────────────────────────────────────────────
  *
  * "Can we make it so that we can DM people through this as well? So I can
  * message my friends to join my lobby."
  *
- * The panel used to list ONLINE friends only, and the empty state read "None
- * of your friends are online right now" — which is a dead end dressed as a
- * status. The person you most need to reach when you are sitting alone in a
- * lobby is exactly the one who is not here yet, and there was nothing on the
- * screen that could reach them.
- *
- * So every friend is listed now, online ones first, and each row has a message
- * button beside its invite button. The invite is still the thing that puts a
- * join button in front of them; the message is how you get them to open the
- * app at all.
- *
- * AN INVITE TO AN OFFLINE FRIEND IS STILL WORTH SENDING — it waits in their
- * inbox — so the button is not disabled for them. It was already possible to
- * invite somebody who went offline a second later, and nothing about the
- * invite path assumes the recipient is watching.
+ * Each row has a message button beside its invite button. The invite puts a
+ * join button in front of them; the message is the nudge that gets them to
+ * use it.
  *
  * THE MESSAGE OPENS PRE-FILLED with the room code, because "tell them the
  * code" is the entire job and the screen already knows it. It is an ordinary
  * editable draft, not a canned send: the thread, the history and the rules it
  * goes through are identical to opening the same conversation from Friends.
+ *
+ * ── ONLINE ONLY, WHICH IS A DECISION RATHER THAN THE ORIGINAL STATE ─────────
+ *
+ * This briefly listed every friend, online ones first, on the reasoning that
+ * the person you most need when you are alone in a lobby is the one who has
+ * not opened the app. Asked for back the way it was: "for when inviting
+ * someone, only show who is online please".
+ *
+ * It is the better call for what this panel is FOR. A lobby is a thing
+ * happening now — somebody offline will not join this room however nicely
+ * they are asked, so a list of them is a list of people who cannot help. The
+ * friends who are online are exactly the ones a nudge can reach, and they are
+ * now easier to see for not being mixed in with everybody else.
+ *
+ * WHAT IT COSTS, said plainly: you cannot message an offline friend FROM
+ * HERE. The Friends screen still reaches anybody, and this is one filter if it
+ * is ever wanted back.
  */
 export default function InviteFriendButton({ game, gameLabel, roomCode, players = [] }) {
   const [open, setOpen] = useState(false);
@@ -74,18 +79,17 @@ export default function InviteFriendButton({ game, gameLabel, roomCode, players 
   }, [open, user?.uid]);
 
   /**
-   * Who to show: everybody who is not already in the lobby, the ones who are
-   * online first. Sorted rather than filtered — an offline friend is the whole
-   * reason the message button exists, and burying them under the online ones
-   * keeps the useful order without hiding anybody.
+   * Who to show: the friends who are ONLINE and not already in the lobby.
+   *
+   * Filtered rather than sorted — see the note above. A lobby is happening
+   * now, and somebody offline cannot join it however nicely they are asked.
    */
   const listed = useMemo(() => {
     const inLobby = new Set(players.map(p => p.uid));
     return friends
-      .filter(f => !inLobby.has(f.uid))
-      .map(f => ({ ...f, online: isOnline(f.lastSeen) }))
-      .sort((a, b) => (Number(b.online) - Number(a.online))
-        || (a.displayName || '').localeCompare(b.displayName || ''));
+      .filter(f => !inLobby.has(f.uid) && isOnline(f.lastSeen))
+      .map(f => ({ ...f, online: true }))
+      .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
   }, [friends, players]);
 
   const handleInvite = async (friend) => {
@@ -109,7 +113,7 @@ export default function InviteFriendButton({ game, gameLabel, roomCode, players 
     <div>
       <div className="golf-section-label">Invite a Friend to {gameLabel}</div>
       {listed.length === 0 ? (
-        <div className="golf-info">You have not added any friends yet.</div>
+        <div className="golf-info">None of your friends are online right now.</div>
       ) : (
         <div className="golf-player-list">
           {listed.map(f => {

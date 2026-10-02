@@ -533,3 +533,33 @@ describe('the reveal separates everyone from some of you', () => {
       'a player who never submitted was counted against the room').toBe(true);
   });
 });
+
+/**
+ * ── THE HOST'S WAY OUT, NAMED FOR WHAT IT DOES ─────────────────────────────
+ *
+ * "At the end of the game how the host can 'Finish up' — it is hard to
+ * understand that. Can we make it say 'Close Room' instead?"
+ *
+ * It calls closeRoom and sends everybody home, and "Finish up" did not say so.
+ * At the end of a round the host is choosing between another round and ending
+ * the session for the whole room, and one of those two buttons was named after
+ * a feeling rather than its effect.
+ *
+ * Read off the source rather than rendered: the reveal's end state needs a
+ * live room, a built step list and a host, and this is a question about one
+ * word. The button's behaviour is covered where the room store is.
+ */
+describe("the host's button at the end of a round", () => {
+  it('IS NAMED FOR WHAT IT DOES, which is closing the room', async () => {
+    const fs = await import('node:fs');
+    const src = fs.readFileSync('src/pages/games/wordHunt/WordHuntFriendsGame.jsx', 'utf8');
+    // The label, and the call it sits on, so this cannot pass on a comment.
+    const button = /closeRoom\(code\)[\s\S]{0,600}?<\/button>/.exec(src);
+    expect(button, 'no close-the-room button on the reveal').toBeTruthy();
+    expect(button[0], 'the host\'s exit is still named after a feeling')
+      .toMatch(/>\s*Close Room\s*</);
+    // The LABEL, not the file: the comment beside it names the old wording on
+    // purpose, which is how every fix in this repo explains itself.
+    expect(src, 'the old label is still rendered somewhere').not.toMatch(/>\s*Finish up\s*</);
+  });
+});
