@@ -7,6 +7,9 @@ const mockSetDoc = vi.fn();
 const mockAddDoc = vi.fn();
 const mockOnSnapshot = vi.fn();
 const mockGetDoc = vi.fn(async () => ({ exists: () => false, data: () => undefined }));
+// The direction of the sort decides WHICH fifty messages the limit keeps, so
+// it is recorded rather than thrown away. See the listenDMMessages case.
+const recorded = { orderBy: null, limit: null };
 
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn((_db, col, id) => ({ _col: col, _id: id })),
@@ -17,8 +20,8 @@ vi.mock('firebase/firestore', () => ({
   onSnapshot: (...args) => mockOnSnapshot(...args),
   query: vi.fn(q => q),
   where: vi.fn(),
-  orderBy: vi.fn(),
-  limit: vi.fn(),
+  orderBy: vi.fn((...a) => { recorded.orderBy = a; return { __orderBy: a }; }),
+  limit: vi.fn(n => { recorded.limit = n; return { __limit: n }; }),
   serverTimestamp: vi.fn(() => 'SERVER_TS'),
   increment: vi.fn(n => ({ __increment: n })),
 }));
@@ -142,5 +145,38 @@ describe('listenDMUnreadTotal', () => {
     const unsub = dmsModule.listenDMUnreadTotal(null, cb);
     expect(cb).not.toHaveBeenCalled();
     expect(typeof unsub).toBe('function');
+  });
+});
+
+describe('listenDMMessages', () => {
+  it('ASKS FOR THE NEWEST MESSAGES AND HANDS THEM BACK OLDEST FIRST', () => {
+    /**
+     * `orderBy('createdAt', 'asc')` under a `limit` is the FIRST fifty
+     * messages, not the most recent fifty - which is what the function says
+     * it streams. A thread past the limit therefore froze: the window stayed
+     * pinned to the oldest half and nothing new was ever delivered. A game
+     * room is short enough to hide that; a DM thread with a family is not.
+     * Found next door, in RoomChat, when the room chat stopped raising its
+     * unread badge.
+     *
+     * Both halves are asserted, because they only work as a pair: the query
+     * comes back newest-first and every reader below it - the day dividers,
+     * the scroll to the bottom, the new-messages line - reads oldest-first.
+     *
+     * Sabotage: drop the 'desc' and the first expectation fails; drop the
+     * .reverse() and the second does.
+     */
+    const docs = [
+      { id: 'c', data: () => ({ uid: 'b', text: 'newest' }) },
+      { id: 'b', data: () => ({ uid: 'a', text: 'middle' }) },
+      { id: 'a', data: () => ({ uid: 'b', text: 'oldest' }) },
+    ];
+    mockOnSnapshot.mockImplementation((_q, onNext) => { onNext({ docs }); return () => {}; });
+
+    const cb = vi.fn();
+    dmsModule.listenDMMessages('a_b', cb);
+    expect(recorded.orderBy, 'the oldest fifty messages again').toEqual(['createdAt', 'desc']);
+    expect(cb.mock.calls[0][0].map(m => m.text), 'the thread came out backwards')
+      .toEqual(['oldest', 'middle', 'newest']);
   });
 });

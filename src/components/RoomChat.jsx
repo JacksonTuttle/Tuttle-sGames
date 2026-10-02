@@ -112,7 +112,7 @@ export default function RoomChat({ roomCollection, roomId }) {
    * copy the listener and the handlers move; the state is its render mirror,
    * because the badge must repaint when it moves.
    */
-  const readRef = useRef({ key: null, ms: undefined });
+  const readRef = useRef({ key: null, ms: undefined, seeded: false });
   const [readMs, setReadMs] = useState(undefined);
 
   // Draggable FAB position — lets the player move the chat button out of the
@@ -210,21 +210,53 @@ export default function RoomChat({ roomCollection, roomId }) {
   useEffect(() => {
     if (!roomId) return;
     const key = roomReadKey(myUid, roomCollection, roomId);
-    readRef.current = { key, ms: loadRoomRead(key) };
+    readRef.current = { key, ms: loadRoomRead(key), seeded: false };
+    /**
+     * ── DESCENDING, AND REVERSED BACK ───────────────────────────────────────
+     *
+     * This asked for `asc` under a limit, which is not "the last fifty
+     * messages" — it is the FIRST fifty. A room that got past fifty stopped
+     * delivering: the window was pinned to the oldest half of the thread, so
+     * nothing new ever arrived, no badge could appear, and opening the chat
+     * showed a conversation frozen some time ago. Short-lived game rooms hid
+     * it; the blackjack table, whose thread never ends, is where it bites.
+     *
+     * So the query takes the NEWEST fifty and the list is turned back round
+     * for display, since everything below it — the day dividers, the scroll to
+     * the bottom — reads oldest-first. One ordered field and no `where`, so it
+     * rides the automatic index and needs nothing built by hand.
+     */
     const q = query(
       collection(db, roomCollection, roomId, 'chat'),
-      orderBy('createdAt', 'asc'),
+      orderBy('createdAt', 'desc'),
       limit(MESSAGE_LIMIT)
     );
     const unsub = onSnapshot(q, snap => {
-      const msgs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const msgs = snap.docs.map(d => ({ id: d.id, ...d.data() })).reverse();
       setMessages(msgs);
       const r = readRef.current;
-      // A device that has never had this room: the history that is already
-      // here is not unread (you were not here to miss it). What arrives
-      // AFTER this is. And while the panel is open you are reading as it
-      // arrives, so the marker keeps up.
-      if (r.ms === undefined || openRef.current) markRead(msgs);
+      /**
+       * A device that has never had this room: the history that is already
+       * here is not unread (you were not here to miss it). What arrives AFTER
+       * this is. And while the panel is open you are reading as it arrives, so
+       * the marker keeps up.
+       *
+       * `seeded` RATHER THAN `r.ms === undefined`, and that distinction is the
+       * whole bug the owner reported — "no notification bubble will pop up
+       * when someone sends a message". An EMPTY room has no newest stamp, so
+       * the seeding pass left `r.ms` undefined, and the test for "have I
+       * seeded yet" stayed true forever. The first thing anybody said then ran
+       * the seeding pass again and was marked read on arrival. In a lobby
+       * nobody has spoken in yet — which is every lobby, for the first message
+       * — that is the one message that mattered, and it was silently the only
+       * one that could never raise the badge. The second message onwards did,
+       * which is why it looked intermittent rather than broken.
+       *
+       * Seeding is a thing that happens ONCE per room, so it is tracked as
+       * one, and "no marker" now means what it says: nothing here is read.
+       */
+      if ((r.ms === undefined && !r.seeded) || openRef.current) markRead(msgs);
+      r.seeded = true;
       // The render mirror follows the working copy, including the value
       // loaded for this room a moment ago, which no handler has moved yet.
       setReadMs(r.ms);

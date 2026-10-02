@@ -13,13 +13,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ snapshot: null }));
+const h = vi.hoisted(() => ({ snapshot: null, orderBy: [], limit: null }));
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } }));
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn((_db, ...segs) => ({ segs })),
   query: vi.fn((c, ...parts) => ({ c, parts })),
-  where: vi.fn(), orderBy: vi.fn(), limit: vi.fn(),
+  where: vi.fn(),
+  // Recorded, not ignored. The direction of the sort decides WHICH fifty
+  // messages the limit keeps, and `arrive` below hands them over in that
+  // order — so a mock that threw the direction away would be free to disagree
+  // with the component about what a snapshot even looks like.
+  orderBy: vi.fn((...a) => { h.orderBy = a; return { orderBy: a }; }),
+  limit: vi.fn((n) => { h.limit = n; return { limit: n }; }),
   onSnapshot: vi.fn((q, cb) => { h.snapshot = cb; return () => {}; }),
   doc: vi.fn(), setDoc: vi.fn(), deleteDoc: vi.fn(),
   addDoc: vi.fn(async () => {}),
@@ -38,7 +44,17 @@ const KEY = roomReadKey('me', 'blackjackTables', 'main');
 const msg = (id, uid, ms, text = `${uid} says ${id}`) => ({
   id, data: () => ({ uid, text, createdAt: { toMillis: () => ms, toDate: () => new Date(ms) } }),
 });
-const arrive = (docs) => act(async () => { h.snapshot({ docs }); });
+/**
+ * A snapshot, delivered the way the real one is.
+ *
+ * Cases below list messages oldest-first because that is how a conversation
+ * reads, but the query is `createdAt desc` — it has to be, or the limit keeps
+ * the OLDEST fifty and the thread freezes — so Firestore hands them back
+ * newest-first. Reversing here is what makes the component's own reverse
+ * load-bearing instead of decoration: get it wrong in the component and the
+ * day dividers below come out backwards.
+ */
+const arrive = (docs) => act(async () => { h.snapshot({ docs: [...docs].reverse() }); });
 const badge = () => document.querySelector('.room-chat-badge')?.textContent ?? null;
 const mount = () => render(<RoomChat roomCollection="blackjackTables" roomId="main" />);
 
@@ -92,6 +108,64 @@ describe('the room chat badge', () => {
     expect(badge()).toBeNull();
     await arrive([msg('m1', 'them', 1000), msg('m2', 'them', 2000), msg('m3', 'me', 3000)]);
     expect(badge(), 'my own message counted as unread').toBeNull();
+  });
+
+  it('RAISES ON THE VERY FIRST MESSAGE IN A ROOM NOBODY HAS SPOKEN IN', async () => {
+    /**
+     * ── THE REPORT ────────────────────────────────────────────────────────
+     *
+     * "When someone sends a message in the chat system in games, no
+     * notification bubble will pop up to let the user know that someone sent
+     * a message." Sent from a Word Hunt lobby of two, sitting at 2 of 10.
+     *
+     * An EMPTY room has no newest stamp, so the seeding pass could not store
+     * one, so "have I seeded yet?" — asked as `r.ms === undefined` — stayed
+     * true for as long as the room stayed quiet. The first thing anybody said
+     * then ran the seeding pass a second time and was marked READ ON ARRIVAL.
+     *
+     * Every lobby starts empty, so this was the first message of every
+     * conversation in the app, and only the first: the second raised a badge
+     * normally, which is why it read as flaky rather than broken.
+     *
+     * Sabotage: ask `r.ms === undefined` instead of the seeded flag and this
+     * fails while every other case here still passes.
+     */
+    mount();
+    await arrive([]);                            // a fresh lobby — nobody has said anything
+    await arrive([msg('m1', 'them', 1000)]);     // somebody says the first thing
+    expect(badge(), 'the first message in a quiet room raised no badge').toBe('1');
+    // And it still clears the ordinary way, so the fix is not just "never read".
+    fireEvent.click(screen.getByRole('button', { name: /toggle chat/i }));
+    expect(badge()).toBeNull();
+    expect(loadRoomRead(KEY)).toBe(1000);
+  });
+
+  it('COUNTS EVERYTHING SAID IN A ROOM THAT STARTED EMPTY, not just the last one', async () => {
+    // With no marker at all, "unread" means the whole conversation — there is
+    // no stamp to be newer than. Three arrivals, three unread.
+    mount();
+    await arrive([]);
+    await arrive([msg('m1', 'them', 1000)]);
+    await arrive([msg('m1', 'them', 1000), msg('m2', 'friend', 2000)]);
+    await arrive([msg('m1', 'them', 1000), msg('m2', 'friend', 2000), msg('m3', 'me', 3000)]);
+    expect(badge(), 'my own line counted, or theirs did not').toBe('2');
+  });
+
+  it('TAKES THE NEWEST FIFTY MESSAGES, which is not what asc under a limit does', () => {
+    /**
+     * `orderBy('createdAt', 'asc')` with `limit(50)` is the FIRST fifty, not
+     * the last. A thread past the limit therefore stopped delivering
+     * altogether: the window stayed pinned to the oldest half, nothing new
+     * ever arrived, no badge could appear and opening the chat showed a
+     * conversation frozen some time ago. Short game rooms hid it; the
+     * blackjack table, whose thread never ends, is where it bites.
+     *
+     * Single ordered field and no `where`, so it rides the automatic index
+     * and needs nothing built by hand in the console.
+     */
+    mount();
+    expect(h.orderBy, 'the oldest fifty messages again').toEqual(['createdAt', 'desc']);
+    expect(h.limit).toBe(50);
   });
 
   it('is one marker per account AND per room: reading the table does not clear a golf room', () => {

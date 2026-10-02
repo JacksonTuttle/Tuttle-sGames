@@ -67,11 +67,23 @@ export function listenDMThreads(uid, callback) {
   return onSnapshot(q, snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => callback([]));
 }
 
-/** Streams the most recent messages in a thread, oldest first. */
+/**
+ * Streams the most recent messages in a thread, oldest first.
+ *
+ * DESCENDING AND REVERSED, because `asc` under a limit is not the most recent
+ * fifty — it is the FIRST fifty. This said `asc`, so a thread that got past
+ * the limit froze: the window stayed pinned to the oldest half and no new
+ * message was ever delivered. A game room is short enough to hide that; a DM
+ * thread with a family is not. The same line in RoomChat had the same bug,
+ * found when the room chat stopped raising its unread badge.
+ *
+ * One ordered field and no `where`, so it rides the automatic index — nothing
+ * composite has to be built by hand in the console for this.
+ */
 export function listenDMMessages(threadId, callback) {
   if (!threadId) return () => {};
-  const q = query(collection(db, 'dmThreads', threadId, 'messages'), orderBy('createdAt', 'asc'), limit(MESSAGE_LIMIT));
-  return onSnapshot(q, snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => callback([]));
+  const q = query(collection(db, 'dmThreads', threadId, 'messages'), orderBy('createdAt', 'desc'), limit(MESSAGE_LIMIT));
+  return onSnapshot(q, snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() })).reverse()), () => callback([]));
 }
 
 /**
