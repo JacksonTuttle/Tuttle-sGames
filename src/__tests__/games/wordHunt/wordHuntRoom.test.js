@@ -436,3 +436,100 @@ describe('how many rounds each player has won this session', () => {
     expect(winsFor({ a: 4 }, 'a')).toBe(4);
   });
 });
+
+/**
+ * ── "EVERYONE FOUND" WAS NOT ALWAYS TRUE ───────────────────────────────────
+ *
+ * "Say 3 people are in a lobby and only two people find the word, it still
+ * says everyone found, when in reality only those two found it."
+ *
+ * A word became "shared" the moment more than one person had it, and the
+ * screen printed one heading over the lot. In a pair that heading is true; from
+ * three up it is false, and it was false on the most-read card of the round
+ * with the two faces sitting underneath it as the giveaway.
+ *
+ * Asked for as: everyone found, then pairings, then unique.
+ */
+describe('the reveal separates everyone from some of you', () => {
+  const entry = (uid, words) => ({ uid, words });
+  const kinds = (steps) => steps.map(s => s.kind);
+  const sharedOf = (steps) => steps.filter(s => s.kind === 'shared');
+
+  it('DOES NOT CALL TWO OUT OF THREE "EVERYONE"', () => {
+    /**
+     * The reported round, at its smallest. Sabotage: drop the `everyone` flag
+     * and this fails — the word two of the three found is marked as the whole
+     * room's.
+     */
+    const steps = buildReveal([
+      entry('a', ['RILE', 'ALONE']),
+      entry('b', ['RILE']),
+      entry('c', ['TOAST']),
+    ]);
+    const rile = sharedOf(steps).find(s => s.word === 'RILE');
+    expect(rile, 'the shared word vanished').toBeTruthy();
+    expect(rile.finders).toEqual(['a', 'b']);
+    expect(rile.everyone, 'two of three were called everyone').toBe(false);
+  });
+
+  it('DOES CALL THREE OUT OF THREE "EVERYONE"', () => {
+    // The other half, or the fix is just "never say everyone".
+    const steps = buildReveal([
+      entry('a', ['RILE']), entry('b', ['RILE']), entry('c', ['RILE']),
+    ]);
+    expect(sharedOf(steps)[0].everyone).toBe(true);
+  });
+
+  it('STILL SAYS EVERYONE IN A PAIR, which is what it always meant', () => {
+    // The old behaviour was right for two players, and most rooms are two.
+    const steps = buildReveal([entry('a', ['RILE']), entry('b', ['RILE'])]);
+    expect(sharedOf(steps)[0].everyone).toBe(true);
+  });
+
+  it('ORDERS IT EVERYONE, THEN PAIRINGS, THEN UNIQUE', () => {
+    /**
+     * The order that was asked for, and it is the one the reveal already
+     * argued for: a word is more interesting the fewer people had it, so the
+     * cards should narrow rather than wander.
+     */
+    const steps = buildReveal([
+      entry('a', ['ALL', 'PAIR', 'MINE']),
+      entry('b', ['ALL', 'PAIR']),
+      entry('c', ['ALL']),
+    ]);
+    const shared = sharedOf(steps);
+    expect(shared.map(s => s.word)).toEqual(['ALL', 'PAIR']);
+    expect(shared.map(s => s.everyone)).toEqual([true, false]);
+    // And every shared card lands before the first per-player list.
+    const firstPlayer = kinds(steps).indexOf('player');
+    const lastShared = kinds(steps).lastIndexOf('shared');
+    expect(lastShared, 'a shared word came after a unique list')
+      .toBeLessThan(firstPlayer);
+    expect(kinds(steps).at(-1)).toBe('winner');
+  });
+
+  it('KEEPS SHORTEST-FIRST WITHIN EACH GROUP', () => {
+    // The existing rule: the shared list is the warm-up and should build.
+    // Splitting the group must not scramble it.
+    const steps = buildReveal([
+      entry('a', ['ALL', 'EVERY', 'PA', 'PAIRED']),
+      entry('b', ['ALL', 'EVERY', 'PA', 'PAIRED']),
+      entry('c', ['ALL', 'EVERY']),
+    ]);
+    const shared = sharedOf(steps);
+    expect(shared.map(s => s.word)).toEqual(['ALL', 'EVERY', 'PA', 'PAIRED']);
+    expect(shared.map(s => s.everyone)).toEqual([true, true, false, false]);
+  });
+
+  it('COUNTS ONLY THE PLAYERS THE REVEAL IS BUILT FROM', () => {
+    /**
+     * The denominator is the entries, not the room's roster. Somebody who left
+     * before submitting never had a chance at the word, and counting them
+     * would make "everyone" unreachable for the rest of the round — on a
+     * screen that would then never say it again however well the round went.
+     */
+    const steps = buildReveal([entry('a', ['RILE']), entry('b', ['RILE'])]);
+    expect(sharedOf(steps)[0].everyone,
+      'a player who never submitted was counted against the room').toBe(true);
+  });
+});

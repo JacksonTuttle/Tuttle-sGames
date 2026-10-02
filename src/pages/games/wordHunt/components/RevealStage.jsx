@@ -40,7 +40,15 @@ export default function RevealStage({ tallying, step, winners, nameOf }) {
       )}
       {step?.kind === 'shared' && (
         <>
-          <div className="wh-reveal-label">Everyone found</div>
+          {/* "Everyone found" only when everyone actually did. With three in
+              a room and two finders it used to say it anyway, which is false
+              on the most-read card of the round — and the two faces under it
+              were the giveaway. See buildReveal. */}
+          <div className="wh-reveal-label">
+            {step.everyone
+              ? 'Everyone found'
+              : `${step.finders.length} of you found`}
+          </div>
           <div className="wh-reveal-word">{step.word}</div>
           <div className="wh-reveal-finders">
             {step.finders.map(uid => (

@@ -102,9 +102,30 @@ export function wordFinders(entries) {
  * Steps are data rather than animation, so the ordering can be asserted in a
  * test and the screen only has to decide how long to hold each one. Shapes:
  *
- *   { kind: 'shared', word, points, finders: [uid] }   phase 1
- *   { kind: 'player', uid, words: [{word, points}], points }   phase 2
- *   { kind: 'winner', uid, score, tied: [uid] }        phase 3
+ *   { kind: 'shared', word, points, finders: [uid], everyone }  phases 1 and 2
+ *   { kind: 'player', uid, words: [{word, points}], points }     phase 3
+ *   { kind: 'winner', uid, score, tied: [uid] }                  phase 4
+ *
+ * ── "EVERYONE FOUND" USED TO BE A LIE ───────────────────────────────────────
+ *
+ * "The wording of 'everyone found' isn't always right. Say 3 people are in a
+ * lobby and only two find the word - it still says everyone found."
+ *
+ * It did, because a word was called shared the moment MORE THAN ONE person had
+ * it, and the screen printed one heading over the whole group. In a pair that
+ * is the same sentence; from three up it is simply false, and it was false on
+ * the most-read card of the round.
+ *
+ * So the shared half is now split in two, and in the order it was asked for:
+ * the words EVERY player found, then the ones only some of them shared, then
+ * the unique lists. `everyone` is the flag the heading reads - true only when
+ * the finder count equals the number of players being revealed.
+ *
+ * ONE STEP KIND FOR BOTH, deliberately. The reveal's step COUNTER is the
+ * room's shared clock: the host writes `revealStep`, every phone catches up to
+ * it one at a time, and the hold and the late-entry adoption are all indexed
+ * off it. Splitting this into a new kind would have changed nothing a player
+ * sees and everything about a number four files depend on.
  *
  * ── THE ORDERING RULES, AND WHY EACH ONE IS DELIBERATE ──────────────────────
  *
@@ -132,10 +153,30 @@ export function buildReveal(entries) {
   const finders = wordFinders(list);
   const steps = [];
 
+  /**
+   * Everyone's words first, then the part-shared ones, each shortest first.
+   *
+   * The denominator is the number of entries THIS REVEAL WAS BUILT FROM, not
+   * the room's roster: somebody who left before submitting never had a chance
+   * at the word, and counting them would make "everyone" unreachable for the
+   * rest of the round. It is the same list the winner is decided from.
+   */
+  const playing = list.length;
   const shared = [...finders.entries()].filter(([, uids]) => uids.length > 1);
-  shared.sort((a, b) => a[0].length - b[0].length || a[0].localeCompare(b[0]));
+  shared.sort((a, b) => {
+    const everyoneA = a[1].length === playing;
+    const everyoneB = b[1].length === playing;
+    if (everyoneA !== everyoneB) return everyoneA ? -1 : 1;
+    return a[0].length - b[0].length || a[0].localeCompare(b[0]);
+  });
   for (const [word, uids] of shared) {
-    steps.push({ kind: 'shared', word, points: scoreForWord(word), finders: [...uids].sort() });
+    steps.push({
+      kind: 'shared',
+      word,
+      points: scoreForWord(word),
+      finders: [...uids].sort(),
+      everyone: uids.length === playing,
+    });
   }
 
   const scored = list.map(e => ({ uid: e.uid, score: scoreEntry(e) }));
