@@ -1238,3 +1238,15 @@
     max-width: none;
   }
 }
+
+/* ── A READY PRESS THE SERVER HAS NOT ACKNOWLEDGED ─────────────────────────
+   "At times, when someone readies up in a lobby, it doesn't actually make
+   them ready. It shows it on their screen but on everyone else's it doesn't."
+   Firestore applies a write locally before sending it, so this button used to
+   go green on a value only that phone had. `saving` is hasPendingWrites: a
+   held state, deliberately NOT the green one, so a press that never lands
+   looks like what it is instead of looking finished. */
+.lobby-ready-btn.saving {
+  opacity: 0.7;
+  font-style: italic;
+}

@@ -4,6 +4,7 @@ import { doc, getDoc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import ReadyUpButton from '../../../components/ReadyUpButton';
+import { useRoomReady } from '../../../hooks/useRoomReady';
 import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -20,6 +21,10 @@ export default function GolfLobby() {
   const [players, setPlayers] = useState([]);
   const [settings, setSettings] = useState(null);
   const [ready, setReady] = useState({});
+  // Whether this device is holding a ready write the server has not
+  // acknowledged. See useRoomReady — this is the difference between
+  // "you are ready" and "your phone thinks so".
+  const [readyPending, setReadyPending] = useState(false);
   const [hostUid, setHostUid] = useState(null);
   const [error, setError] = useState('');
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
@@ -35,12 +40,13 @@ export default function GolfLobby() {
 
   useEffect(() => {
     if (!roomId) return;
-    const unsub = onSnapshot(doc(db, 'golfRooms', roomId), snap => {
+    const unsub = onSnapshot(doc(db, 'golfRooms', roomId), { includeMetadataChanges: true }, snap => {
       if (!snap.exists()) { setError('Room not found.'); return; }
       const data = snap.data();
       setPlayers(data.players || []);
       setSettings(data.settings || null);
       setReady(data.ready || {});
+      setReadyPending(snap.metadata.hasPendingWrites);
       setHostUid(data.hostUid || null);
       if (data.status === 'playing') navigate(`/golf/game/${roomId}`);
       if (data.status === 'cancelled') navigate('/home');
@@ -58,17 +64,9 @@ export default function GolfLobby() {
   const totalRounds = settings?.totalRounds || 3;
   const totalPlayers = players.length + numAI;
   const isHost = user?.uid === hostUid;
-  const isReady = ready[user?.uid] || false;
 
-  const handleToggleReady = async () => {
-    if (!user?.uid || !roomId) return;
-    try {
-      await updateDoc(doc(db, 'golfRooms', roomId), { [`ready.${user.uid}`]: !isReady });
-    } catch {
-      // the ready toggle reverts on the next snapshot, which is the truthful
-      // thing to show
-    }
-  };
+  const { isReady, toggle: handleToggleReady, saving: readySaving, refused: readyRefused }
+    = useRoomReady({ roomCollection: 'golfRooms', roomId, uid: user?.uid, ready, pending: readyPending });
 
   const handleLeave = async () => {
     setShowLeaveConfirm(false);
@@ -100,7 +98,8 @@ export default function GolfLobby() {
 
         {!isHost && (
           <div className="lobby-ready-area">
-            <ReadyUpButton isReady={isReady} onToggle={handleToggleReady} />
+            <ReadyUpButton isReady={isReady} onToggle={handleToggleReady}
+              saving={readySaving} refused={readyRefused} />
             <div className="golf-info" style={{ margin: 0 }}>
               {isReady ? 'Waiting for the host to start the game...' : "Tap I'm ready when you're ready to play!"}
             </div>

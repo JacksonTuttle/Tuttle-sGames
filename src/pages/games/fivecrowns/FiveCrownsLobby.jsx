@@ -4,6 +4,7 @@ import { doc, getDoc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import ReadyUpButton from '../../../components/ReadyUpButton';
+import { useRoomReady } from '../../../hooks/useRoomReady';
 import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -21,6 +22,10 @@ export default function FiveCrownsLobby() {
   const [players, setPlayers] = useState([]);
   const [settings, setSettings] = useState(null);
   const [ready, setReady] = useState({});
+  // Whether this device is holding a ready write the server has not
+  // acknowledged. See useRoomReady — this is the difference between
+  // "you are ready" and "your phone thinks so".
+  const [readyPending, setReadyPending] = useState(false);
   const [hostUid, setHostUid] = useState(null);
   const [error, setError] = useState('');
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
@@ -36,12 +41,13 @@ export default function FiveCrownsLobby() {
 
   useEffect(() => {
     if (!roomId) return;
-    const unsub = onSnapshot(doc(db, 'fivecrownRooms', roomId), snap => {
+    const unsub = onSnapshot(doc(db, 'fivecrownRooms', roomId), { includeMetadataChanges: true }, snap => {
       if (!snap.exists()) { setError('Room not found.'); return; }
       const data = snap.data();
       setPlayers(data.players || []);
       setSettings(data.settings || null);
       setReady(data.ready || {});
+      setReadyPending(snap.metadata.hasPendingWrites);
       setHostUid(data.hostUid || null);
       if (data.status === 'playing') navigate(`/fivecrowns/game/${roomId}`);
       if (data.status === 'cancelled') navigate('/home');
@@ -59,17 +65,9 @@ export default function FiveCrownsLobby() {
   const totalPlayers = players.length + numAI;
   const totalRounds = roundSequenceForMode(settings?.gameMode).length;
   const isHost = user?.uid === hostUid;
-  const isReady = ready[user?.uid] || false;
 
-  const handleToggleReady = async () => {
-    if (!user?.uid || !roomId) return;
-    try {
-      await updateDoc(doc(db, 'fivecrownRooms', roomId), { [`ready.${user.uid}`]: !isReady });
-    } catch {
-      // the ready toggle reverts on the next snapshot, which is the truthful
-      // thing to show
-    }
-  };
+  const { isReady, toggle: handleToggleReady, saving: readySaving, refused: readyRefused }
+    = useRoomReady({ roomCollection: 'fivecrownRooms', roomId, uid: user?.uid, ready, pending: readyPending });
 
   const handleLeave = async () => {
     setShowLeaveConfirm(false);
@@ -101,7 +99,8 @@ export default function FiveCrownsLobby() {
 
         {!isHost && (
           <div className="lobby-ready-area">
-            <ReadyUpButton isReady={isReady} onToggle={handleToggleReady} />
+            <ReadyUpButton isReady={isReady} onToggle={handleToggleReady}
+              saving={readySaving} refused={readyRefused} />
             <div className="golf-info" style={{ margin: 0 }}>
               {isReady ? 'Waiting for the host to start the game...' : "Tap I'm ready when you're ready to play!"}
             </div>

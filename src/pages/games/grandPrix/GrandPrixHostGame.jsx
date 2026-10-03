@@ -7,6 +7,7 @@ import { TRACKS } from '../dailyRacer/utils/tracks';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import { waitingLabel, waitingOn, everyoneReady } from '../../../utils/social/lobbyReady';
 import ReadyUpButton from '../../../components/ReadyUpButton';
+import { useRoomReady } from '../../../hooks/useRoomReady';
 import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -57,6 +58,10 @@ export default function GrandPrixHostGame() {
   const [roomId, setRoomId] = useState(null);
   const [players, setPlayers] = useState([]);
   const [ready, setReady] = useState({});
+  // Whether this device is holding a ready write the server has not
+  // acknowledged. See useRoomReady — this is the difference between
+  // "you are ready" and "your phone thinks so".
+  const [readyPending, setReadyPending] = useState(false);
   const [error, setError] = useState('');
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const gameStartedRef = useRef(false);
@@ -89,11 +94,12 @@ export default function GrandPrixHostGame() {
 
   useEffect(() => {
     if (!roomId) return;
-    const unsub = onSnapshot(doc(db, 'grandPrixRooms', roomId), (snap) => {
+    const unsub = onSnapshot(doc(db, 'grandPrixRooms', roomId), { includeMetadataChanges: true }, (snap) => {
       if (!snap.exists()) return;
       const data = snap.data();
       setPlayers(data.players || []);
       setReady(data.ready || {});
+      setReadyPending(snap.metadata.hasPendingWrites);
       if (data.status === 'playing') navigate(`/grand-prix/race/${roomId}`);
     });
     return unsub;
@@ -145,16 +151,8 @@ export default function GrandPrixHostGame() {
    * cardRoomWriteOk / raceRoomWriteOk in firestore.rules), and every other
    * member was already allowed their own `ready` entry.
    */
-  const iAmReady = ready[user?.uid] === true;
-  const handleToggleReady = async () => {
-    if (!user?.uid || !roomId) return;
-    try {
-      await updateDoc(doc(db, 'grandPrixRooms', roomId), { [`ready.${user.uid}`]: !iAmReady });
-    } catch {
-      // the toggle reverts on the next snapshot, which is the truthful thing
-      // to show: nothing was written, so nothing should look written
-    }
-  };
+  const { isReady: iAmReady, toggle: handleToggleReady, saving: readySaving, refused: readyRefused }
+    = useRoomReady({ roomCollection: 'grandPrixRooms', roomId, uid: user?.uid, ready, pending: readyPending });
 
   const handleStartRace = async () => {
     const startAI = Math.max(0, Math.min(numAI, MAX_RACERS - players.length));
@@ -421,7 +419,7 @@ export default function GrandPrixHostGame() {
         )}
 
         <ReadyUpButton isReady={iAmReady} onToggle={handleToggleReady}
-          disabled={phase === 'starting'} />
+          disabled={phase === 'starting'} saving={readySaving} refused={readyRefused} />
 
         <button
           className="golf-btn primary"

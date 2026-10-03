@@ -4,6 +4,7 @@ import { doc, getDoc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import ReadyUpButton from '../../../components/ReadyUpButton';
+import { useRoomReady } from '../../../hooks/useRoomReady';
 import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -21,6 +22,10 @@ export default function GrandPrixLobby() {
   const [players, setPlayers] = useState([]);
   const [settings, setSettings] = useState(null);
   const [ready, setReady] = useState({});
+  // Whether this device is holding a ready write the server has not
+  // acknowledged. See useRoomReady — this is the difference between
+  // "you are ready" and "your phone thinks so".
+  const [readyPending, setReadyPending] = useState(false);
   const [error, setError] = useState('');
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
@@ -34,12 +39,13 @@ export default function GrandPrixLobby() {
 
   useEffect(() => {
     if (!roomId) return;
-    const unsub = onSnapshot(doc(db, 'grandPrixRooms', roomId), (snap) => {
+    const unsub = onSnapshot(doc(db, 'grandPrixRooms', roomId), { includeMetadataChanges: true }, (snap) => {
       if (!snap.exists()) { setError('Room not found.'); return; }
       const data = snap.data();
       setPlayers(data.players || []);
       setSettings(data.settings || null);
       setReady(data.ready || {});
+      setReadyPending(snap.metadata.hasPendingWrites);
       if (data.status === 'playing') navigate(`/grand-prix/race/${roomId}`);
       if (data.status === 'cancelled') navigate('/home');
       if (data.status === 'waiting' && user?.uid && !(data.players || []).some((p) => p.uid === user.uid)) {
@@ -55,17 +61,9 @@ export default function GrandPrixLobby() {
   const trackName = settings?.trackName || '';
   const laps = settings?.laps || 3;
   const totalPlayers = players.length + numAI;
-  const isReady = ready[user?.uid] || false;
 
-  const handleToggleReady = async () => {
-    if (!user?.uid || !roomId) return;
-    try {
-      await updateDoc(doc(db, 'grandPrixRooms', roomId), { [`ready.${user.uid}`]: !isReady });
-    } catch {
-      // the ready toggle reverts on the next snapshot, which is the truthful
-      // thing to show
-    }
-  };
+  const { isReady, toggle: handleToggleReady, saving: readySaving, refused: readyRefused }
+    = useRoomReady({ roomCollection: 'grandPrixRooms', roomId, uid: user?.uid, ready, pending: readyPending });
 
   const handleLeave = async () => {
     setShowLeaveConfirm(false);
@@ -96,7 +94,8 @@ export default function GrandPrixLobby() {
         {error && <div className="golf-error">{error}</div>}
 
         <div className="lobby-ready-area">
-          <ReadyUpButton isReady={isReady} onToggle={handleToggleReady} />
+          <ReadyUpButton isReady={isReady} onToggle={handleToggleReady}
+              saving={readySaving} refused={readyRefused} />
           <div className="golf-info" style={{ margin: 0 }}>
             {isReady ? 'Waiting for the host to start the race...' : "Tap I'm ready when you're ready to race!"}
           </div>

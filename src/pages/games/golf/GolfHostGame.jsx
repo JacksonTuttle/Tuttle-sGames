@@ -6,6 +6,7 @@ import { generateRoomCode, buildInitialMultiplayerState } from './utils/gameLogi
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
 import { waitingLabel, waitingOn, everyoneReady } from '../../../utils/social/lobbyReady';
 import ReadyUpButton from '../../../components/ReadyUpButton';
+import { useRoomReady } from '../../../hooks/useRoomReady';
 import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -36,6 +37,10 @@ export default function GolfHostGame() {
   const [roomId, setRoomId] = useState(null);
   const [players, setPlayers] = useState([]);
   const [ready, setReady] = useState({});
+  // Whether this device is holding a ready write the server has not
+  // acknowledged. See useRoomReady — this is the difference between
+  // "you are ready" and "your phone thinks so".
+  const [readyPending, setReadyPending] = useState(false);
   const [error, setError] = useState('');
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const gameStartedRef = useRef(false);
@@ -71,11 +76,12 @@ export default function GolfHostGame() {
   // Listen for players joining and game start
   useEffect(() => {
     if (!roomId) return;
-    const unsub = onSnapshot(doc(db, 'golfRooms', roomId), snap => {
+    const unsub = onSnapshot(doc(db, 'golfRooms', roomId), { includeMetadataChanges: true }, snap => {
       if (!snap.exists()) return;
       const data = snap.data();
       setPlayers(data.players || []);
       setReady(data.ready || {});
+      setReadyPending(snap.metadata.hasPendingWrites);
       if (data.status === 'playing') navigate(`/golf/game/${roomId}`);
     });
     return unsub;
@@ -123,16 +129,8 @@ export default function GolfHostGame() {
    * cardRoomWriteOk / raceRoomWriteOk in firestore.rules), and every other
    * member was already allowed their own `ready` entry.
    */
-  const iAmReady = ready[user?.uid] === true;
-  const handleToggleReady = async () => {
-    if (!user?.uid || !roomId) return;
-    try {
-      await updateDoc(doc(db, 'golfRooms', roomId), { [`ready.${user.uid}`]: !iAmReady });
-    } catch {
-      // the toggle reverts on the next snapshot, which is the truthful thing
-      // to show: nothing was written, so nothing should look written
-    }
-  };
+  const { isReady: iAmReady, toggle: handleToggleReady, saving: readySaving, refused: readyRefused }
+    = useRoomReady({ roomCollection: 'golfRooms', roomId, uid: user?.uid, ready, pending: readyPending });
 
   const handleStartGame = async () => {
     if (players.length < 2) return; // require at least 1 other human
@@ -309,7 +307,7 @@ export default function GolfHostGame() {
         )}
 
         <ReadyUpButton isReady={iAmReady} onToggle={handleToggleReady}
-          disabled={phase === 'starting'} />
+          disabled={phase === 'starting'} saving={readySaving} refused={readyRefused} />
 
         <button
           className="golf-btn primary"

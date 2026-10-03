@@ -7184,6 +7184,87 @@ describe('who may write a room, and what', () => {
   /** OTHER's hand with card `idx` turned face up - the peek. */
   const peeked = (idx) => hand('o').map((c, i) => (i === idx ? { ...c, faceUp: true } : c));
 
+  /**
+   * ── READYING UP, IN EVERY SHAPE A LOBBY SENDS ────────────────────────────
+   *
+   * "At times, when someone readies up in a lobby, it doesn't actually make
+   * them ready. It shows it on their screen but on everyone else's it doesn't
+   * show that they are ready."
+   *
+   * The first question was whether these rules were refusing it, and the
+   * answer is no — which is worth KEEPING as cases rather than as a memory,
+   * because it is what sent the investigation to the client (a write Firestore
+   * had applied locally and never managed to send) instead of to the ruleset.
+   *
+   * Every combination the six screens actually produce is below. A `ready`
+   * write is a field path, so `roomKeys()` sees `ready` alone; the shapes that
+   * could have gone wrong are a room with no `ready` map yet, a room with a
+   * presence map (roomPresenceOk also inspects the diff), and the host, who
+   * only gained a button of their own in 2.138.
+   */
+  describe('readying up', () => {
+    const ROOMS = ['golfRooms', 'fivecrownRooms', 'grandPrixRooms'];
+    const waiting = (over = {}) => ({
+      code: ROOM, hostUid: HOST, status: 'waiting', players: ROSTER,
+      ready: {}, presence: {}, leftPlayers: {}, gameState: null, ...over,
+    });
+
+    it('IS ALLOWED FOR A MEMBER, IN EVERY ROOM COLLECTION', async () => {
+      for (const col of ROOMS) {
+        await seed(col, ROOM, waiting());
+        expect(await attempt(as(OTHER), col, ROOM, { [`ready.${OTHER}`]: true }),
+          `${col}: a member could not ready up`).toBe('allowed');
+      }
+    });
+
+    it('is allowed with a presence map already on the room', async () => {
+      // roomPresenceOk reads the diff too, and a lobby that has been open a
+      // while has presence stamps on it.
+      for (const col of ROOMS) {
+        await seed(col, ROOM, waiting({ presence: { [HOST]: Date.now(), [OTHER]: Date.now() } }));
+        expect(await attempt(as(OTHER), col, ROOM, { [`ready.${OTHER}`]: true }),
+          `${col}: refused once the room had presence stamps`).toBe('allowed');
+      }
+    });
+
+    it('is allowed when the room has no ready map at all', async () => {
+      // `ownEntriesOnly` defaults the missing side to {}. A room created
+      // before the field existed, or one whose host never readied, hits this.
+      for (const col of ROOMS) {
+        await seed(col, ROOM, { code: ROOM, hostUid: HOST, status: 'waiting', players: ROSTER, gameState: null });
+        expect(await attempt(as(OTHER), col, ROOM, { [`ready.${OTHER}`]: true }),
+          `${col}: refused a room with no ready map`).toBe('allowed');
+      }
+    });
+
+    it('is allowed for THE HOST, who now readies up like everybody else', async () => {
+      for (const col of ROOMS) {
+        await seed(col, ROOM, waiting());
+        expect(await attempt(as(HOST), col, ROOM, { [`ready.${HOST}`]: true }),
+          `${col}: the host could not ready up`).toBe('allowed');
+      }
+    });
+
+    it('is allowed in both directions, so a change of mind is not refused', async () => {
+      for (const col of ROOMS) {
+        await seed(col, ROOM, waiting({ ready: { [OTHER]: true } }));
+        expect(await attempt(as(OTHER), col, ROOM, { [`ready.${OTHER}`]: false }),
+          `${col}: a member could not un-ready`).toBe('allowed');
+      }
+    });
+
+    it('AND STILL REFUSES READYING SOMEBODY ELSE UP', async () => {
+      // The half that keeps the five above worth having: this is what
+      // ownEntriesOnly is for, and a rule loose enough to pass them all by
+      // simply allowing the field would fail here.
+      for (const col of ROOMS) {
+        await seed(col, ROOM, waiting());
+        expect(await attempt(as(OTHER), col, ROOM, { [`ready.${PLAYER}`]: true }),
+          `${col}: a player readied somebody else up`).toBe('denied');
+      }
+    });
+  });
+
   it('A PLAYER NOT ON TURN CANNOT TOUCH THE GAME; the player on turn and the host can', async () => {
     for (const col of ['golfRooms', 'fivecrownRooms']) {
       await seed(col, ROOM, playing());

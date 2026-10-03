@@ -35,6 +35,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../../../../firebase';
 import { MAX_ROOM_PLAYERS } from './wordHuntRoom';
+import { setLobbyReady } from '../../../../utils/social/setLobbyReady';
 
 const ROOMS = 'wordHuntRooms';
 
@@ -141,8 +142,16 @@ export async function createRoom(uid, name) {
  * unjoinable — routesExist.test.js is the guard for the second.
  */
 
+/**
+ * `includeMetadataChanges` so the room can tell a value the server has
+ * acknowledged from one that is still sitting on this phone — the second
+ * argument to `cb` is `hasPendingWrites`. Without the flag the listener does
+ * not fire when the ONLY thing that changed is the acknowledgement, so a
+ * "saving" state would come up and never clear. See useRoomReady.
+ */
 export function listenRoom(code, cb) {
-  return onSnapshot(roomRef(code), (snap) => cb(snap.exists() ? snap.data() : null));
+  return onSnapshot(roomRef(code), { includeMetadataChanges: true },
+    (snap) => cb(snap.exists() ? snap.data() : null, snap.metadata.hasPendingWrites));
 }
 
 export function listenEntries(code, cb) {
@@ -310,9 +319,17 @@ export function markRevealSeen(code, uid) {
  * in player to write it (a room is people who chose each other), so this needs
  * no rules change — which matters, because users/{uid} sits at Firestore's
  * expression budget and every avoided rule is room kept.
+ *
+ * THE SWALLOW IS GONE. This was `.catch(() => {})`, which is the shape behind
+ * "at times, when someone readies up in a lobby, it doesn't actually make them
+ * ready — it shows it on their screen but on everyone else's it doesn't". A
+ * refused write left no trace anywhere while the writer's own screen went
+ * green on Firestore's local copy of it. setLobbyReady retries once and files
+ * a report; see the long note there for why the two screens can disagree at
+ * all. Resolves to whether the room actually heard.
  */
 export function setReady(code, uid, ready) {
-  return updateDoc(roomRef(code), { [`ready.${uid}`]: !!ready }).catch(() => {});
+  return setLobbyReady(ROOMS, code, uid, ready);
 }
 
 /**

@@ -28,6 +28,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { auth } from '../../../firebase';
 import PlayerAvatar from '../../../components/PlayerAvatar';
 import ReadyRoster from './components/ReadyRoster';
+import ReadyUpButton from '../../../components/ReadyUpButton';
+import { useRoomReady } from '../../../hooks/useRoomReady';
 import RoomChat from '../../../components/RoomChat';
 import GuestUpsell from '../../../components/GuestUpsell';
 import { can } from '../../../utils/social/guest';
@@ -59,7 +61,7 @@ import {
 import { reportWordHuntRound, reportVersusWin } from '../../../utils/daily/challengeHooks';
 import {
   createRoom, listenRoom, listenEntries, markLoaded, fireGo, beginRound,
-  submitEntry, revealRoom, nextRound, closeRoom, leaveRoom, setReady, markRoundEnded,
+  submitEntry, revealRoom, nextRound, closeRoom, leaveRoom, markRoundEnded,
   GO_FALLBACK_MS, setRevealStep, markRevealSeen, adoptRevealEntries,
 } from './utils/wordHuntRoomStore';
 import '../dailyGolf/css/DailyGolf.css';
@@ -123,6 +125,7 @@ export default function WordHuntFriendsGame() {
   const navigateRef = useRef(navigate);
   useEffect(() => { navigateRef.current = navigate; }, [navigate]);
   const [entries, setEntries] = useState([]);
+  const [readyPending, setReadyPending] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -158,6 +161,13 @@ export default function WordHuntFriendsGame() {
 
   const isHost = room?.hostUid === myUid;
   const players = useMemo(() => room?.players || [], [room]);
+  // Up here with the other hooks: the screens below sit behind early returns,
+  // and a hook after one of those runs in a different order on a render that
+  // takes a different branch. Fire and forget was the bug this replaces — a
+  // refused write left the button green on a value only this phone had.
+  const ready = room?.ready || {};
+  const { isReady: iAmReady, toggle: toggleReady, refused: readyRefused }
+    = useRoomReady({ roomCollection: 'wordHuntRooms', roomId: code, uid: myUid, ready, pending: readyPending });
   // The seed is pulled out first so the memo depends on a plain string rather
   // than on an optional chain into a changing object — the React compiler
   // refuses to preserve the second shape ("existing memoization could not be
@@ -184,7 +194,7 @@ export default function WordHuntFriendsGame() {
 
   useEffect(() => {
     if (!code) return undefined;
-    const a = listenRoom(code, (data) => {
+    const a = listenRoom(code, (data, pending) => {
       if (!data) {
         setRoom(null); setHostedCode(null); setError('The host closed the room.');
         // A room that came from the URL has to leave the URL too, or the
@@ -195,6 +205,7 @@ export default function WordHuntFriendsGame() {
         return;
       }
       setRoom({ ...data, _for: code });
+      setReadyPending(pending);   // see useRoomReady: unacknowledged, not ready
     });
     const b = listenEntries(code, setEntries);
     return () => { a(); b(); };
@@ -696,24 +707,16 @@ export default function WordHuntFriendsGame() {
    * reported as "you basically have to ready up twice". Play again now deals
    * the round from the reveal (see nextRound); the lobby is for the first one.
    */
-  const ready = room?.ready || {};
-  const iAmReady = ready[myUid] === true;
   const readyCount = players.filter(p => ready[p.uid] === true).length;
   const everyoneReady = allReady(players, ready);
-  const toggleReady = () => setReady(code, myUid, !iAmReady);
 
   // The faces and their ready state — see ReadyRoster for why the state is
   // on the face rather than in a caption under it.
   const roster = <ReadyRoster players={players} ready={ready} hostUid={room?.hostUid} />;
 
   const readyButton = (
-    <button
-      className={`dg-btn wh-ready-btn${iAmReady ? ' on' : ''}`}
-      onClick={toggleReady}
-      aria-pressed={iAmReady}
-    >
-      {iAmReady ? "✓ You're ready" : "I'm ready"}
-    </button>
+    <ReadyUpButton base="dg-btn wh-ready-btn" isReady={iAmReady} onToggle={toggleReady}
+      saving={readyPending} refused={readyRefused} />
   );
 
   if (room?.phase === 'lobby' || room?.phase === 'loading') {

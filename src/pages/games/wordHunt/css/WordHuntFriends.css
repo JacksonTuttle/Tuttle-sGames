@@ -172,6 +172,13 @@
    felt — screenshotted side by side with "Finish up", the two were the same
    button. A toggle whose pressed state has to be looked for is not a toggle,
    so this is a solid fill and a border with real contrast. */
+/* Pending: the press is on this phone and the server has not acknowledged it.
+   Deliberately not the green `.on` state — a write that never lands must not
+   look finished. See useRoomReady. */
+.wh-ready-btn.saving {
+  opacity: 0.7;
+  font-style: italic;
+}
 .wh-ready-btn.on {
   background: #2f9e5a;
   border-color: #7ff0a8;
