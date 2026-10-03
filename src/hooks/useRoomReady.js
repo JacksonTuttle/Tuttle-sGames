@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { setLobbyReady } from '../utils/social/setLobbyReady';
 
 /**
@@ -43,16 +43,53 @@ import { setLobbyReady } from '../utils/social/setLobbyReady';
  */
 export function useRoomReady({ roomCollection, roomId, uid, ready, pending }) {
   const [refused, setRefused] = useState(false);
+  /**
+   * ── A SECOND PRESS WHILE THE FIRST IS IN FLIGHT IS IGNORED ────────────────
+   *
+   * "When playing Word Hunt, anyone that joins the host tends to having to
+   * ready up twice for them actually to be ready on the host's screen."
+   *
+   * This is a TOGGLE, and that is the whole of it: press one writes `true`,
+   * and any press after it writes the opposite of whatever it reads. A player
+   * who taps, sees nothing move on the host's screen yet, and taps again has
+   * just written `false` — so they are back where they started, and the third
+   * tap is the one that appears to work. From the chair it is "I have to ready
+   * up twice"; in the document it is ready, un-ready, ready.
+   *
+   * A phone makes that easy in two ways. The round trip is a few hundred
+   * milliseconds of nothing happening on the screen you are watching (the
+   * host's), and a touch that is interpreted as both a tap and a click fires
+   * the handler twice with one finger.
+   *
+   * So a press while one is already on its way does nothing at all. It cannot
+   * be "queue the opposite" — that is the bug — and it cannot be a disabled
+   * button either, because a control that goes dead for a third of a second
+   * reads as broken and gets hit harder. Deliberately un-readying still works:
+   * the guard lifts the moment the write lands.
+   *
+   * A ref rather than state, because two clicks in the same frame would both
+   * see the old value of a state variable, which is exactly the case this is
+   * for.
+   */
+  const inFlight = useRef(false);
   const isReady = ready?.[uid] === true;
 
   const toggle = useCallback(async () => {
-    if (!uid || !roomId) return;
+    if (!uid || !roomId || inFlight.current) return;
+    inFlight.current = true;
     setRefused(false);
-    const landed = await setLobbyReady(roomCollection, roomId, uid, !isReady);
-    // Only on a refusal. A write that is merely slow is `pending`, not failed,
-    // and telling somebody their tap was rejected while it is still on its way
-    // would be its own kind of lie.
-    if (!landed) setRefused(true);
+    try {
+      const landed = await setLobbyReady(roomCollection, roomId, uid, !isReady);
+      // Only on a refusal. A write that is merely slow is `pending`, not
+      // failed, and telling somebody their tap was rejected while it is still
+      // on its way would be its own kind of lie.
+      if (!landed) setRefused(true);
+    } finally {
+      // `finally`, so a throw cannot leave the button permanently deaf —
+      // which would turn a one-off failure into a player who can never ready
+      // up again without reloading.
+      inFlight.current = false;
+    }
   }, [roomCollection, roomId, uid, isReady]);
 
   return {
