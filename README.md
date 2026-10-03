@@ -41,8 +41,8 @@ this document is largely about what it costs and how it's paid for.
 
 | | |
 |---|---|
-| Players on 2026-10-02 | **14** |
-| Average, last 7 days | **14.1** |
+| Players on 2026-10-03 | **14** |
+| Average, last 7 days | **13.9** |
 | Average, last 30 days | **13.5** |
 | Busiest day | **21** on 2026-09-17 |
 
