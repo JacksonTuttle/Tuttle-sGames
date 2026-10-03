@@ -1,1 +1,0 @@
-import{j as o,$ as e}from"./index-Cc38tO0B.js";function a(){return o.jsx(e,{roomCollection:"golfRooms",gameRoute:"/golf",title:"Join Game"})}export{a as default};
