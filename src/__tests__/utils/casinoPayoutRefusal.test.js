@@ -208,3 +208,99 @@ describe('the one refusal that is working as designed', () => {
       + 'cannot group two of the same fault').toBe(first);
   });
 });
+
+/**
+ * ── THE OTHER THREE CAUSES ──────────────────────────────────────────────────
+ *
+ * The cap was the ONLY one the message could name, and that is what left the
+ * 2026-09-29 fault unanswerable: "roulette payout refused: Missing or
+ * insufficient permissions", with four clauses able to produce it and no way
+ * to tell which had. Working it out took reproducing all four against the
+ * emulator by hand, days later, from a log line that had already lost the
+ * numbers that would have said.
+ *
+ * Each case below is one of those clauses, and each asserts the OTHER causes
+ * are not claimed as well — a report that hedged across all four would be the
+ * same unanswerable line with more words in it.
+ */
+describe('naming which bound refused it', () => {
+  it('NAMES THE RATE LIMIT when a second settlement lands inside a second', async () => {
+    /**
+     * One settlement per second, measured on the server's clock against the
+     * stamp already on the document. It refuses a perfectly ordinary win, and
+     * it is the likeliest cause after the cap.
+     *
+     * Sabotage: drop the rate-limit branch and this falls back to a bare
+     * message — the exact line that could not be acted on.
+     */
+    h.user = { gambDay: gambDayNumber(), gambNet: 0, rouletteLastSpinAt: new Date() };
+    h.failNext = 2;
+    await settleGamblingRound('u1', 3500, 'rouletteLastSpinAt');
+    expect(message(), 'the log does not mention the rate limit').toMatch(/rate limit/i);
+    expect(message(), 'the cap was blamed as well').not.toContain('cap)');
+  });
+
+  it('NAMES THE STALE BALANCE when a loss is bigger than the balance behind it', async () => {
+    // The case useTableFunds exists for: a chip put back down after a loss,
+    // against coins the listener had not caught up on yet. The only bound a
+    // NEGATIVE delta can break, and the previous craps fault in this log.
+    h.user = { gambDay: gambDayNumber(), gambNet: 0, coins: 500,
+      crapsLastRollAt: new Date(Date.now() - 60_000) };
+    h.failNext = 2;
+    await settleGamblingRound('u1', -2000, 'crapsLastRollAt');
+    expect(message()).toMatch(/staked more than the balance/i);
+    expect(message(), 'a loss was called a payout').toContain('stake refused');
+  });
+
+  it('NAMES THE BALANCE BOUND when a win dwarfs what was at stake', async () => {
+    // What is left once craps and roulette have no absolute ceiling: the
+    // balance-scaled bound, which takes a stake far above the balance.
+    h.user = { gambDay: gambDayNumber(), gambNet: 0, coins: 100,
+      crapsLastRollAt: new Date(Date.now() - 60_000) };
+    h.failNext = 2;
+    await settleGamblingRound('u1', 900000, 'crapsLastRollAt');
+    expect(message()).toMatch(/larger than the balance/i);
+  });
+
+  it('SAYS NOTHING RATHER THAN GUESSING when every bound looks clear', async () => {
+    /**
+     * The half that keeps the other four worth reading. A settlement whose
+     * numbers all look fine was refused by something this function cannot
+     * see, and inventing a cause for it would send somebody to the wrong
+     * clause — which is worse than the bare message, not better.
+     */
+    h.user = { gambDay: gambDayNumber(), gambNet: 0, coins: 5_000_000,
+      rouletteLastSpinAt: new Date(Date.now() - 60_000) };
+    h.failNext = 2;
+    await settleGamblingRound('u1', 3500, 'rouletteLastSpinAt');
+    expect(message(), 'a cause was invented for a settlement that broke no bound')
+      .toBe('roulette payout refused: Missing or insufficient permissions.');
+  });
+
+  it('AND THE WIN THAT STARTED THIS IS NO LONGER REFUSED AT ALL', async () => {
+    /**
+     * 1.2M on a day whose net is -600,000, which the rules now allow — see
+     * the emulator cases in firestoreRules.test.js and the note in
+     * docs/firestore-rules-notes.md. Nothing to report, because nothing was
+     * refused: the player is paid.
+     */
+    h.user = { gambDay: gambDayNumber(), gambNet: -600000, coins: 5_000_000,
+      rouletteLastSpinAt: new Date(Date.now() - 60_000) };
+    expect(await settleGamblingRound('u1', 1_200_000, 'rouletteLastSpinAt')).toBe(true);
+    expect(h.errors).toHaveLength(0);
+    expect(h.writes[0].data.coins).toEqual({ __increment: 1_200_000 });
+  });
+
+  it('keeps every cause to a fixed sentence, so the throttle still groups them', async () => {
+    // Same reason as the cap case above: a delta or a balance in any of these
+    // would make every refused spin a new fault document.
+    h.user = { gambDay: gambDayNumber(), gambNet: 0, coins: 100,
+      crapsLastRollAt: new Date(Date.now() - 60_000) };
+    h.failNext = 2;
+    await settleGamblingRound('u1', 900000, 'crapsLastRollAt');
+    const first = message();
+    h.failNext = 2;
+    await settleGamblingRound('u1', 777777, 'crapsLastRollAt');
+    expect(message(), 'the cause carries per-spin numbers').toBe(first);
+  });
+});

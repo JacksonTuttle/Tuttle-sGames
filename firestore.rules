@@ -911,6 +911,11 @@ service cloud.firestore {
     // hard ceiling for a single settlement of this game - for slots that is
     // exactly MAX_WIN_MULT (500) x the largest bet the machine offers (500),
     // so no legitimate spin is refused and nothing beyond one is admitted.
+    //
+    // `maxWin == 0` means THIS GAME HAS NO CEILING OF ITS OWN. Craps and
+    // roulette pass it: theirs was the daily cap copied, and it refused honest
+    // wins on a day whose net was negative - the "roulette payout refused"
+    // fault. gambleLedgerOk still caps the day. See the notes doc.
     function isValidGamblingRoll(before, after, atField, mult, maxWin) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let bal = before.get('coins', 100);
@@ -919,7 +924,7 @@ service cloud.firestore {
         && request.time > prevAt + duration.value(1, 's');
       return dCoins >= -bal - 10
         && dCoins <= bal * mult + 5000
-        && dCoins <= maxWin
+        && (maxWin == 0 || dCoins <= maxWin)
         && cooledDown
         && gambleLedgerOk(before, after, dCoins);
     }
@@ -2011,9 +2016,9 @@ service cloud.firestore {
         || (affected.hasOnly(['coins', 'mktRef', 'mktAt']) && mktCooled(before, after)
               && isValidMarketCollectCoins(before, after))
         || (affected.hasOnly(['coins', 'crapsLastRollAt', 'gambDay', 'gambNet'])
-              && isValidGamblingRoll(before, after, 'crapsLastRollAt', 10, 1000000))
+              && isValidGamblingRoll(before, after, 'crapsLastRollAt', 10, 0))
         || (affected.hasOnly(['coins', 'rouletteLastSpinAt', 'gambDay', 'gambNet'])
-              && isValidGamblingRoll(before, after, 'rouletteLastSpinAt', 40, 1000000))
+              && isValidGamblingRoll(before, after, 'rouletteLastSpinAt', 40, 0))
         // Slots is the one game whose bet is capped by the machine rather than
         // by the player's balance, so its true maximum is a constant: 500x the
         // largest of BET_OPTIONS, which is 500. It used to be allowed 500x the

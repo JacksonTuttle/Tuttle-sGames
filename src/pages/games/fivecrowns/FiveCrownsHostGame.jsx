@@ -4,7 +4,8 @@ import { doc, getDoc, setDoc, onSnapshot, updateDoc, serverTimestamp } from 'fir
 import { db, auth } from '../../../firebase';
 import { generateRoomCode, buildInitialFCState, roundSequenceForMode } from './utils/gameLogic';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
-import { waitingLabel } from '../../../utils/social/lobbyReady';
+import { waitingLabel, waitingOn, everyoneReady } from '../../../utils/social/lobbyReady';
+import ReadyUpButton from '../../../components/ReadyUpButton';
 import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -87,7 +88,10 @@ export default function FiveCrownsHostGame() {
         // No photo on the room entry — lobbies render <PlayerAvatar uid=…/>
         // and look the moderated one up. See joinRoom.
         players: [{ uid: user.uid, name: displayName }],
-        ready: { [user.uid]: true },
+        // NOT born ready. The host taps the same button as everyone else -
+        // see the note by handleToggleReady. Seeding this to true put the
+        // host's own button in its pressed state before they had touched it.
+        ready: {},
         gameState: null,
         settings: { numAI, difficulty, manualGrouping, gameMode },
         maxHumanPlayers: 8 - numAI,
@@ -97,6 +101,32 @@ export default function FiveCrownsHostGame() {
       setPhase('lobby');
     } catch {
       setError('Failed to create room. Check your connection.');
+    }
+  };
+
+  /**
+   * ── THE HOST READIES UP TOO ─────────────────────────────────────────────
+   *
+   * "For the racing, five crowns and golf there is no ready up system even
+   * for the host." The room always carried a `ready` map and a joiner in the
+   * waiting room always had a button; the host's readiness was implicit in
+   * their pressing Start. That left the one person deciding when to go as the
+   * only face in the room whose state nobody could read - and it is not how
+   * Word Hunt, the lobby the owner keeps pointing at, has ever worked.
+   *
+   * The host writes their own key like anybody else, and no rule change was
+   * needed for it: the host may write anything to their own room (see
+   * cardRoomWriteOk / raceRoomWriteOk in firestore.rules), and every other
+   * member was already allowed their own `ready` entry.
+   */
+  const iAmReady = ready[user?.uid] === true;
+  const handleToggleReady = async () => {
+    if (!user?.uid || !roomId) return;
+    try {
+      await updateDoc(doc(db, 'fivecrownRooms', roomId), { [`ready.${user.uid}`]: !iAmReady });
+    } catch {
+      // the toggle reverts on the next snapshot, which is the truthful thing
+      // to show: nothing was written, so nothing should look written
     }
   };
 
@@ -259,9 +289,8 @@ export default function FiveCrownsHostGame() {
   }
 
   const totalPlayers = players.length + numAI;
-  const nonHostPlayers = players.slice(1);
-  const allNonHostReady = nonHostPlayers.length > 0 && nonHostPlayers.every(p => ready[p.uid]);
-  const canStart = players.length >= 2 && allNonHostReady;
+  const allReady = everyoneReady(players, ready);
+  const canStart = players.length >= 2 && allReady;
   const totalRounds = roundSequenceForMode(gameMode).length;
 
   return (
@@ -306,16 +335,22 @@ export default function FiveCrownsHostGame() {
         {players.length < 2 && (
           <div className="golf-info">Waiting for at least 1 more player to join...</div>
         )}
-        {players.length >= 2 && waitingLabel(nonHostPlayers, ready) && (
-          <div className="golf-info">{waitingLabel(nonHostPlayers, ready)}</div>
+        {players.length >= 2 && waitingLabel(players, ready) && (
+          <div className="golf-info">{waitingLabel(players, ready)}</div>
         )}
+
+        <ReadyUpButton isReady={iAmReady} onToggle={handleToggleReady}
+          disabled={phase === 'starting'} />
 
         <button
           className="golf-btn primary"
           disabled={!canStart || phase === 'starting'}
           onClick={handleStartGame}
         >
-          {phase === 'starting' ? 'Starting...' : `Start Game (${totalPlayers} players)`}
+          {phase === 'starting' ? 'Starting...'
+            : players.length < 2 ? 'Waiting for one more\u2026'
+              : allReady ? `Start Game (${totalPlayers} players)`
+                : `Waiting on ${waitingOn(players, ready).length} of ${players.length}`}
         </button>
       </div>
 

@@ -86,14 +86,37 @@ describe('a lobby roster shows readiness on the face', () => {
     expect(rowFor(c, 'b').querySelector('.lobby-ready-pip.off')).toBeTruthy();
   });
 
-  it('GIVES THE HOST NO READY PILL, because their Start is their ready', () => {
-    // A "Not ready" pill the host can never clear would make the lobby look
-    // stuck to the one person who can unstick it.
-    const c = show({});
-    expect(rowFor(c, 'host').querySelector('.lobby-ready-pip'),
-      'the host was given a pill they cannot clear').toBeNull();
-    expect(rowFor(c, 'host').className, 'the host row was dimmed as not ready')
-      .not.toMatch(/\bwaiting\b/);
+  it('GIVES THE HOST A PILL TOO, because the host readies up now', () => {
+    /**
+     * ── THIS CASE USED TO ASSERT THE OPPOSITE ─────────────────────────────
+     *
+     * It read "GIVES THE HOST NO READY PILL, because their Start is their
+     * ready", on the argument that a "Not ready" pill the host could never
+     * clear would make the lobby look stuck to the one person who could
+     * unstick it. That was correct for as long as the host had no button.
+     *
+     * "For the racing, five crowns and golf there is no ready up system even
+     * for the host." They have one now (ReadyUpButton), so the pill IS
+     * clearable, and leaving it off would make the host the only face in the
+     * room whose state nobody could read — including the host, who would be
+     * pressing a button with nothing anywhere confirming it had landed.
+     *
+     * The HOST badge stays beside it, exactly as Word Hunt has always drawn
+     * it: the badge says who runs the room, the pill says whether they are
+     * ready, and they are different questions.
+     */
+    const c = show({ host: true, a: true });
+    expect(rowFor(c, 'host').querySelector('.lobby-ready-pip.on'),
+      'the host has no readiness anywhere on their row').toBeTruthy();
+    expect(rowFor(c, 'host').textContent, 'the HOST badge was dropped').toMatch(/Host/);
+    expect(rowFor(c, 'host').className, 'a ready host is not marked ready').toMatch(/\bready\b/);
+
+    // And an un-readied host is dimmed like anybody else, which is the whole
+    // point: the roster has to answer "are we waiting on the host?".
+    const c2 = show({ a: true });
+    expect(rowFor(c2, 'host').querySelector('.lobby-ready-pip.off'),
+      'a host who has not readied looks ready').toBeTruthy();
+    expect(rowFor(c2, 'host').className).toMatch(/\bwaiting\b/);
   });
 
   it('AND THE STYLESHEET ACTUALLY DRESSES THOSE CLASSES', () => {

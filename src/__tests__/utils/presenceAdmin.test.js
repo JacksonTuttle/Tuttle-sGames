@@ -7,7 +7,7 @@
  * both pass a test that only compared against RECENT_WINDOW_MS.
  */
 import { describe, it, expect } from 'vitest';
-import { splitByPresence, sortAccounts, RECENT_WINDOW_MS } from '../../utils/social/presenceAdmin';
+import { splitByPresence, sortAccounts, sortBySignup, RECENT_WINDOW_MS } from '../../utils/social/presenceAdmin';
 
 const T0 = 1_800_000_000_000;
 const at = (secondsAgo) => ({ toMillis: () => T0 - secondsAgo * 1000, toDate: () => new Date(T0 - secondsAgo * 1000) });
@@ -56,5 +56,62 @@ describe('splitByPresence', () => {
     expect(splitByPresence(snap, T0).online).toHaveLength(1);
     expect(splitByPresence(snap, T0 + 60_000).online).toHaveLength(0);
     expect(splitByPresence(snap, T0 + 60_000).recent).toHaveLength(1);
+  });
+});
+
+describe('sortBySignup — who is NEW, which is not who is around', () => {
+  /**
+   * "Can we also add a thing for an admin only of it shows who has all signed
+   * up? And sort it from recent to least recent?"
+   *
+   * The panel already had an accounts tab, ordered by last seen, and that
+   * cannot answer this: somebody who joined in June and plays every night
+   * sits at the top of it, while an account made this morning that has not
+   * come back sits near the bottom. Different question, different order.
+   */
+  const joined = (uid, secondsAgo, displayName = uid) => ({
+    uid, displayName, joinedAt: at(secondsAgo),
+  });
+
+  it('PUTS THE NEWEST SIGNUP FIRST', () => {
+    // Sabotage: sort ascending and this fails; sort by lastSeen (which these
+    // fixtures deliberately do not carry) and everything collapses to one
+    // order, which the undated case below catches.
+    const rows = sortBySignup([joined('old', 9000), joined('newest', 10), joined('mid', 500)]);
+    expect(rows.map(r => r.uid)).toEqual(['newest', 'mid', 'old']);
+  });
+
+  it('IS A DIFFERENT ORDER FROM "most recently seen", which is the whole point', () => {
+    // A founder who joined first and was here a second ago, against somebody
+    // who signed up today and has not been back. Each list leads with the
+    // other one's last row.
+    const founder = { uid: 'founder', displayName: 'Jackson', joinedAt: at(9_000_000), lastSeen: at(5) };
+    const newcomer = { uid: 'newcomer', displayName: 'Zoe', joinedAt: at(600), lastSeen: at(80_000) };
+    expect(sortBySignup([founder, newcomer]).map(r => r.uid)).toEqual(['newcomer', 'founder']);
+    expect(sortAccounts([founder, newcomer]).map(r => r.uid)).toEqual(['founder', 'newcomer']);
+  });
+
+  it('SENDS AN UNDATED ACCOUNT TO THE END, never to the top and never to 1970', () => {
+    /**
+     * An account that has not opened the app since `joinedAt` shipped has no
+     * stamp. lastSeenMillis reports 0 for that, so a plain descending sort
+     * would be fine but an ascending one — or any sort that treated 0 as a
+     * real date — would lead the list with the accounts it knows least about.
+     * They go last, by name, and the screen says the date is not recorded.
+     */
+    const rows = sortBySignup([
+      { uid: 'z', displayName: 'Zoe', joinedAt: null },
+      joined('new', 10),
+      { uid: 'b', displayName: 'Ben', joinedAt: null },
+    ]);
+    expect(rows.map(r => r.uid)).toEqual(['new', 'b', 'z']);
+  });
+
+  it('does not mutate what it was handed', () => {
+    // The same array backs the All-accounts tab, which is sorted the other
+    // way; sorting in place would reorder the tab beside it.
+    const input = [joined('a', 9000), joined('b', 10)];
+    sortBySignup(input);
+    expect(input.map(r => r.uid)).toEqual(['a', 'b']);
   });
 });

@@ -228,30 +228,34 @@
   gap: 10px;
 }
 
+/* ── THE READY BUTTON, IN ITS TWO STATES ──────────────────────────────────
+   One button that changes state, not two buttons. It used to be two classes
+   swapped by the component - a green "Ready Up" that became an amber "Not
+   Ready" - and that is a toggle you cannot read: the amber one is offering
+   to un-ready you while LOOKING like the warning state of a player who is
+   not ready. Which of the two it meant was genuinely ambiguous.
+
+   So: unpressed is the ordinary button, pressed is solid green with a bright
+   border, exactly as Word Hunt's does it. A 0.18 alpha wash was tried there
+   first and vanished against the felt - see the note in WordHuntFriends.css.
+   ReadyUpButton.jsx is the only thing that renders either. */
 .lobby-ready-btn {
-  background: #22863a;
-  border-color: #2ea043;
-  color: white;
-  font-weight: 700;
+  min-height: 52px;
+  width: 100%;
   font-size: 1.05rem;
-  min-height: 52px;
-  width: 100%;
+  font-weight: 700;
+  border: 2px solid rgba(255,255,255,0.22);
 }
 
-.lobby-ready-btn:active,
-.lobby-ready-btn:hover { background: #2ea043; }
-
-.lobby-not-ready-btn {
-  background: rgba(197,100,48,0.3);
-  border-color: rgba(220,120,60,0.5);
-  color: #ffa07a;
-  font-weight: 600;
-  min-height: 52px;
-  width: 100%;
+.lobby-ready-btn.on {
+  background: #2f9e5a;
+  border-color: #7ff0a8;
+  color: #f2fff6;
+  font-weight: 800;
 }
 
-.lobby-not-ready-btn:active,
-.lobby-not-ready-btn:hover { background: rgba(197,100,48,0.45); }
+.lobby-ready-btn.on:active,
+.lobby-ready-btn.on:hover { background: #35b166; }
 
 /* ── CARD ANIMATIONS ── */
 
@@ -596,7 +600,11 @@
    first version spelled out padding, radius, weight and spacing again and put
    the first load 22 bytes over budget; the badge beside it already had all of
    them. Only the colours are new. */
-.lobby-ready-pip { margin-left: 8px; }
+/* `nowrap` because the HOST row carries both badges now — Host AND a ready
+   pill — and at 390px that is enough to break "Not ready" over two lines
+   while every other row keeps it on one. Screenshotted: the host's pill was
+   visibly taller than everybody else's and read as a different control. */
+.lobby-ready-pip { margin-left: 8px; white-space: nowrap; }
 .lobby-ready-pip.on { background: #2f9e5a; color: #f2fff6; }
 .lobby-ready-pip.off { border: 1px solid rgba(245,196,81,0.75); color: #f5c451; }
 

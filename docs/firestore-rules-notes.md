@@ -559,3 +559,63 @@ taken against `base`, which has an already-deducted bust added back into
 it, so a busted round reads as `-bet` on a write that moves no coins at
 all. Gating on that would refuse the ordinary write the ticking client
 actually makes, and a refused write on a shared table is how it wedges.
+
+---
+
+## `isValidGamblingRoll`: why craps and roulette pass `maxWin == 0`
+
+**From the in-app error log, 2026-09-29, one player, build 2.123.6.0, route
+`/roulette/table`:** `roulette payout refused: Missing or insufficient
+permissions`.
+
+Two things in that one line narrow it a long way. It says **payout**, and
+`reportRefusedSettlement` only says that for a POSITIVE delta — so a player
+won and was not paid, which is the single worst failure this app has: the
+wheel says +1,200,000, the balance does not move, and nothing on screen
+admits it. And it carries **no "(daily gambling ledger at its cap)" note**,
+which the client appends whenever its own read of `gambNet` says the day is
+spent. So the ledger was not what refused it.
+
+### Reproduced against the emulator
+
+A roulette settlement went through five bounds. With a balance of 5,000,000
+and the day's net at **−600,000**:
+
+| Win | Verdict | Why |
+|---|---|---|
+| +1,200,000 | **denied** | `dCoins <= maxWin` (1,000,000) — and nothing else |
+| +900,000 | allowed | under the same clause; the boundary is exactly there |
+
+The balance bound (`bal * 40 + 5000` = 200,000,005) was nowhere near it, and
+the ledger would have landed at **+600,000**, comfortably inside the
+1,000,000 cap. Only the absolute per-settlement ceiling refused it.
+
+### Why that ceiling was wrong for these two games
+
+It was never a machine limit. Slots' 250,000 is `MAX_WIN_MULT (500) ×  the
+largest bet the machine offers (500)` — a figure derived from the paytable,
+which no legitimate spin can exceed. Craps and roulette **have no maximum
+bet at all**: total at risk is bounded only by the player's own balance,
+which is precisely what the `mult` term is for. So no fixed number describes
+their largest honest win, and the 1,000,000 that was there was the daily cap
+copied into a second place.
+
+Copied, it is redundant while the day's net is positive — `gambleLedgerOk`
+already enforces `prior + dCoins <= cap`, which is a *tighter* bound. It only
+ever becomes the binding one when `prior` is **negative**, and then it refuses
+a win the ledger has room for. The audience it caught is therefore exactly:
+somebody who is down on the day and finally hits a big number. With a 1,000
+chip and a 35:1 straight-up, 29 clicks is enough to be in that range.
+
+### What is and is not loosened
+
+Nothing about the day. `gambleLedgerOk` still holds the day's NET gain to
+`dailyGamblingCap()` however many writes arrive and however fast, and that is
+the bound that cannot be compounded past — the whole reason the ledger was
+built. A single write is still bounded against the balance by `mult`. What is
+gone is a third bound that duplicated the first at the same number and, in the
+one case where it differed, was wrong.
+
+Slots keeps its 250,000, and must: that one is not borrowed from the ledger,
+and giving it the ledger's headroom would admit a spin the machine cannot
+produce.

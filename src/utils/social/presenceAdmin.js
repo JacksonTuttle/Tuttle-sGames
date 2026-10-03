@@ -89,19 +89,58 @@ export async function fetchAllAccounts(max = ACCOUNTS_LIMIT) {
       guest: data.guest === true,
       coins: typeof data.coins === 'number' ? data.coins : null,
       equipped: data.equipped || null,
+      // When the account was made, from Firebase Auth's own creationTime -
+      // see joinedAtFor in friends.js. Absent on an account that has not
+      // opened the app since the field shipped, which the signup list says
+      // out loud rather than guessing a date for.
+      joinedAt: data.joinedAt || null,
     });
   });
   return { accounts: sortAccounts(accounts), truncated: accounts.length >= max };
 }
 
 /**
+ * Newest signup first.
+ *
+ * "Who has all signed up? And sort it from recent to least recent."
+ *
+ * A SEPARATE ORDER FROM sortAccounts, not a replacement for it. That one is
+ * by last seen, which is the right answer to "who is around"; this is the
+ * right answer to "who is new", and the two disagree completely — a cousin
+ * who joined in June and plays nightly tops the first list and sits near the
+ * bottom of this one.
+ *
+ * Sorted here rather than by the query, for the reason the file header gives:
+ * an `orderBy('joinedAt')` would drop every account that has no stamp yet
+ * (Firestore omits documents missing the ordered field), so the accounts this
+ * list most needs to admit it cannot date would silently not be listed at
+ * all. They go last instead, by name, with the screen saying why.
+ */
+export const sortBySignup = (accounts) => byNewest(accounts, 'joinedAt');
+
+/**
  * Most recently seen first; accounts that have never sent a heartbeat (a
  * document created but never opened since presence existed) at the end, by
  * name, so they are listed rather than sorted into 1970 at the top.
  */
-export function sortAccounts(accounts) {
+export const sortAccounts = (accounts) => byNewest(accounts, 'lastSeen');
+
+/**
+ * Newest first on one stamp, undated last, ties by name — the body both
+ * orders above share.
+ *
+ * A MISSING STAMP NEEDS NO BRANCH OF ITS OWN, and it had one for a while:
+ * `lastSeenMillis` reports 0 for an absent field, and 0 is already the
+ * smallest number, so a descending sort puts those rows at the end on its
+ * own. The extra clause was written to be explicit about it and was exactly
+ * equivalent — which showed up as a test that still passed with the clause
+ * broken. Deleted rather than worked around; the behaviour is asserted, the
+ * redundant line is gone. (Copied, it would also have been the start of two
+ * sort orders drifting apart.)
+ */
+function byNewest(accounts, field) {
   return [...(accounts || [])].sort((a, b) => {
-    const am = lastSeenMillis(a.lastSeen), bm = lastSeenMillis(b.lastSeen);
+    const am = lastSeenMillis(a[field]), bm = lastSeenMillis(b[field]);
     if (am !== bm) return bm - am;
     return (a.displayName || '').localeCompare(b.displayName || '');
   });

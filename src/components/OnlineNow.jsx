@@ -29,12 +29,26 @@
 import { useEffect, useMemo, useState } from 'react';
 import PlayerAvatar from './PlayerAvatar';
 import LoadingDots from './LoadingDots';
-import { listenRecentlySeen, splitByPresence, fetchAllAccounts } from '../utils/social/presenceAdmin';
-import { shortName, formatUserStatus, formatLastSeen } from '../utils/format';
+import { listenRecentlySeen, splitByPresence, fetchAllAccounts, sortBySignup } from '../utils/social/presenceAdmin';
+import { shortName, formatUserStatus, formatLastSeen, formatDayLabel } from '../utils/format';
 import './CoinTracker.css';
 import './OnlineNow.css';
 
 const RECUT_MS = 30_000;
+
+/**
+ * The line under a name on the Signups tab.
+ *
+ * An account with no stamp SAYS SO rather than being left blank or given a
+ * made-up date. `joinedAt` is backfilled from Firebase Auth the next time
+ * that person opens the app (see joinedAtFor in friends.js), so "not yet
+ * known" is a real and temporary state on the day this ships, and reading it
+ * as "joined just now" would be the one wrong thing this list could say.
+ */
+function signupLine(u) {
+  if (!u.joinedAt) return 'Signup date not recorded yet';
+  return `Joined ${formatDayLabel(u.joinedAt)}`;
+}
 
 /** One account, the same on every list; `status` is the line under the name. */
 function Row({ u, on, status }) {
@@ -60,7 +74,7 @@ export default function OnlineNow() {
   const [users, setUsers] = useState(null);
   const [error, setError] = useState(null);
   const [now, setNow] = useState(() => Date.now());
-  const [tab, setTab] = useState('online');       // online | all
+  const [tab, setTab] = useState('online');       // online | all | signups
   const [all, setAll] = useState(null);           // { accounts, truncated } once fetched
   const [allError, setAllError] = useState(null);
   const [loadingAll, setLoadingAll] = useState(false);
@@ -86,16 +100,25 @@ export default function OnlineNow() {
     try { setAll(await fetchAllAccounts()); } catch (e) { setAllError(e); }
     setLoadingAll(false);
   };
-  const openAll = () => {
-    setTab('all');
+  /**
+   * BOTH ACCOUNT TABS SHARE ONE READ. The signup list is the same documents
+   * in a different order, and fetching them twice would be a read per account
+   * for a sort that can be done here — on a collection the file header
+   * already explains is expensive enough to load lazily.
+   */
+  const openAccounts = (which) => {
+    setTab(which);
     if (all === null && !loadingAll) loadAll();
   };
 
   const shownAccounts = useMemo(() => {
     const list = all?.accounts || [];
+    const ordered = tab === 'signups' ? sortBySignup(list) : list;
     const q = filter.trim().toLowerCase();
-    return q ? list.filter(u => (u.displayName || '').toLowerCase().includes(q) || u.uid.toLowerCase().includes(q)) : list;
-  }, [all, filter]);
+    return q
+      ? ordered.filter(u => (u.displayName || '').toLowerCase().includes(q) || u.uid.toLowerCase().includes(q))
+      : ordered;
+  }, [all, filter, tab]);
 
   if (error) {
     return (
@@ -125,8 +148,16 @@ export default function OnlineNow() {
           Online
         </button>
         <button type="button" role="tab" aria-selected={tab === 'all'}
-          className={`on-tab${tab === 'all' ? ' on' : ''}`} onClick={openAll}>
+          className={`on-tab${tab === 'all' ? ' on' : ''}`} onClick={() => openAccounts('all')}>
           All accounts{all && <span className="on-tab-n">{all.accounts.length}{all.truncated ? '+' : ''}</span>}
+        </button>
+        {/* "Who has all signed up, sorted from recent to least recent." The
+            same accounts as the tab beside it, ordered by the day they
+            joined rather than the last time they were here — which are
+            completely different lists once somebody has been playing a while. */}
+        <button type="button" role="tab" aria-selected={tab === 'signups'}
+          className={`on-tab${tab === 'signups' ? ' on' : ''}`} onClick={() => openAccounts('signups')}>
+          Signups
         </button>
       </div>
 
@@ -150,7 +181,7 @@ export default function OnlineNow() {
         </>
       )}
 
-      {tab === 'all' && (
+      {(tab === 'all' || tab === 'signups') && (
         <>
           {allError && (
             <p className="el-none">Couldn't read the accounts{allError.code ? ` (${allError.code})` : ''}.</p>
@@ -167,17 +198,19 @@ export default function OnlineNow() {
                 <button type="button" className="on-refresh" onClick={loadAll} disabled={loadingAll}>Refresh</button>
               </div>
               <p className="on-scope">
-                {all.accounts.length.toLocaleString()}{all.truncated ? '+' : ''} account{all.accounts.length === 1 ? '' : 's'}, most recently seen first.
+                {all.accounts.length.toLocaleString()}{all.truncated ? '+' : ''} account{all.accounts.length === 1 ? '' : 's'},
+                {tab === 'signups' ? ' newest signup first.' : ' most recently seen first.'}
                 {all.truncated ? ' The list stops at the read limit; the rest are not shown.' : ''}
                 {' '}The figure on the right is their coins.
               </p>
               {shownAccounts.length === 0 ? (
                 <p className="el-none">{filter ? 'No account matches that.' : 'No accounts yet.'}</p>
               ) : (
-                <ul className="on-list" aria-label="All accounts">
+                <ul className="on-list" aria-label={tab === 'signups' ? 'Signups' : 'All accounts'}>
                   {shownAccounts.map(u => (
                     <Row key={u.uid} u={u} on={online.some(o => o.uid === u.uid)}
-                      status={u.lastSeen ? formatUserStatus(u.lastSeen, u.activeGame) : 'Never opened the app'} />
+                      status={tab === 'signups' ? signupLine(u)
+                        : u.lastSeen ? formatUserStatus(u.lastSeen, u.activeGame) : 'Never opened the app'} />
                   ))}
                 </ul>
               )}

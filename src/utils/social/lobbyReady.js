@@ -38,6 +38,29 @@ export function waitingOn(players = [], ready = {}) {
 }
 
 /**
+ * Is the room ready to start?
+ *
+ * ── THE HOST COUNTS, AND THAT IS THE WHOLE CHANGE ───────────────────────────
+ *
+ * The three card/racing lobbies asked `nonHostPlayers.every(...)` — the host
+ * was exempt because pressing Start WAS their ready. Reported as "for the
+ * racing, five crowns and golf there is no ready up system even for the
+ * host", which is the same complaint from the other end: the one person whose
+ * state the roster could not show was the one deciding when to go.
+ *
+ * So every human in the room readies up, the host included, exactly as Word
+ * Hunt has always done it (allReady in wordHuntRoom.js is the same predicate;
+ * this is its home for the games that do not want the Word Hunt bundle).
+ *
+ * An EMPTY room is not ready — `every` on an empty list is true, and a lobby
+ * with nobody in it would otherwise report itself good to go.
+ */
+export function everyoneReady(players = [], ready = {}) {
+  const list = players || [];
+  return list.length > 0 && list.every(p => p && ready[p.uid] === true);
+}
+
+/**
  * The sentence under the roster, or null when nobody is being waited on.
  *
  * Null rather than an empty string so the caller renders nothing at all: an

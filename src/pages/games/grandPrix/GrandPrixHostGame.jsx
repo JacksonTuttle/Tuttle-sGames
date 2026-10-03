@@ -5,7 +5,8 @@ import { db, auth } from '../../../firebase';
 import { generateRoomCode } from './utils/roomLogic';
 import { TRACKS } from '../dailyRacer/utils/tracks';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
-import { waitingLabel } from '../../../utils/social/lobbyReady';
+import { waitingLabel, waitingOn, everyoneReady } from '../../../utils/social/lobbyReady';
+import ReadyUpButton from '../../../components/ReadyUpButton';
 import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -109,7 +110,10 @@ export default function GrandPrixHostGame() {
         // No photo on the room entry — lobbies render <PlayerAvatar uid=…/>
         // and look the moderated one up. See joinRoom.
         players: [{ uid: user.uid, name: displayName }],
-        ready: { [user.uid]: true },
+        // NOT born ready. The host taps the same button as everyone else -
+        // see the note by handleToggleReady. Seeding this to true put the
+        // host's own button in its pressed state before they had touched it.
+        ready: {},
         presence: { [user.uid]: Date.now() },
         settings: { trackName, laps, numAI, difficulty, catchup },
         maxHumanPlayers: MAX_RACERS - numAI,
@@ -123,6 +127,32 @@ export default function GrandPrixHostGame() {
       setPhase('lobby');
     } catch {
       setError('Failed to create room. Check your connection.');
+    }
+  };
+
+  /**
+   * ── THE HOST READIES UP TOO ─────────────────────────────────────────────
+   *
+   * "For the racing, five crowns and golf there is no ready up system even
+   * for the host." The room always carried a `ready` map and a joiner in the
+   * waiting room always had a button; the host's readiness was implicit in
+   * their pressing Start. That left the one person deciding when to go as the
+   * only face in the room whose state nobody could read - and it is not how
+   * Word Hunt, the lobby the owner keeps pointing at, has ever worked.
+   *
+   * The host writes their own key like anybody else, and no rule change was
+   * needed for it: the host may write anything to their own room (see
+   * cardRoomWriteOk / raceRoomWriteOk in firestore.rules), and every other
+   * member was already allowed their own `ready` entry.
+   */
+  const iAmReady = ready[user?.uid] === true;
+  const handleToggleReady = async () => {
+    if (!user?.uid || !roomId) return;
+    try {
+      await updateDoc(doc(db, 'grandPrixRooms', roomId), { [`ready.${user.uid}`]: !iAmReady });
+    } catch {
+      // the toggle reverts on the next snapshot, which is the truthful thing
+      // to show: nothing was written, so nothing should look written
     }
   };
 
@@ -336,9 +366,12 @@ export default function GrandPrixHostGame() {
   // real cap is enforced in handleStartRace regardless.
   const effectiveNumAI = Math.max(0, Math.min(numAI, MAX_RACERS - players.length));
   const totalPlayers = players.length + effectiveNumAI;
-  const nonHostPlayers = players.slice(1);
-  const allNonHostReady = nonHostPlayers.length > 0 && nonHostPlayers.every((p) => ready[p.uid]);
-  const canStart = totalPlayers >= 2 && (nonHostPlayers.length === 0 || allNonHostReady);
+  // A host racing only AI still readies up: `players` is just them, so
+  // everyoneReady is their own key. The old form exempted the host AND
+  // short-circuited when nobody else had joined, which is why a solo-vs-AI
+  // grid could start with nothing readied at all.
+  const allReady = everyoneReady(players, ready);
+  const canStart = totalPlayers >= 2 && allReady;
 
   return (
     <div className="golf-container">
@@ -383,16 +416,22 @@ export default function GrandPrixHostGame() {
         {totalPlayers < 2 && (
           <div className="golf-info">Waiting for at least 1 more racer to join, or add AI opponents...</div>
         )}
-        {totalPlayers >= 2 && waitingLabel(nonHostPlayers, ready) && (
-          <div className="golf-info">{waitingLabel(nonHostPlayers, ready)}</div>
+        {totalPlayers >= 2 && waitingLabel(players, ready) && (
+          <div className="golf-info">{waitingLabel(players, ready)}</div>
         )}
+
+        <ReadyUpButton isReady={iAmReady} onToggle={handleToggleReady}
+          disabled={phase === 'starting'} />
 
         <button
           className="golf-btn primary"
           disabled={!canStart || phase === 'starting'}
           onClick={handleStartRace}
         >
-          {phase === 'starting' ? 'Starting...' : `Start Race (${totalPlayers} racers)`}
+          {phase === 'starting' ? 'Starting...'
+            : totalPlayers < 2 ? 'Waiting for one more\u2026'
+              : allReady ? `Start Race (${totalPlayers} racers)`
+                : `Waiting on ${waitingOn(players, ready).length} of ${players.length}`}
         </button>
       </div>
 

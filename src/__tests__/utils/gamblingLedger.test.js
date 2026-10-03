@@ -109,20 +109,60 @@ describe('the per-write ceiling', () => {
     expect(rules).toContain("isValidGamblingRoll(before, after, 'slotsLastSpinAt', 500, 250000)");
   });
 
-  it('applies a hard ceiling as well as the balance-relative one', () => {
-    // Both, not either: the relative bound stops a small balance claiming a
-    // huge win, and the absolute one stops a large balance doing the same.
+  it('applies the balance-relative bound to every game, always', () => {
+    // The one that is never optional. It stops a small balance claiming a
+    // huge win, and it is what bounds a single craps or roulette settlement
+    // now that neither has an absolute ceiling of its own.
     expect(gambleFn).toContain('dCoins <= bal * mult + 5000');
-    expect(gambleFn).toContain('dCoins <= maxWin');
+    expect(gambleFn).toContain('(maxWin == 0 || dCoins <= maxWin)');
   });
 
-  it('gives every game a hard ceiling, none unbounded', () => {
+  it('GIVES AN ABSOLUTE CEILING ONLY TO THE GAME THAT HAS ONE', () => {
+    /**
+     * ── THIS USED TO READ "every game a hard ceiling, none unbounded" ──────
+     *
+     * Craps and roulette passed 1,000,000, and that number was never a
+     * machine limit — it was dailyGamblingCap() copied into a second place.
+     * Neither table has a maximum bet, so no fixed figure describes their
+     * largest honest win, and the copy did damage: while the day's net is
+     * POSITIVE the ledger is the tighter bound and the copy is redundant;
+     * while it is NEGATIVE the copy becomes the binding one and refuses a win
+     * the ledger has room for.
+     *
+     * That is the "roulette payout refused" fault of 2026-09-29 — a player
+     * down on the day who finally hit a big number, and was not paid. The
+     * emulator cases in firestoreRules.test.js hold the behaviour; this one
+     * holds the wiring, because a `1000000` typed back into either call site
+     * is how it would return.
+     *
+     * The invariant is not "everybody has a ceiling" — it is that a ceiling
+     * exists exactly where a game's own paytable produces one.
+     */
     const calls = [...rules.matchAll(/isValidGamblingRoll\(before, after, '(\w+)', (\d+), (\d+)\)/g)];
     expect(calls.length, 'not every casino game is wired').toBe(3);
-    for (const [, field, , maxWin] of calls) {
-      expect(Number(maxWin), `${field} has no ceiling`).toBeGreaterThan(0);
-      expect(Number(maxWin), `${field} ceiling exceeds the daily cap`).toBeLessThanOrEqual(DAILY_GAMBLING_CAP);
-    }
+    const ceilings = Object.fromEntries(calls.map(([, field, , maxWin]) => [field, Number(maxWin)]));
+    expect(ceilings).toEqual({
+      // From the paytable: MAX_WIN_MULT x the largest bet the machine offers.
+      slotsLastSpinAt: MAX_WIN_MULT * Math.max(...BET_OPTIONS),
+      // No maximum bet, so no such figure exists. 0 says that out loud.
+      crapsLastRollAt: 0,
+      rouletteLastSpinAt: 0,
+    });
+    // And the one real ceiling must still be a number the ledger could never
+    // need to exceed — a slots spin cannot produce more than the day allows.
+    expect(ceilings.slotsLastSpinAt).toBeGreaterThan(0);
+    expect(ceilings.slotsLastSpinAt).toBeLessThanOrEqual(DAILY_GAMBLING_CAP);
+  });
+
+  it('AND THE DAY IS STILL CAPPED, which is what the ceiling was standing in for', () => {
+    // The half that must not have moved. Removing a per-write ceiling would
+    // be a real loosening if the ledger were not there; it is, and it bounds
+    // the day's NET gain however many writes arrive.
+    expect(gambleFn).toContain('gambleLedgerOk(before, after, dCoins)');
+    const ledger = /function gambleLedgerOk\([^)]*\) \{[\s\S]*?\n {4}\}/.exec(rules)[0];
+    expect(ledger, 'the day cap is no longer enforced').toContain('<= dailyGamblingCap()');
+    expect(ledger, 'the running net is no longer pinned to the write')
+      .toContain("after.get('gambNet', 0) == prior + dCoins");
   });
 });
 

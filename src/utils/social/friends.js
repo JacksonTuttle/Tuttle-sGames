@@ -84,6 +84,50 @@ export async function fetchOrCreateFriendCode(uid, { displayName } = {}) {
  * that tab had no name on their profile doc and showed up as "Player" in
  * everyone's friend lists.
  */
+/**
+ * ── WHEN THIS ACCOUNT WAS MADE ──────────────────────────────────────────────
+ *
+ * "Can we also add a thing for an admin only of it shows who has all signed
+ * up? And sort it from recent to least recent?" — and nothing in `users/{uid}`
+ * knew. The documents carried a last-seen heartbeat and nothing about the day
+ * they began, so the nearest answer the admin panel could give was "most
+ * recently seen", which puts a cousin who joined in June above somebody who
+ * signed up this morning and has not come back.
+ *
+ * THE NUMBER IS NOT INVENTED HERE. It is `metadata.creationTime`, which
+ * Firebase Auth keeps for every account and hands to that account's own
+ * client — NOT a server stamp taken at the moment of first noticing, which
+ * would have claimed the whole family signed up on the day this shipped, a
+ * lie that gets more convincing with age. Every account carries its real
+ * date, including ones made long before this field existed: the stamp lands
+ * the next time that person opens the app.
+ *
+ * Written once. The `in` check means a document that already has it is never
+ * written again, so this costs one write per account ever rather than one per
+ * app start. (It was briefly a lazy `await import()`, on the reasoning that a
+ * one-time backfill does not belong in the entry chunk. That made the first
+ * load BIGGER, not smaller: the chunk-loader preamble Vite adds for a dynamic
+ * import outweighs four lines several times over. Measured, reverted.)
+ *
+ * IT IS CLIENT-WRITABLE, AND THAT IS ACCEPTED. `joinedAt` is deliberately NOT
+ * on protectedUserFields(), so it rides the ordinary profile-edit clause and
+ * costs the rule budget nothing — `users/{uid}` sits at Firestore's 1000
+ * expression limit and a clause added there can break an unrelated one. The
+ * trade is that somebody with developer tools could backdate their own
+ * signup. Nothing pays on it, nothing is gated on it, and it is shown on one
+ * admin screen; a forged date buys its author a wrong row in a list only the
+ * owner reads. Do not key anything that matters on it.
+ */
+function joinedAtFor(user, data) {
+  if ('joinedAt' in (data || {})) return null;
+  // `ms` rather than Number.isFinite: an unparseable creationTime gives NaN,
+  // which is falsy, and the only other falsy value is the epoch itself. Null
+  // rather than an Invalid Date, which Firestore would take and the admin
+  // panel would render as nonsense.
+  const ms = Date.parse(user?.metadata?.creationTime || '');
+  return ms ? new Date(ms) : null;
+}
+
 export async function syncDisplayName(user) {
   if (!user?.uid) return;
   // Cut to the bound the rules put on displayName (40). A Google account can
@@ -95,6 +139,8 @@ export async function syncDisplayName(user) {
     const ref = doc(db, 'users', user.uid);
     const snap = await getDoc(ref);
     const data = snap.exists() ? snap.data() : {};
+    const joinedAt = joinedAtFor(user, data);
+    const update = {};
     // Never fight an admin rename (same guard as the Friends-page sync)
     if (!data.adminRenamed && data.displayName !== name) {
       /**
@@ -117,12 +163,19 @@ export async function syncDisplayName(user) {
        * it — because writing it on an update would hand every returning player
        * a hundred coins and delete whatever they had.
        */
-      await setDoc(
-        ref,
-        snap.exists() ? { displayName: name } : { displayName: name, coins: STARTING_COINS },
-        { merge: true },
-      );
+      update.displayName = name;
+      if (!snap.exists()) update.coins = STARTING_COINS;
     }
+    /**
+     * ONE WRITE, NOT TWO. The name was already right on every app start after
+     * the first — and for an account that existed before `joinedAt` did, that
+     * is the only case there is, so the stamp cannot hang off the rename or
+     * the signup list would cover only the people who happen to change their
+     * name afterwards. Collecting both into one payload backfills every
+     * account AND keeps a launch that changes nothing to zero writes.
+     */
+    if (joinedAt) update.joinedAt = joinedAt;
+    if (Object.keys(update).length) await setDoc(ref, update, { merge: true });
   } catch { /* best-effort — retried next app start */ }
 }
 

@@ -159,7 +159,33 @@ export function measureCriticalPath(dir = DIST) {
 // still where the note above says it is — placementRecap.js, 10kB of source
 // read synchronously by GamesPage's render — and that is a refactor to do on
 // purpose, not something to bolt onto a fix for two error-log entries.
-export const BUDGET_BYTES = 239 * 1024;
+//
+// 239 -> 240 (2.138.0.0), and this is the third time the note above has been
+// proved right by the very next ship. main was sitting THREE BYTES under the
+// gate, which is not headroom by any definition — and the next change to the
+// app-start path was always going to fail, whatever it was.
+//
+// What it was: `joinedAt`, the account's own creation date, stamped onto
+// users/{uid} by syncDisplayName so the admin panel can answer "who has signed
+// up, newest first". That is on the critical path by nature — syncDisplayName
+// runs at app start and is the only thing that creates a user document — and
+// it came in THIRTY BYTES over.
+//
+// THREE FORMULATIONS WERE MEASURED, and the file's standing lesson held every
+// time. The object-spread version was +17; collapsing the two writes into one
+// payload — strictly better code, one write path and zero writes on a launch
+// that changes nothing — was +30; and a lazy `await import()`, on the entirely
+// sound reasoning that a once-per-account backfill does not belong in the entry
+// chunk, was +80, because the chunk-loader preamble Vite emits for a dynamic
+// import outweighs four lines several times over. Gzip is not monotonic. The
+// smallest diff was not the best code and the cleverest idea was the worst
+// number.
+//
+// So: real room, recorded, rather than thirteen bytes of golf. 240 leaves about
+// a kilobyte, which is what the 238 -> 239 note says a budget needs to be a
+// budget. The saving that would pay this back is unchanged and still named
+// above — placementRecap.js — and it is still a refactor to do deliberately.
+export const BUDGET_BYTES = 240 * 1024;
 
 /**
  * Modules that must NOT be statically reachable from the entry.

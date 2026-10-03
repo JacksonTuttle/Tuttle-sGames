@@ -37,9 +37,19 @@ import { sendFriendRequest } from '../utils/social/friends';
  * green — colour alone was the first mistake there, and it was still the only
  * signal here.
  *
- * THE HOST HAS NO PILL, and that is not an oversight. The host's readiness is
- * their Start button; giving them a "Not ready" pill they can never clear
- * would be a lobby that looks stuck to the one person who can unstick it.
+ * ── THE HOST HAS A PILL NOW, AND THIS FILE CHANGED ITS MIND ─────────────────
+ *
+ * It did not. The argument was that the host's readiness IS their Start
+ * button, so a "Not ready" pill they could never clear would make the lobby
+ * look stuck to the one person who could unstick it — which was sound right
+ * up until the host was given a ready button of their own.
+ *
+ * "For the racing, five crowns and golf there is no ready up system even for
+ * the host." They ready up like everybody else now (ReadyUpButton), so the
+ * pill is clearable, and leaving it off would make the host the only face in
+ * the room whose state nobody could read — including the host, who would have
+ * a button with nothing anywhere confirming it had worked. Word Hunt has
+ * always shown the host a pill AND a HOST badge; these three now match.
  */
 export default function LobbyPlayerList({ players, numAI, difficulty, currentUid, showYou = false, aiAvatarStyle, aiBadgeStyle, ready = {}, onKick, onKickAI }) {
   const streaks = useWinStreaks(players);
@@ -74,16 +84,14 @@ export default function LobbyPlayerList({ players, numAI, difficulty, currentUid
         const requestSent = sentUids.has(p.uid) || pendingUids.has(p.uid);
         return (
           <div key={p.uid}
-            className={`golf-player-item${i === 0 ? '' : (ready[p.uid] ? ' ready' : ' waiting')}`}>
+            className={`golf-player-item${ready[p.uid] ? ' ready' : ' waiting'}`}>
             <PlayerAvatar uid={p.uid} name={p.name} />
             <span>{shortName(p.name)}{showYou && p.uid === currentUid ? ' (You)' : ''}</span>
             {streaks[p.uid] >= 1 && <span className="golf-status-badge win-streak-badge">🔥{streaks[p.uid]}</span>}
             {i === 0 && <span className="golf-status-badge">Host</span>}
-            {i > 0 && (
-              <span className={`golf-status-badge lobby-ready-pip ${ready[p.uid] ? 'on' : 'off'}`}>
-                {ready[p.uid] ? '✓ Ready' : 'Not ready'}
-              </span>
-            )}
+            <span className={`golf-status-badge lobby-ready-pip ${ready[p.uid] ? 'on' : 'off'}`}>
+              {ready[p.uid] ? '✓ Ready' : 'Not ready'}
+            </span>
             {isStranger && (
               <button className="golf-btn small" onClick={() => handleAddFriend(p)}>Add Friend</button>
             )}

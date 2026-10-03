@@ -322,6 +322,79 @@ describe('casino payouts', () => {
     })).toBe('denied');
   });
 
+  /**
+   * ── THE REFUSED ROULETTE PAYOUT ──────────────────────────────────────────
+   *
+   * From the in-app error log, 2026-09-29: "roulette payout refused: Missing
+   * or insufficient permissions". A WIN - the client writes "stake" for a
+   * negative delta - and with no "(daily gambling ledger at its cap)" note,
+   * which it appends whenever its own read says the day is spent. So the
+   * ledger was not what refused it, and a player watched the wheel pay out
+   * and their balance not move.
+   *
+   * These three cases are the diagnosis, kept so the bound cannot come back.
+   * Full note in docs/firestore-rules-notes.md.
+   */
+  describe('a big win on a day that is down', () => {
+    const downBy = (net, extra = {}) => seed('users', PLAYER, {
+      coins: 5000000, gambDay: gambDay(), gambNet: -net,
+      rouletteLastSpinAt: agoSeconds(60), ...extra,
+    });
+    const spin = (delta) => ({
+      coins: increment(delta), rouletteLastSpinAt: serverTimestamp(),
+      gambDay: gambDay(), gambNet: increment(delta),
+    });
+
+    it('PAYS A WIN THE DAY\'S LEDGER HAS ROOM FOR, however large the win', async () => {
+      /**
+       * The case that was refused. 1.2M on a day whose net is -600,000 leaves
+       * the ledger at +600,000, well inside the cap, and clears the balance
+       * bound (5,000,000 x 40) by three orders of magnitude. The only thing
+       * that refused it was the absolute per-settlement ceiling, which for
+       * roulette was the daily cap copied into a second place.
+       *
+       * Sabotage: put `1000000` back as roulette's maxWin and this fails.
+       */
+      await downBy(600000);
+      expect(await attempt(as(PLAYER), 'users', PLAYER, spin(1200000)),
+        'an honest win was refused on a day the player was losing').toBe('allowed');
+    });
+
+    it('STILL CAPS THE DAY, which is the bound that actually holds', async () => {
+      // The half that must not move. Removing the per-write ceiling loosens
+      // nothing about a day: the same -600,000 day cannot take a win that
+      // would land the net above 1,000,000.
+      await downBy(600000);
+      expect(await attempt(as(PLAYER), 'users', PLAYER, spin(1600001)),
+        'the day cap stopped holding when the per-write ceiling went').toBe('denied');
+    });
+
+    it('AND SLOTS KEEPS ITS OWN CEILING, which is not the ledger\'s', async () => {
+      /**
+       * Slots' 250,000 is MAX_WIN_MULT (500) x the largest bet (500) - derived
+       * from the paytable, not borrowed from the ledger - so it must NOT be
+       * given the day's headroom. A spin the machine cannot produce stays
+       * refused even when the ledger would absorb it.
+       */
+      await seed('users', PLAYER, {
+        coins: 5000000, gambDay: gambDay(), gambNet: -600000,
+        slotsLastSpinAt: agoSeconds(60),
+      });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, {
+        coins: increment(300000), slotsLastSpinAt: serverTimestamp(),
+        gambDay: gambDay(), gambNet: increment(300000),
+      }), 'slots was given the ledger headroom too').toBe('denied');
+    });
+
+    it('and two spins inside a second are still refused', async () => {
+      // The rate limit is the OTHER thing that can refuse a win, and it is
+      // working as designed - worth pinning, because it is now the only
+      // remaining way an honest-looking payout gets turned down.
+      await downBy(0, { rouletteLastSpinAt: new Date() });
+      expect(await attempt(as(PLAYER), 'users', PLAYER, spin(3500))).toBe('denied');
+    });
+  });
+
   it('refuses a ledger reset the player picked the day for', async () => {
     // A ledger whose reset the writer chooses is not a ledger.
     await seed('users', PLAYER, {
@@ -4799,6 +4872,34 @@ describe('the daily login bonus', () => {
       await seed('users', PLAYER, { displayName: 'Jack', coins: 100 });
       expect(await attempt(as(PLAYER), 'users', PLAYER, { displayName: 'Jack Two' }),
         'renaming yourself broke when the photo was locked').toBe('allowed');
+    });
+
+    it('AND A SIGNUP DATE RIDES THE SAME CLAUSE, with no rule of its own', async () => {
+      /**
+       * `joinedAt` was added for the admin signup list and is deliberately NOT
+       * on protectedUserFields(), so it rides the plain profile-edit clause
+       * and costs the rule budget nothing — `users/{uid}` sits at Firestore's
+       * 1000-expression limit and a clause added there can break an unrelated
+       * one. This is the case that proves no rule change was needed, which is
+       * a claim worth a test rather than a reading.
+       *
+       * What it buys is a wrong row in a list only the owner reads: a client
+       * can set its own. Nothing pays on it and nothing is gated on it. The
+       * case below is the half that must stay true.
+       */
+      await seed('users', PLAYER, { displayName: 'Jack', coins: 100 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER,
+        { joinedAt: new Date('2026-06-01T12:00:00Z') }),
+      'an account could not record the day it was made').toBe('allowed');
+    });
+
+    it('and it buys nothing: coins still cannot ride along with it', async () => {
+      // The reason a free-form field is safe here at all. If a profile edit
+      // could carry a balance, every one of them would be a faucet.
+      await seed('users', PLAYER, { displayName: 'Jack', coins: 100 });
+      expect(await attempt(as(PLAYER), 'users', PLAYER,
+        { joinedAt: new Date('2026-06-01T12:00:00Z'), coins: 999999 }),
+      'a signup date smuggled a balance through').toBe('denied');
     });
 
     /**

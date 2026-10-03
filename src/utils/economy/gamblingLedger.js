@@ -28,11 +28,17 @@
 import { doc, getDoc, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { logClientError } from '../errorLog';
+import { stampMs } from '../social/chatRead';
 import { gambDayNumber, adjacentGambDay } from './gambDay';
 
 /** Mirrors dailyGamblingCap() in firestore.rules. 40x the whole rest of the
  *  game's daily earn cap — no honest session comes near it. */
 export const DAILY_GAMBLING_CAP = 1000000;
+
+/** Mirrors the one-second cooldown in isValidGamblingRoll. Only used to work
+ *  out what refused a write, never to decide whether to send one - the rule
+ *  measures it on server time, which is the point of it. */
+const RATE_LIMIT_MS = 1000;
 
 /**
  * The UTC day, and the day either side of it. Both live in gambDay.js - a
@@ -71,16 +77,60 @@ export { gambDayNumber, adjacentGambDay, DAY_EDGE_MS } from './gambDay';
  * working as designed: a player who has won DAILY_GAMBLING_CAP today stops
  * being paid for the rest of the UTC day while their LOSSES still apply,
  * which from the machine looks exactly like the payout being broken.
+ *
+ * ── AND THE CAP WAS THE ONLY CAUSE IT COULD NAME, WHICH WAS NOT ENOUGH ──────
+ *
+ * "roulette payout refused: Missing or insufficient permissions", 2026-09-29,
+ * one player, and that is the WHOLE of what the log could say. Four different
+ * clauses can refuse a settlement and the message distinguished exactly one
+ * of them, so the fault sat open as an unanswerable report: somebody won and
+ * was not paid, and nothing anywhere said which bound had done it. Working it
+ * out took reproducing all four against the emulator by hand.
+ *
+ * `likelyCause` is that answer, worked out from numbers this function already
+ * holds. It is a GUESS and says so — the rule's verdict never comes back, so
+ * all the client can do is check the same bounds against its own last read —
+ * but a guess that names one of four clauses is the difference between a
+ * report somebody can act on and a line that only proves something broke.
+ *
+ * It stays a FIXED SET OF SENTENCES for the reason the section above gives:
+ * errorLog throttles on a fingerprint of the message, so a delta or a balance
+ * in here would make every refused spin a new fault document. Five possible
+ * strings, however many spins.
  */
-function reportRefusedSettlement(atField, delta, priorNet, error) {
+function likelyCause(delta, priorNet, bal, prevAtMs) {
+  if (priorNet !== null && priorNet + delta > DAILY_GAMBLING_CAP) {
+    return ' (daily gambling ledger at its cap)';
+  }
+  // The rate limit: one settlement per second, measured on the server's clock
+  // against the stamp already on the document. A second spin inside that
+  // window is the other thing that refuses a perfectly ordinary win.
+  if (prevAtMs !== null && Date.now() - prevAtMs < RATE_LIMIT_MS) {
+    return ' (a second settlement inside the one-second rate limit)';
+  }
+  // A loss bigger than the balance it is measured against — the stale-funds
+  // case useTableFunds exists for, and the only bound a negative delta can
+  // break. See the note at the top of that hook.
+  if (delta < 0 && bal !== null && -delta > bal + 10) {
+    return ' (staked more than the balance the rule measured it against)';
+  }
+  // A win out of all proportion to what was at stake. Craps and roulette have
+  // no absolute ceiling any more (see isValidGamblingRoll), so reaching this
+  // means the balance-scaled bound, which takes a stake far above the balance.
+  if (delta > 0 && bal !== null && delta > bal * 10 + 5000) {
+    return ' (a win far larger than the balance at stake could pay)';
+  }
+  return '';
+}
+
+function reportRefusedSettlement(atField, delta, seen, error) {
   // 'slotsLastSpinAt' -> 'slots', 'crapsLastRollAt' -> 'craps', and the slots
   // stake's own stamp 'slotsBetAt' -> 'slots'. The field is the only thing
   // here that knows which game asked.
   const game = String(atField).replace(/(Last|Bet).*$/, '');
-  const capped = priorNet !== null && priorNet + delta > DAILY_GAMBLING_CAP;
   logClientError({
     error: new Error(`${game} ${delta < 0 ? 'stake' : 'payout'} refused`
-      + (capped ? ' (daily gambling ledger at its cap)' : '')
+      + likelyCause(delta, seen.priorNet, seen.balance, seen.prevAtMs)
       + `: ${error?.message || error}`),
     where: 'casino-payout',
   });
@@ -110,11 +160,14 @@ function reportRefusedSettlement(atField, delta, priorNet, error) {
 export async function settleGamblingRound(uid, delta, atField, extra = {}) {
   if (!uid || !delta) return true;   // nothing to move is not a failure
   const ref = doc(db, 'users', uid);
-  // What the last read saw of today's net, kept for the report. A refusal is
-  // worth far more with the number that most likely caused it; null means the
-  // read itself failed, which is why the report says "unknown" rather than
-  // guessing the cap was clear.
-  let priorNet = null;
+  /**
+   * What the last read saw of the three numbers every bound is measured
+   * against. A refusal is worth far more with them than without: between
+   * them they tell the four clauses apart, which is the whole of
+   * likelyCause. `null` means the read itself failed, and each cause checks
+   * for that rather than guessing its bound was clear.
+   */
+  const seen = { priorNet: null, balance: null, prevAtMs: null };
 
   const attempt = async (day) => {
     const today = day ?? gambDayNumber();
@@ -123,7 +176,9 @@ export async function settleGamblingRound(uid, delta, atField, extra = {}) {
       const snap = await getDoc(ref);
       const data = snap.exists() ? snap.data() : null;
       sameDay = data?.gambDay === today;
-      priorNet = sameDay ? (data.gambNet || 0) : 0;
+      seen.priorNet = sameDay ? (data.gambNet || 0) : 0;
+      seen.balance = typeof data?.coins === 'number' ? data.coins : null;
+      seen.prevAtMs = stampMs(data?.[atField]);
     } catch { /* unread — treat as a fresh day and write the net absolutely */ }
     await updateDoc(ref, {
       ...extra,
@@ -162,6 +217,6 @@ export async function settleGamblingRound(uid, delta, atField, extra = {}) {
     } catch (e) { lastError = e; }
   }
 
-  reportRefusedSettlement(atField, delta, priorNet, lastError);
+  reportRefusedSettlement(atField, delta, seen, lastError);
   return false;
 }

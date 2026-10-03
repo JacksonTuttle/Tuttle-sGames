@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { doc, getDoc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db, auth } from '../../../firebase';
 import LobbyPlayerList from '../../../components/LobbyPlayerList';
+import ReadyUpButton from '../../../components/ReadyUpButton';
 import ShareCodeButton from '../../../components/ShareCodeButton';
 import InviteFriendButton from '../../../components/InviteFriendButton';
 import ConfirmModal from '../../../components/ConfirmModal';
@@ -95,14 +96,9 @@ export default function GrandPrixLobby() {
         {error && <div className="golf-error">{error}</div>}
 
         <div className="lobby-ready-area">
-          <button
-            className={`golf-btn ${isReady ? 'lobby-not-ready-btn' : 'lobby-ready-btn'}`}
-            onClick={handleToggleReady}
-          >
-            {isReady ? 'Not Ready' : 'Ready Up'}
-          </button>
+          <ReadyUpButton isReady={isReady} onToggle={handleToggleReady} />
           <div className="golf-info" style={{ margin: 0 }}>
-            {isReady ? 'Waiting for the host to start the race...' : "Tap Ready Up when you're ready to race!"}
+            {isReady ? 'Waiting for the host to start the race...' : "Tap I'm ready when you're ready to race!"}
           </div>
         </div>
 
