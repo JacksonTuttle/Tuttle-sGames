@@ -41,6 +41,7 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import LoadingDots from '../../../components/LoadingDots';
 import { useWordTrace } from '../../../hooks/useWordTrace';
 import { useRevealCatchUp } from '../../../hooks/useRevealCatchUp';
+import { useLateRevealEntries } from '../../../hooks/useLateRevealEntries';
 import { useSessionWins } from '../../../hooks/useSessionWins';
 import { useVersusWinReport } from '../../../hooks/useVersusWinReport';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
@@ -56,13 +57,13 @@ import {
   MAX_ROOM_PLAYERS, buildReveal, standings, readyToReveal, allReady, SUBMIT_GRACE_MS,
   entriesForRound,
   stepWait, revealEntries, revealReady, revealIndex, TALLY_GRACE_MS,
-  revealHold, revealMissing, friendsRoundWin, roundWinners, lateRevealUids,
+  revealHold, revealMissing, friendsRoundWin, roundWinners,
 } from './utils/wordHuntRoom';
 import { reportWordHuntRound, reportVersusWin } from '../../../utils/daily/challengeHooks';
 import {
   createRoom, listenRoom, listenEntries, markLoaded, fireGo, beginRound,
   submitEntry, revealRoom, nextRound, closeRoom, leaveRoom, markRoundEnded,
-  GO_FALLBACK_MS, setRevealStep, markRevealSeen, adoptRevealEntries,
+  GO_FALLBACK_MS, setRevealStep, markRevealSeen,
 } from './utils/wordHuntRoomStore';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';
@@ -355,7 +356,12 @@ export default function WordHuntFriendsGame() {
         if (!submittedRef.current) {
           submittedRef.current = true;
           playRoundEndSound();
+          // The words not reaching the room takes this player out of the
+          // reveal, the attributions AND the winner card — so it is said out
+          // loud rather than left to be inferred from a reveal that does not
+          // mention them. See submitEntry.
           submitEntry(code, myUid, myName, foundRef.current.map(f => f.word), room?.round)
+            .then(ok => { if (!ok) setError('Your words didn\'t reach the room — this round may not count.'); })
             .catch(() => {});
           // ── THE ROUND PAYS, THE SAME WAY PLAY FOR FUN DOES ──────────────
           // Once per round, at the buzzer, guarded by the same flag as the
@@ -534,31 +540,12 @@ export default function WordHuntFriendsGame() {
     markRevealSeen(code, myUid);
   }, [room?.phase, room?.revealSeen, room?.endedAt, myUid, code]);
 
-  /**
-   * ── A ROUND THAT ENDED AFTER THE HOST STOPPED WAITING ─────────────────────
-   *
-   * The host opens the reveal SUBMIT_GRACE_MS after its OWN buzzer, naming the
-   * entries it has. Every phone's ninety seconds runs from its own go signal,
-   * and a round dealt straight from the reveal starts phones further apart
-   * than one dealt from a lobby - so from round two on, a phone a few seconds
-   * behind wrote its entry into a reveal that had already been named without
-   * it: its words never appeared, and with the host alone in the list the host
-   * won a round it had lost. Reported as "it will think that the host is
-   * playing solo when it is tallying it up ... I obviously lost but it shows I
-   * won".
-   *
-   * The host adopts the late entry, and ONLY while the reveal is still on step
-   * 0 - which the hold already keeps it on while anybody who loaded has yet to
-   * arrive. Growing the list after that would move every phone's counter under
-   * it. Past that window the words are missed and the VERDICT is still right,
-   * because the winner card reads the table (roundWinners), not the steps.
-   */
-  useEffect(() => {
-    if (!isHost || room?.phase !== 'reveal' || !code) return;
-    if ((room?.revealStep ?? 0) !== 0) return;
-    const late = lateRevealUids(roundEntries, room?.revealUids);
-    if (late.length) adoptRevealEntries(code, [...room.revealUids, ...late]);
-  }, [isHost, room?.phase, room?.revealStep, room?.revealUids, roundEntries, code]);
+  // A straggler's entry, adopted into the reveal — and held for, so the
+  // adopt cannot be raced past. The whole story is in the hook.
+  const lateUids = useLateRevealEntries({
+    isHost, phase: room?.phase, revealStep: room?.revealStep,
+    revealUids: room?.revealUids, roundEntries, code,
+  });
 
   // The host banks who won each round onto the room, once per round.
   useSessionWins({ isHost, room, table, code });
@@ -591,8 +578,11 @@ export default function WordHuntFriendsGame() {
     // reveal seen, or REVEAL_HOLD_MS has passed since it opened; and step
     // one's own clock starts THEN, so the last to arrive still gets it whole.
     if (stepIdx === 0) {
+      // `late` as well as the missing phones: an entry the host has not
+      // adopted yet must not be left behind by this timer. See revealHold.
       const { hold } = revealHold({
-        players, loaded: room?.loaded, revealSeen: room?.revealSeen, endedAt: room?.endedAt, now: Date.now(),
+        players, loaded: room?.loaded, revealSeen: room?.revealSeen, endedAt: room?.endedAt,
+        now: Date.now(), late: lateUids,
       });
       if (hold > 0) {
         stepDeadlineRef.current = 0;
@@ -616,7 +606,7 @@ export default function WordHuntFriendsGame() {
       setRevealStep(code, stepIdx + 1);
     }, wait);
     return () => clearTimeout(t);
-  }, [isHost, room?.phase, steps, stepIdx, code, players, room?.loaded, room?.revealSeen, room?.endedAt, holdTick]);
+  }, [isHost, room?.phase, steps, stepIdx, code, players, room?.loaded, room?.revealSeen, room?.endedAt, holdTick, lateUids]);
 
   useEffect(() => {
     if (room?.phase === 'reveal' && steps.length && shownIdx === steps.length - 1) playBJWinSound();

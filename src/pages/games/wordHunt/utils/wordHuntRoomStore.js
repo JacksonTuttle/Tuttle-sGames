@@ -36,6 +36,7 @@ import {
 import { db } from '../../../../firebase';
 import { MAX_ROOM_PLAYERS } from './wordHuntRoom';
 import { setLobbyReady } from '../../../../utils/social/setLobbyReady';
+import { logClientError } from '../../../../utils/errorLog';
 
 const ROOMS = 'wordHuntRooms';
 
@@ -232,10 +233,36 @@ export async function beginRound(code) {
  * around everywhere" before it was split the same way, and a straggler's late
  * write here cannot clobber anybody else's round.
  */
-export function submitEntry(code, uid, name, words, round) {
-  return setDoc(doc(entriesRef(code), uid), {
+/**
+ * ── AND A SUBMIT THAT DOES NOT LAND IS THE WHOLE ROUND ──────────────────────
+ *
+ * This was one `setDoc` whose rejection the caller threw away. An entry that
+ * does not arrive is not a cosmetic loss: the host names the reveal from the
+ * entries it has, so a missing one takes that player out of the steps, out of
+ * the shared-word attributions AND out of the winner card — the room reveals
+ * as though they had not played, and somebody who lost the round is crowned.
+ *
+ * Retried once, for the same reason the ready write is (a token mid-refresh,
+ * a tunnel coming back), and then reported rather than swallowed. The message
+ * is fixed text so errorLog's throttle groups it; `where` is 8 characters,
+ * inside the 16 it truncates at.
+ *
+ * Resolves to whether the room actually has the words, so the screen can say
+ * so instead of leaving the player to work it out from a reveal that does not
+ * mention them.
+ */
+export async function submitEntry(code, uid, name, words, round) {
+  const write = () => setDoc(doc(entriesRef(code), uid), {
     uid, name, round, words: words || [], done: true, at: Date.now(),
   });
+  try { await write(); return true; } catch { /* the retry is the point */ }
+  try { await write(); return true; } catch (e) {
+    logClientError({
+      error: new Error(`word hunt entry refused: ${e?.message || e}`),
+      where: 'wh-entry',
+    });
+    return false;
+  }
 }
 
 /**

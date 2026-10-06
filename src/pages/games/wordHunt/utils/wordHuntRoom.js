@@ -521,9 +521,34 @@ export function revealMissing({ players, loaded, revealSeen }) {
     .filter(uid => revealSeen?.[uid] !== true);
 }
 
-export function revealHold({ players, loaded, revealSeen, endedAt, now }) {
+/**
+ * ── AND IT HOLDS FOR A LATE ENTRY THAT HAS NOT BEEN ADOPTED YET ─────────────
+ *
+ * The host adopts a straggler's entry (lateRevealUids / adoptRevealEntries),
+ * but only while the reveal is on step 0 — and whether it got the chance was a
+ * COIN TOSS. A phone that finished after the host stopped waiting sends two
+ * writes at almost the same moment: its entry, and its `revealSeen`. If
+ * revealSeen landed first the hold lifted, the host advanced to step 1, and
+ * the entry arriving a beat later was never adopted. If the entry landed
+ * first, everything worked.
+ *
+ * Reported as "on one person's screen it will go through them and on another
+ * it will say tallying with words, but then it will jump to the end only
+ * showing as if that person played by themselves and not with another
+ * person" — which is what losing that toss looks like from the straggler's
+ * chair: the reveal is built from the host's entry alone, so the host appears
+ * to have played solo and to have won, and the straggler's words are nowhere.
+ * It is the same fault the adopt was written for, still reachable through the
+ * ordering it never pinned down.
+ *
+ * So an un-adopted late entry holds step 0 exactly as a phone that has not
+ * arrived does — same clock, same bound, so a write that never lands cannot
+ * hang the room past REVEAL_HOLD_MS either. `late` is the uids from
+ * lateRevealUids; the caller already has them for the adopt itself.
+ */
+export function revealHold({ players, loaded, revealSeen, endedAt, now, late }) {
   const missing = revealMissing({ players, loaded, revealSeen });
-  if (!missing.length) return { hold: 0, missing };
+  if (!missing.length && !(late || []).length) return { hold: 0, missing };
   // No clock to bound the wait on is a reason not to wait, not to wait forever.
   if (endedAt == null) return { hold: 0, missing };
   return { hold: Math.max(0, endedAt + REVEAL_HOLD_MS - now), missing };
