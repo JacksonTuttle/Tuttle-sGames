@@ -71,6 +71,8 @@ import './css/WordHunt.css';
 import BestWordBoard from './components/BestWordBoard';
 import WordBanner from './components/WordBanner';
 import { longestWord } from './utils/bestWord';
+import { useDayAnswers } from './utils/useDayAnswers';
+import DayAnswers from './components/DayAnswers';
 
 import Coin from '../../../components/Coin';
 // Seconds remaining at which the once-per-second countdown tick starts.
@@ -621,6 +623,27 @@ export default function WordHuntGame() {
     [bootState, mode, board, dict],
   );
 
+  /**
+   * WHAT A PAST DAY'S BOARD WAS WORTH. "Can you add something so after you
+   * finish the day's Word Hunt you can see the max possible score? And the
+   * longest word? Only once the day has passed you are able to see this."
+   * The hook will not answer for today, which is the gate; the leaderboard's
+   * `›` being disabled on today is the second one.
+   */
+  const dayAnswers = useDayAnswers({
+    active: bootState === 'leaderboard', date: lbDate, today: todayStr, dict,
+  });
+  // Who actually found the longest word that day, off the leaderboard's own
+  // entries — the same list the rows expand to show. It is the thing people
+  // ask next, and BestWordBoard already knows how to say it.
+  const bestFoundBy = useMemo(() => {
+    const word = dayAnswers?.stats?.longest?.word;
+    if (!word) return undefined;
+    return lbEntries
+      .filter(e => (e.foundWords || []).some(w => String(w).toUpperCase() === word))
+      .map(e => e.name);
+  }, [dayAnswers, lbEntries]);
+
   if (bootState === 'loading') {
     return (
       <div className="dg-screen wh-scope">
@@ -851,9 +874,12 @@ export default function WordHuntGame() {
             <span style={{ fontSize: '0.9rem', fontWeight: 700 }}>{isToday ? `Today · ${lbDate}` : lbDate}</span>
             {navBtn(1, isToday)}
           </div>
-          {isToday && !todayScore && (
+          {/* How the answers get found at all: they appear here a day later
+              and nothing else on the screen says so. */}
+          {isToday && (
             <p style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.45)', textAlign: 'center', margin: '0 0 10px' }}>
-              Finish today's hunt to see everyone's words!
+              {!todayScore && <>Finish today&apos;s hunt to see everyone&apos;s words! </>}
+              Come back tomorrow for this board&apos;s longest word and what it was worth.
             </p>
           )}
           <WordHuntLeaderboard
@@ -862,6 +888,14 @@ export default function WordHuntGame() {
             loaded={lbLoaded}
             canReveal={!isToday || !!todayScore}
           />
+          {/* Only ever on a day that is over — see useDayAnswers for why the
+              gate is in the data rather than only here. */}
+          {dayAnswers && (
+            <DayAnswers
+              board={dayAnswers.board} stats={dayAnswers.stats} skin={boardSkin}
+              foundBy={bestFoundBy} topScore={lbEntries[0]?.points ?? 0}
+            />
+          )}
         </div>
       </div>
     );

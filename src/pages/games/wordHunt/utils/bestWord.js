@@ -9,6 +9,19 @@
  * same for everybody all day, and showing its best word to the first person
  * who finishes would hand it to everybody who plays after them.
  *
+ * ── AND THE DAILY BOARD, ONCE ITS DAY IS OVER ───────────────────────────────
+ *
+ * "Can you add something so after you finish the day's Word Hunt you can see
+ * the max possible score? And the longest word? Only once the day has passed
+ * you are able to see this."
+ *
+ * The second sentence is the whole of why this was never on the daily board,
+ * and it is also the answer: a board nobody can still play cannot be spoiled.
+ * So the daily answers live on the leaderboard's PAST days, which already
+ * only walk backwards, and `boardStats` adds the total the question asked
+ * for — out of the same walk, so it costs nothing the longest word did not
+ * already cost.
+ *
  * ── HOW, AND WHY IT IS QUICK ENOUGH FOR A PHONE ─────────────────────────────
  *
  * A depth-first walk of every legal trace on the 4x4 grid, which is the
@@ -72,12 +85,37 @@ function better(word, current) {
  * uses, so it draws with the same polyline.
  */
 export function longestWord(board, dict, { minLen = MIN_WORD_LEN } = {}) {
+  return boardStats(board, dict, { minLen })?.longest ?? null;
+}
+
+/**
+ * Everything the board was worth: `{ longest, maxScore, wordCount }`, or null
+ * when there is no board or no dictionary.
+ *
+ * ── WHY IT IS THE SAME WALK ─────────────────────────────────────────────────
+ *
+ * "Can you add something so after you finish the day's Word Hunt you can see
+ * the max possible score? And the longest word?"
+ *
+ * The longest word already needed a depth-first walk of every legal trace, and
+ * the total needs exactly the same walk — so running one and deriving both is
+ * free, and running two would double the only expensive thing this file does.
+ * longestWord is now a thin read of this, which also means the two can never
+ * disagree about what was on the board.
+ *
+ * `maxScore` is the sum over DISTINCT words, because that is what a player
+ * could actually have scored: the game refuses a word it has already taken,
+ * however many ways there are to trace it. Counting paths instead would
+ * produce a target nobody could ever reach, which is worse than no target.
+ */
+export function boardStats(board, dict, { minLen = MIN_WORD_LEN } = {}) {
   if (!Array.isArray(board) || board.length !== GRID * GRID) return null;
   if (!dict || typeof dict.has !== 'function' || !dict.size) return null;
   const sorted = sortedWords(dict);
   const tiles = board.map(t => String(t ?? '').toLowerCase());
   const used = new Array(tiles.length).fill(false);
   const path = [];
+  const words = new Set();
   let best = null;
 
   const walk = (i, sofar) => {
@@ -85,8 +123,9 @@ export function longestWord(board, dict, { minLen = MIN_WORD_LEN } = {}) {
     if (!hasPrefix(sorted, word)) return;
     path.push(i);
     used[i] = true;
-    if (word.length >= minLen && dict.has(word) && better(word, best?.word)) {
-      best = { word, path: [...path] };
+    if (word.length >= minLen && dict.has(word)) {
+      words.add(word);
+      if (better(word, best?.word)) best = { word, path: [...path] };
     }
     for (let j = 0; j < tiles.length; j++) {
       if (!used[j] && isAdjacent(i, j)) walk(j, word);
@@ -96,7 +135,11 @@ export function longestWord(board, dict, { minLen = MIN_WORD_LEN } = {}) {
   };
 
   for (let i = 0; i < tiles.length; i++) walk(i, '');
-  if (!best) return null;
-  const word = best.word.toUpperCase();
-  return { word, path: best.path, points: scoreForWord(word) };
+
+  let maxScore = 0;
+  for (const w of words) maxScore += scoreForWord(w);
+  const longest = best
+    ? { word: best.word.toUpperCase(), path: best.path, points: scoreForWord(best.word) }
+    : null;
+  return { longest, maxScore, wordCount: words.size };
 }
