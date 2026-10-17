@@ -296,6 +296,26 @@ export function revealRoom(code, uids = []) {
   return updateDoc(roomRef(code), {
     phase: 'reveal', endedAt: Date.now(), revealStep: 0, revealUids: uids,
     revealSeen: {},
+    /**
+     * ── AND THE ROOM IS JOINABLE AGAIN ────────────────────────────────────
+     *
+     * "If I am playing a round with my gf and my mom also wants to play, we
+     * don't want to have to close the room and reopen a new game just to
+     * invite my mom."
+     *
+     * `status` is not this file's state machine — `phase` is, with four
+     * states to status's two. `status` exists for the SHARED invite
+     * machinery: joinRoomByCode refuses anything that is not 'waiting' with
+     * "this game is already in progress". beginRound sets it to 'playing'
+     * and nothing set it back, so from the first round on, a room was shut
+     * to newcomers for the rest of its life — invite button or no invite
+     * button, the join itself was refused.
+     *
+     * Between rounds it is exactly as joinable as it was in the lobby, so it
+     * says so. beginRound and nextRound both close it again as the next
+     * round deals, which is where the two states are kept in step.
+     */
+    status: 'waiting',
   }).catch(() => {});
 }
 

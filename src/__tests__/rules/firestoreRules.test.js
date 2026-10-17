@@ -7213,6 +7213,64 @@ describe('who may write a room, and what', () => {
    *
    * `left` is how they reach the room from there. Own key, every phase.
    */
+  /**
+   * ── JOINING A ROOM THAT IS ALREADY BEING PLAYED ──────────────────────────
+   *
+   * "If I am playing a round with my gf and my mom also wants to play, we
+   * don't want to have to close the room and reopen a new game just to invite
+   * my mom."
+   *
+   * The roster clause admitted a join only while the phase was `lobby`. The
+   * reveal is between rounds — it is where the next round is decided and
+   * where somebody would be invited to it — so it is admitted too. A round in
+   * PROGRESS is not, and that is the half this describe exists to pin: the
+   * original reason for the freeze was that a roster change mid-round forced
+   * the reveal before the people still playing had submitted.
+   */
+  describe('joining between rounds', () => {
+    const TWO = [{ uid: HOST, name: 'H' }, { uid: PLAYER, name: 'P' }];
+    const mid = (phase) => ({
+      code: ROOM, hostUid: HOST, status: phase === 'reveal' ? 'waiting' : 'playing',
+      players: TWO, ready: {}, loaded: {}, left: {}, phase, gameState: null,
+    });
+    const joined = [...TWO, { uid: OTHER, name: 'O' }];
+
+    it('IS ALLOWED ON THE REVEAL, which is the whole request', async () => {
+      // Sabotage: take 'reveal' back out of the phase list and this fails.
+      await seed('wordHuntRooms', ROOM, mid('reveal'));
+      expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { players: joined }),
+        'a third player could not be let in between rounds').toBe('allowed');
+    });
+
+    it('IS STILL REFUSED WHILE A ROUND IS BEING PLAYED', async () => {
+      // The freeze that was there first, and the reason for it: a roster
+      // change mid-round forced the reveal before the others had submitted.
+      for (const phase of ['playing', 'loading']) {
+        await seed('wordHuntRooms', ROOM, mid(phase));
+        expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { players: joined }),
+          `${phase}: somebody was dropped into a live round`).toBe('denied');
+      }
+    });
+
+    it('AND A JOINER STILL CANNOT WRITE ANYBODY ELSE ONTO THE ROSTER', async () => {
+      // rosterJoinOrLeave is what keeps this to "append yourself": the widened
+      // phase must not have widened WHAT may be written.
+      await seed('wordHuntRooms', ROOM, mid('reveal'));
+      expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM,
+        { players: [...TWO, { uid: 'somebody-else', name: 'X' }] }),
+      'a player added a stranger to the room').toBe('denied');
+      expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM,
+        { players: [{ uid: HOST, name: 'H' }] }),
+      'a player removed somebody else from the room').toBe('denied');
+    });
+
+    it('and leaving on the reveal still works, which is how it got here', async () => {
+      await seed('wordHuntRooms', ROOM, mid('reveal'));
+      expect(await attempt(as(PLAYER), 'wordHuntRooms', ROOM,
+        { players: TWO.filter(p => p.uid !== PLAYER) })).toBe('allowed');
+    });
+  });
+
   describe('saying you have left', () => {
     const waitingRoom = (over = {}) => ({
       code: ROOM, hostUid: HOST, status: 'playing', players: ROSTER,
@@ -7242,13 +7300,24 @@ describe('who may write a room, and what', () => {
         .toBe('allowed');
     });
 
-    it('AND THE ROSTER IS STILL FROZEN OUTSIDE THE LOBBY', async () => {
-      // The clause this works around is deliberately untouched: mid-round a
-      // dropped rival forced the reveal before the others had submitted.
-      await seed('wordHuntRooms', ROOM, waitingRoom({ phase: 'reveal' }));
+    it('AND THE ROSTER IS STILL FROZEN WHILE A ROUND IS BEING PLAYED', async () => {
+      /**
+       * This read `phase: 'reveal'` when it was written, because the roster
+       * was then frozen everywhere but the lobby — and `left` existed exactly
+       * to reach a room from the reveal without touching it.
+       *
+       * The reveal is open now, so that people can be invited between rounds
+       * ("we don't want to have to close the room and reopen a new game just
+       * to invite my mom"). The invariant this case is really about never
+       * moved: a round IN PROGRESS stays frozen, because a roster change
+       * mid-round forced the reveal before the others had submitted. So it is
+       * pointed at that phase rather than deleted — `left` is still the only
+       * way out of a live round, which is what the cases above check.
+       */
+      await seed('wordHuntRooms', ROOM, waitingRoom({ phase: 'playing' }));
       expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM,
         { players: ROSTER.filter(p => p.uid !== OTHER) }),
-      'a member rewrote the roster outside the lobby').toBe('denied');
+      'a member rewrote the roster during a live round').toBe('denied');
     });
   });
 

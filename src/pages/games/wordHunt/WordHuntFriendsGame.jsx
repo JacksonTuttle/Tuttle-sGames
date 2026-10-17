@@ -35,8 +35,7 @@ import GuestUpsell from '../../../components/GuestUpsell';
 import { can } from '../../../utils/social/guest';
 import { boardStyle } from './utils/boards';
 import { fetchEquipped } from '../../../utils/economy/shop';
-import InviteFriendButton from '../../../components/InviteFriendButton';
-import ShareCodeButton from '../../../components/ShareCodeButton';
+import RoomInvite from './components/RoomInvite';
 import ConfirmModal from '../../../components/ConfirmModal';
 import LoadingDots from '../../../components/LoadingDots';
 import { useWordTrace } from '../../../hooks/useWordTrace';
@@ -738,23 +737,7 @@ export default function WordHuntFriendsGame() {
           <div className="dg-result-card">
             <div className="dg-result-title">Players</div>
             {roster}
-            {/* Reading a code out loud works in one room. This is for the rest
-                of the time — the same invite button every other multiplayer
-                game in the app already had, which this mode shipped without. */}
-            <InviteFriendButton
-              game="wordHunt" gameLabel="Word Hunt" roomCode={room.code} players={players}
-            />
-            {/* Invite reaches people already on your friends list and already
-                online. This is for everyone else — the share sheet, which on a
-                phone means a text message. Grand Prix and the card games have
-                had it since they had lobbies; this mode shipped without one,
-                reported as "we can't like text/share the code in word hunt like
-                how we can in other games". */}
-            <ShareCodeButton
-              roomId={room.code}
-              gameName="Word Hunt"
-              shareText={`Join my Word Hunt room — code ${room.code} — at tuttlesgames.com`}
-            />
+            <RoomInvite code={room.code} players={players} />
           </div>
           {room.phase === 'loading' ? null : readyButton}
           {isHost ? (
@@ -973,6 +956,17 @@ export default function WordHuntFriendsGame() {
               <RoundPayLine roundPay={roundPay} />
               <FinalTable table={table} ready={ready} openUid={openUid} setOpenUid={setOpenUid}
                 nameOf={nameOf} wins={room?.wins} />
+
+              {/* ANOTHER WAY IN, BETWEEN ROUNDS. "If I am playing a round
+                  with my gf and my mom also wants to play, we don't want to
+                  have to close the room and reopen a new game just to invite
+                  my mom." The room reopens itself for joining the moment the
+                  reveal starts (revealRoom), so this is the same panel the
+                  lobby has, on the screen where the next round is decided. */}
+              <div className="dg-result-card" style={{ marginBottom: 16 }}>
+                <div className="dg-result-title">Want somebody else in?</div>
+                <RoomInvite code={room.code} players={players} />
+              </div>
 
               {/* The reveal is not the host's to end — see the note by the ready
                   button. Everybody says when they have finished reading. */}

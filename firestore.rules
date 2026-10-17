@@ -3826,10 +3826,13 @@ service cloud.firestore {
           || (roomKeys().hasOnly(['loaded', 'ready', 'players', 'revealSeen', 'left'])
             && ownEntriesOnly('loaded') && ownEntriesOnly('ready') && ownEntriesOnly('revealSeen')
             && ownEntriesOnly('left')
-            // The roster only in the lobby, and only by joining or leaving:
-            // mid-round a dropped rival forced the reveal before they submitted.
+            // The roster between rounds, and only by joining or leaving. Not
+            // mid-round: a dropped rival forced the reveal before the people
+            // still playing had submitted. The reveal is between rounds, and
+            // is where somebody is invited to the next one.
             && (!roomKeys().hasAny(['players'])
-              || (resource.data.get('phase', '') == 'lobby' && rosterJoinOrLeave('players')))));
+              || (resource.data.get('phase', '') in ['lobby', 'reveal']
+                  && rosterJoinOrLeave('players')))));
       allow delete: if request.auth != null && resource.data.get('hostUid', '') == request.auth.uid;
     }
 
