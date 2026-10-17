@@ -1,0 +1,74 @@
+# Keeps the daily boards to the last thirty days.
+#
+# ── WHY A WORKFLOW ──────────────────────────────────────────────────────────
+#
+# "For all standings and like record keeping, only keep up to the last 30
+# days, so we do not have to back up everything all the time."
+#
+# A phone must never be the thing that deletes other people's records, and the
+# Firestore rules do not let it: a score document is writable by its own
+# player and nobody else. A runner already holds FIREBASE_SERVICE_ACCOUNT for
+# the rules deploy, which bypasses rules, so this needs no new secret and no
+# new rule — the same reasoning as error-triage.yml.
+#
+# ── THE DEFAULT IS A DRY RUN, EVEN HERE ─────────────────────────────────────
+#
+# The scheduled run applies, because a retention policy that has to be
+# remembered is not one. A MANUAL run does not, unless you tick the box: the
+# first question anybody asks of a delete script is "what would it take?", and
+# that question should not be answered by taking it.
+name: Prune old records
+
+on:
+  schedule:
+    # 04:40 UTC. After the nightly backup rather than before it, so the last
+    # copy of a day that is about to go is always already in the bucket —
+    # retention and backup are not the same promise, and this ordering means
+    # the shorter one never outruns the longer.
+    - cron: '40 4 * * *'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Actually delete (unticked = dry run)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  # Two of these at once would both read the same backlog and both try to
+  # delete it; the second batch would fail on documents that had gone.
+  group: prune-old-records
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # firebase-admin only, --no-save: it is not a dependency of this project
+      # and must not become one, because the app bundle would take it.
+      - name: Install the admin SDK
+        run: npm install --no-save --no-audit --no-fund firebase-admin@13
+
+      - name: Prune
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          # Empty string on a dispatch with the box unticked, 'true' when it is
+          # ticked, and 'true' on the schedule — see the note at the top.
+          APPLY: ${{ github.event_name == 'schedule' && 'true' || inputs.apply }}
+        run: |
+          set -euo pipefail
+          if [ "${APPLY}" = "true" ]; then
+            node scripts/pruneOldRecords.mjs --apply
+          else
+            node scripts/pruneOldRecords.mjs
+          fi

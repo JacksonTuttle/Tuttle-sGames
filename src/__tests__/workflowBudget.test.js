@@ -43,8 +43,18 @@ import path from 'path';
 
 const DIR = '.github/workflows';
 
-/** Scheduled runs a month, at the 30-day figure GitHub's allowance is set in. */
-const RUNS_BUDGET = 630;
+/**
+ * Scheduled runs a month, at the 30-day figure GitHub's allowance is set in.
+ *
+ * 630 -> 570. The 30-day record prune added a daily schedule and the gate
+ * above refused the total at 660, which is what it is for. The cadence that
+ * was cut is error-triage's: its own note already said the queue only has to
+ * be fresh by the time the fixer looks and that the fixer's sweep is daily,
+ * so six refreshes a day was more than it had an argument for. Every four
+ * hours became every eight, which is ~90 runs a month back, and the ratchet
+ * comes down with it rather than leaving the room silently re-opened.
+ */
+const RUNS_BUDGET = 570;
 
 /**
  * A job allowed to run longer than this may be scheduled AT MOST ONCE A DAY.

@@ -2727,24 +2727,10 @@ service cloud.firestore {
     // still write one, but he cannot write it anonymously, cannot write it
     // large, and cannot write it twice against the same claim without it
     // showing up as battles no other turtle ever fought.
-    // -- THE FOR-FUN ARCADE'S FOREVER RECORD --------------------------------
-    //
-    // One document per player holding one number: the longest run of trials
-    // they have won in a row. Its OWN collection rather than a field on
-    // users/{uid}, which is at the 1000-expression budget.
-    //
-    // NOTHING IN THIS MODE IS PAYABLE, so what these clauses protect is the
-    // board being worth reading rather than the money. A leaderboard is
-    // self-reported, so the bound is the STEP: `best` rises by exactly one a
-    // write, never falls, and the server's own stamp must strictly advance -
-    // a record of N costs N round trips instead of one forged number. There is
-    // deliberately NO cooldown on top; it would refuse a genuinely fast player
-    // and gain nothing against a forger who wins nothing.
-    //
-    // A row is a uid and a number. No name, no photo - those come from
-    // users/{uid}, which another player cannot write.
-    //
-    // Full note in docs/firestore-rules-notes.md.
+    // -- THE FOR-FUN ARCADE'S FOREVER RECORD --
+    // Nothing here is payable, so the bound is the STEP: `best` rises by one
+    // a write, never falls, and the server stamp must advance - a record of N
+    // costs N round trips. Full note in docs/firestore-rules-notes.md.
     match /funStreaks/{uid} {
       allow read: if request.auth != null;
 
@@ -3833,11 +3819,13 @@ service cloud.firestore {
       // revealSeen is the reveal's barrier: each phone marks it has reached
       // the reveal, and the host holds the first step until everybody has
       // (a phone whose round ran late used to land on the last step).
+      // `left`: the leaver says so where they cannot write the roster. Notes.
       allow update: if request.auth != null
         && request.resource.data.get('hostUid', '') == resource.data.get('hostUid', '')
         && (isRoomHost()
-          || (roomKeys().hasOnly(['loaded', 'ready', 'players', 'revealSeen'])
+          || (roomKeys().hasOnly(['loaded', 'ready', 'players', 'revealSeen', 'left'])
             && ownEntriesOnly('loaded') && ownEntriesOnly('ready') && ownEntriesOnly('revealSeen')
+            && ownEntriesOnly('left')
             // The roster only in the lobby, and only by joining or leaving:
             // mid-round a dropped rival forced the reveal before they submitted.
             && (!roomKeys().hasAny(['players'])

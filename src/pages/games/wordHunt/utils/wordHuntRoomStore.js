@@ -335,6 +335,22 @@ export function adoptRevealEntries(code, uids) {
  * started on the host's clock, and a phone whose round ran a few seconds
  * behind arrived to find the room already on its last step.
  */
+/**
+ * "I am back" — clear my own `left` flag.
+ *
+ * A leaver marks themselves `left` so the ready gate stops waiting on them
+ * (see leaveRoom). Somebody who then rejoins is on `players` again but still
+ * carries the flag, which would make a ghost of a person sitting in the room:
+ * off the roster, not counted, unable to ready up in a way anybody could see.
+ *
+ * So being in the room clears it. Own key, like the flag itself, and only
+ * written when it is actually set — otherwise this would be a write on every
+ * snapshot for every player for ever.
+ */
+export function clearLeft(code, uid) {
+  return updateDoc(roomRef(code), { [`left.${uid}`]: deleteField() }).catch(() => {});
+}
+
 export function markRevealSeen(code, uid) {
   return updateDoc(roomRef(code), { [`revealSeen.${uid}`]: true }).catch(() => {});
 }
@@ -444,8 +460,29 @@ export async function leaveRoom(code, uid, isHost) {
   // had submitted - so a leaver mid-round takes only their own flags and
   // entry with them, and the reveal waits its grace for them like any
   // straggler. In the lobby the roster shrinks as before.
-  const inLobby = (snap.data().phase || 'lobby') === 'lobby';
-  await deleteDoc(doc(entriesRef(code), uid)).catch(() => {});
+  const phase = snap.data().phase || 'lobby';
+  const inLobby = phase === 'lobby';
+
+  /**
+   * ── THE ENTRY STAYS IF THE ROUND IS BEING REVEALED ────────────────────────
+   *
+   * Deleting it used to be unconditional, and in a reveal that is the fault
+   * reported as "the tallying up the words is displaying for too long, it
+   * will not show everyone's score and only show the one person's score".
+   *
+   * The reveal is built from the entries the host NAMED when it opened. Take
+   * one of those away and every other phone is missing a named entry that is
+   * never coming back: revealReady goes false, the screen says TALLYING UP
+   * THE WORDS, and TALLY_GRACE_MS later it gives up and rebuilds from what it
+   * has left — one player, playing alone. The step list shrinks under
+   * everybody's counter at the same time, which is the other half of it.
+   *
+   * By the reveal the round is OVER and those words are a record of it. They
+   * belong in the steps and in the final table whether or not the person who
+   * typed them is still in the room. beginRound and nextRound clear every
+   * entry when the next round deals, so nothing is left behind by keeping it.
+   */
+  if (phase !== 'reveal') await deleteDoc(doc(entriesRef(code), uid)).catch(() => {});
   // Their `ready` goes with them. Leaving it behind would be harmless for the
   // loaded barrier (which only ever waits on current players) but not for the
   // ready gate, which reads every current player's key — a departed player's
@@ -460,5 +497,18 @@ export async function leaveRoom(code, uid, isHost) {
     ...(inLobby ? { players } : {}),
     [`loaded.${uid}`]: deleteField(),
     [`ready.${uid}`]: deleteField(),
+    /**
+     * "I AM GONE", IN EVERY PHASE. The roster write above only lands in the
+     * lobby, so between rounds — which is where people actually leave — the
+     * departed stayed on `players` and the ready gate waited on them for
+     * ever: "we can not start another game til all 5 ready up, but we don't
+     * have 5 anymore". This is an OWN-KEY write, which the rules allow
+     * whatever the phase, and the screen reads the roster through it.
+     *
+     * Set rather than removed-from-the-roster because a member cannot write
+     * the roster here and the host may not be looking; a flag the leaver can
+     * always set needs nobody else to act on it.
+     */
+    [`left.${uid}`]: true,
   }).catch(goneOrThrow);
 }

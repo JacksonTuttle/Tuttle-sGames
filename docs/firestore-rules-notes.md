@@ -619,3 +619,61 @@ one case where it differed, was wrong.
 Slots keeps its 250,000, and must: that one is not borrowed from the ledger,
 and giving it the ledger's headroom would admit a spin the machine cannot
 produce.
+
+---
+
+## `wordHuntRooms`: `left`, and the roster the ready gate reads
+
+**Reported as:** "If people join Word Hunt and then some people leave, it will
+still expect them to ready up before starting the next match. So if I start a
+game with 5 people and play the first round, at the end of the first round one
+person leaves, we can not start another game til all 5 ready up... but we
+don't have 5 anymore."
+
+A member may write `players` **only while `phase == 'lobby'`** — the clause has
+been that way since rooms were locked down, because mid-round a dropped rival
+forced the reveal before the people still playing had submitted. The end of a
+round is `reveal`, not `lobby`, so that is precisely where the roster write was
+refused and precisely where people actually leave.
+
+So `leaveRoom` deleted their `ready` key, deleted their entry, and left them on
+`players`. `allReady` reads every current player's key, the departed one's was
+gone and never coming back, and the only way out was the host closing the room.
+
+### It was also the "tallying up the words" fault
+
+Same write, second symptom: **"if the tallying up the words is displaying for
+too long, it will not show everyone's score and only show the one person's
+score."**
+
+The reveal is built from the entries the host NAMED when it opened
+(`revealUids`). `leaveRoom` deleted the leaver's entry unconditionally, so
+every other phone was suddenly missing a **named** entry that would never
+arrive — `revealReady` goes false, the screen says TALLYING UP THE WORDS, and
+`TALLY_GRACE_MS` later it gives up and rebuilds from what it has left, which is
+one player playing alone. The step list shrinks under everybody's counter at
+the same moment.
+
+`revealReady` has a guard for exactly this — "a named uid that is no longer in
+`players` is dropped from the wait" — and it could never fire, because the
+leaver was never taken off `players`.
+
+### The fix
+
+`left.{uid}` is an **own-key** write, which the member clause allows in every
+phase. The screen filters `players` through it in one place, so the ready gate,
+the "waiting on N of M" count, the reveal barrier and the faces all follow with
+no further changes.
+
+And the entry is **kept when the phase is `reveal`**: by then the round is over
+and those words are a record of it, belonging in the steps and the final table
+whether or not the person who typed them is still in the room. `beginRound` and
+`nextRound` clear every entry when the next round deals, so keeping it leaves
+nothing behind.
+
+### Rejoining
+
+A player who comes back clears their own flag on arrival (same own-key write),
+so `left` never makes a ghost of somebody who is present. The roster is the
+truth about who is in the room; this is only how a leaver reaches it from a
+phase where they may not touch it.

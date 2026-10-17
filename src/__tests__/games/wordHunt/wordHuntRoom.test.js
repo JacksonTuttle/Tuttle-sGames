@@ -214,7 +214,15 @@ describe('the room cap', () => {
     // this app once told players to go to a tab that no longer existed — and
     // here it would be an invite screen promising a room size the join path
     // does not actually allow.
-    const src = fs.readFileSync('src/pages/games/wordHunt/WordHuntFriendsGame.jsx', 'utf8');
+    // BOTH SCREENS, because the entry screen is its own file now: the room
+    // size is promised there ("up to N of you") and counted in the lobby
+    // ("N of M in"), and this used to read only the file that happened to
+    // hold both. Reading one of two is how a check like this quietly stops
+    // covering the half that moved.
+    const src = [
+      'src/pages/games/wordHunt/WordHuntFriendsGame.jsx',
+      'src/pages/games/wordHunt/components/FriendsEntry.jsx',
+    ].map(f => fs.readFileSync(f, 'utf8')).join('\n');
     const printed = src.match(/\{MAX_ROOM_PLAYERS\}/g) || [];
     expect(printed.length, 'the screen stopped reading the cap from the constant')
       .toBeGreaterThanOrEqual(2);

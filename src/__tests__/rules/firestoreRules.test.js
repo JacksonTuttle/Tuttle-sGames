@@ -7202,6 +7202,56 @@ describe('who may write a room, and what', () => {
    * presence map (roomPresenceOk also inspects the diff), and the host, who
    * only gained a button of their own in 2.138.
    */
+  /**
+   * ── LEAVING A ROOM FROM A PHASE WHERE THE ROSTER IS FROZEN ───────────────
+   *
+   * A member may write `players` only while the phase is `lobby`, and the end
+   * of a round is `reveal` — which is where people actually leave. So the
+   * departed stayed on the roster with their `ready` key deleted and the gate
+   * waited on them for ever: "we can not start another game til all 5 ready
+   * up, but we don't have 5 anymore".
+   *
+   * `left` is how they reach the room from there. Own key, every phase.
+   */
+  describe('saying you have left', () => {
+    const waitingRoom = (over = {}) => ({
+      code: ROOM, hostUid: HOST, status: 'playing', players: ROSTER,
+      ready: {}, loaded: {}, left: {}, phase: 'reveal', gameState: null, ...over,
+    });
+
+    it('IS ALLOWED IN EVERY PHASE, which is the point of it', async () => {
+      for (const phase of ['lobby', 'loading', 'playing', 'reveal']) {
+        await seed('wordHuntRooms', ROOM, waitingRoom({ phase }));
+        expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { [`left.${OTHER}`]: true }),
+          `${phase}: a member could not say they had left`).toBe('allowed');
+      }
+    });
+
+    it('CANNOT BE SET ON SOMEBODY ELSE', async () => {
+      // Otherwise it is a way to take a rival off the roster mid-round, which
+      // is worse than the bug it fixes: their words would stop being waited
+      // for and the round could be cut short around them.
+      await seed('wordHuntRooms', ROOM, waitingRoom());
+      expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { [`left.${PLAYER}`]: true }),
+        'a player marked somebody else as gone').toBe('denied');
+    });
+
+    it('can be cleared again, because rejoining must not leave a ghost', async () => {
+      await seed('wordHuntRooms', ROOM, waitingRoom({ left: { [OTHER]: true } }));
+      expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM, { [`left.${OTHER}`]: deleteField() }))
+        .toBe('allowed');
+    });
+
+    it('AND THE ROSTER IS STILL FROZEN OUTSIDE THE LOBBY', async () => {
+      // The clause this works around is deliberately untouched: mid-round a
+      // dropped rival forced the reveal before the others had submitted.
+      await seed('wordHuntRooms', ROOM, waitingRoom({ phase: 'reveal' }));
+      expect(await attempt(as(OTHER), 'wordHuntRooms', ROOM,
+        { players: ROSTER.filter(p => p.uid !== OTHER) }),
+      'a member rewrote the roster outside the lobby').toBe('denied');
+    });
+  });
+
   describe('readying up', () => {
     const ROOMS = ['golfRooms', 'fivecrownRooms', 'grandPrixRooms'];
     const waiting = (over = {}) => ({

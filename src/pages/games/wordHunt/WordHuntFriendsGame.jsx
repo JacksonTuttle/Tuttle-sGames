@@ -41,6 +41,8 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import LoadingDots from '../../../components/LoadingDots';
 import { useWordTrace } from '../../../hooks/useWordTrace';
 import { useRevealCatchUp } from '../../../hooks/useRevealCatchUp';
+import IdleRoomNotice from './components/IdleRoomNotice';
+import FriendsEntry from './components/FriendsEntry';
 import { useLateRevealEntries } from '../../../hooks/useLateRevealEntries';
 import { useSessionWins } from '../../../hooks/useSessionWins';
 import { useVersusWinReport } from '../../../hooks/useVersusWinReport';
@@ -63,7 +65,7 @@ import { reportWordHuntRound, reportVersusWin } from '../../../utils/daily/chall
 import {
   createRoom, listenRoom, listenEntries, markLoaded, fireGo, beginRound,
   submitEntry, revealRoom, nextRound, closeRoom, leaveRoom, markRoundEnded,
-  GO_FALLBACK_MS, setRevealStep, markRevealSeen,
+  GO_FALLBACK_MS, setRevealStep, markRevealSeen, clearLeft,
 } from './utils/wordHuntRoomStore';
 import '../dailyGolf/css/DailyGolf.css';
 import './css/WordHunt.css';
@@ -161,7 +163,21 @@ export default function WordHuntFriendsGame() {
   const resetTraceRef = useRef(null);
 
   const isHost = room?.hostUid === myUid;
-  const players = useMemo(() => room?.players || [], [room]);
+  /**
+   * THE ROSTER IS WHO IS STILL HERE. A member may write `players` only while
+   * the phase is `lobby`, so somebody who left at the END of a round — which
+   * is `reveal` — stayed on it for ever with their `ready` key deleted, and
+   * the gate waited on a person who had gone: "we can not start another game
+   * til all 5 ready up, but we don't have 5 anymore". They mark themselves
+   * `left` instead, which is an own-key write the rules allow in every phase,
+   * and filtering here fixes the gate, the count, the reveal's barrier and
+   * the faces at once. Their ENTRY is deliberately kept — see leaveRoom and
+   * docs/firestore-rules-notes.md.
+   */
+  const players = useMemo(
+    () => (room?.players || []).filter(p => room?.left?.[p?.uid] !== true),
+    [room],
+  );
   // Up here with the other hooks: the screens below sit behind early returns,
   // and a hook after one of those runs in a different order on a render that
   // takes a different branch. Fire and forget was the bug this replaces — a
@@ -534,6 +550,23 @@ export default function WordHuntFriendsGame() {
   // step until everybody who loaded the round has said this - see revealHold
   // for the report this answers. Guarded on the room's own copy, so the
   // snapshot that echoes the write does not write it again.
+  const handleIdleClose = useCallback(() => {
+    if (!code) return;
+    closeRoom(code).finally(() => {
+      sessionStorage.setItem('homeToast', 'That Word Hunt room closed after five quiet minutes.');
+      navigateRef.current('/home');
+    });
+  }, [code]);
+
+  // "I AM BACK." A leaver carries their `left` flag into a rejoin, and the
+  // roster is filtered through it — so without this they would sit in the
+  // room as a ghost: off the faces, out of the count, readying up where
+  // nobody could see it. Only written when it is actually set.
+  useEffect(() => {
+    if (!myUid || !code || room?.left?.[myUid] !== true) return;
+    clearLeft(code, myUid);
+  }, [room?.left, myUid, code]);
+
   useEffect(() => {
     if (room?.phase !== 'reveal' || !myUid || !code) return;
     if (room?.revealSeen?.[myUid] === true) return;
@@ -624,54 +657,15 @@ export default function WordHuntFriendsGame() {
   });
 
   // ── SCREENS ───────────────────────────────────────────────────────────────
+  // The entry screen — host a room, and nothing else. Its own component
+  // because it shares no state with a room that does not exist yet, and this
+  // file is at its line ceiling.
   if (!code) {
     return (
-      <div className="dg-screen wh-scope wh-friends">
-        <div className="dg-header">
-          <button aria-label="Back" className="dg-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
-          <h2>Play with Friends</h2>
-        </div>
-        <div className="dg-scroll">
-          <div className="dg-result-card">
-            <div className="dg-result-title">Start a room</div>
-            <p className="wh-friends-note">
-              Up to {MAX_ROOM_PLAYERS} of you, the same board, {WORD_HUNT_SECONDS} seconds.
-              Everyone starts together.
-            </p>
-            <button className={`dg-btn primary${can('hostRoom') ? '' : ' guest-locked'}`} disabled={busy} onClick={handleHost}>
-              {/* Said in words, not only by opacity: on this green the dimmed
-                  button read as fully enabled in a 390px screenshot, and the
-                  pitch it opened talks about joining on a screen that has no
-                  join - so the note below says where joining lives. */}
-              {can('hostRoom') ? 'Host a room' : '🔒 Host a room — Members Only'}
-            </button>
-            {!can('hostRoom') && (
-              <p className="wh-friends-join-note">
-                Got a code from a friend? Join from <strong>Join a Game</strong> on the games screen.
-              </p>
-            )}
-          </div>
-          {upsell && <GuestUpsell capability={upsell} onDismiss={() => setUpsell(null)} />}
-          {/* ── NOTHING HERE JOINS A ROOM. NOT EVEN A SIGNPOST. ─────────────
-              This screen hosts, and that is all it does.
-
-              It had a ROOM CODE field, which was removed because the app has
-              one join screen — Join a Game on the home screen searches every
-              collection in GAME_INFO at once, so a friend saying "join my game,
-              code ABC123" does not leave you picking the game yourself. What
-              replaced it was a card explaining that and a button through to it,
-              and that card is gone too: a door that only tells you about
-              another door is still something to read past on the way to the
-              one button this screen exists for.
-
-              The cost, stated plainly because it is real: somebody who opens
-              Play with Friends holding a code gets no hint here about where to
-              use it. Join a Game is on the home screen they just came from, and
-              an accepted invite bypasses the question entirely by landing
-              straight in the lobby. */}
-          {error && <div className="golf-error">{error}</div>}
-        </div>
-      </div>
+      <FriendsEntry
+        busy={busy} error={error} upsell={upsell} setUpsell={setUpsell}
+        onHost={handleHost} onBack={() => navigate('/home')}
+      />
     );
   }
 
@@ -704,6 +698,15 @@ export default function WordHuntFriendsGame() {
   // on the face rather than in a caption under it.
   const roster = <ReadyRoster players={players} ready={ready} hostUid={room?.hostUid} />;
 
+  // The room closes itself after five quiet minutes, warning for the last
+  // one. Self-contained — see IdleRoomNotice.
+  const idleWarning = (
+    <IdleRoomNotice
+      isHost={isHost} room={room} code={code}
+      onClose={handleIdleClose}
+    />
+  );
+
   const readyButton = (
     <ReadyUpButton base="dg-btn wh-ready-btn" isReady={iAmReady} onToggle={toggleReady}
       saving={readyPending} refused={readyRefused} />
@@ -723,6 +726,7 @@ export default function WordHuntFriendsGame() {
           <h2>Room {room.code}</h2>
         </div>
         <div className="dg-scroll">
+          {idleWarning}
           <div className="dg-result-card">
             <div className="dg-result-title">Room code</div>
             <div className="wh-friends-bigcode">{room.code}</div>
@@ -938,6 +942,7 @@ export default function WordHuntFriendsGame() {
           <h2>Round {room.round}</h2>
         </div>
         <div className="dg-scroll">
+          {idleWarning}
           {/* The winner card takes its verdict from `table` — every entry for
               the round — and not from the step, which is built only from the
               entries the reveal was named with. See roundWinners. */}

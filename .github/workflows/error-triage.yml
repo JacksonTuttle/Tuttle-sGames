@@ -37,7 +37,15 @@ on:
     # panel the moment it is written — this only mirrors it to GitHub — and a
     # manual dispatch is instant, which is how the log gets read and how a
     # fixed fault gets marked resolved.
-    - cron: '17 */4 * * *'
+    #
+    # EVERY FOUR -> EVERY EIGHT, on this file's own argument. The paragraph
+    # above says the queue only has to be fresh by the time the fixer looks
+    # and that the fixer's sweep is daily; six refreshes a day was already
+    # more than that needed. The prune added a daily schedule and
+    # workflowBudget.test.js refused the total, saying in as many words to cut
+    # a cadence rather than raise the ceiling — and this is the cadence with
+    # the written case for being shorter. Three a day, ~90 runs a month back.
+    - cron: '17 */8 * * *'
   workflow_dispatch:
     inputs:
       mode:
