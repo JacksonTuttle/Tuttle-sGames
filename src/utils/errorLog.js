@@ -88,7 +88,12 @@ const MAX_STACK = 1200;
  * Both are in memory and reset on reload, which is the right scope: a reload is
  * a new report of a bug that survived one, and that is worth knowing.
  */
-const REPEAT_QUIET_MS = 10 * 60 * 1000;
+// EXPORTED for chunkLoad.js, which keeps a second throttle of its own in
+// sessionStorage because a reload empties this one — see its header. That
+// throttle claims to use the same window as this, and a claim with nothing
+// holding it is how it ends up at thirty seconds; chunkLoad.test.js asserts
+// the two are equal.
+export const REPEAT_QUIET_MS = 10 * 60 * 1000;
 const MAX_PER_SESSION = 20;
 
 const seen = new Map();

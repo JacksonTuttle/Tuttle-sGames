@@ -14,7 +14,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
-import { commitWithRetry, RETRY_DELAYS_MS } from '../../utils/social/commitTurn';
+import { commitWithRetry, isRefusal, RETRY_DELAYS_MS } from '../../utils/social/commitTurn';
 
 /** Never actually waits — the real delays add up to 1.6 seconds. */
 const nap = () => Promise.resolve();
@@ -50,15 +50,74 @@ describe('committing a turn', () => {
   });
 
   it('GIVES UP AND SAYS SO rather than retrying for ever', async () => {
-    // A permission that will be refused as firmly on the tenth try as on the
-    // first, or a room somebody else already finished. Retrying into that is a
-    // slower failure and a spinner nobody can escape.
-    const write = vi.fn(() => Promise.reject(new Error('permission-denied')));
+    // A room somebody else already finished, a deck that moved on. Retrying
+    // into that is a slower failure and a spinner nobody can escape.
+    const write = vi.fn(() => Promise.reject(new Error('unavailable')));
     const onFail = vi.fn();
     expect(await commitWithRetry(write, { onFail, sleep: nap })).toBe(false);
     expect(write).toHaveBeenCalledTimes(RETRY_DELAYS_MS.length + 1);
     expect(onFail).toHaveBeenCalledTimes(1);
-    expect(onFail.mock.calls[0][0].message).toBe('permission-denied');
+    expect(onFail.mock.calls[0][0].message).toBe('unavailable');
+  });
+
+  /**
+   * ── A REFUSAL IS A VERDICT, NOT A DROPPED PACKET ──────────────────────────
+   *
+   * The header above already said this — a retry "does not pretend to fix ...
+   * a permission that will be refused as firmly on the tenth try as on the
+   * first" — and then retried those anyway. Three attempts, 1.6 seconds of
+   * backoff, and three refusals in the log where one happened.
+   *
+   * The cost of that showed up on the slots stake, whose document carries a
+   * ONE-SECOND rate limit: a settlement refused for any reason resent itself
+   * twice inside that second, so a refusal with one cause could be reported as
+   * another. See likelyCause in gamblingLedger.js.
+   */
+  describe('telling a refusal from a dropped packet', () => {
+    it('RECOGNISES BOTH SHAPES FIRESTORE ARRIVES IN', () => {
+      // `code` is the reliable half. The message is there because an error
+      // that has crossed a `new Error(...)` boundary — several of the report
+      // paths in this app build one — keeps the text and loses the code.
+      expect(isRefusal({ code: 'permission-denied' })).toBe(true);
+      expect(isRefusal(new Error('Missing or insufficient permissions.'))).toBe(true);
+      expect(isRefusal(new Error('golf swap a card refused: Missing or insufficient permissions.'))).toBe(true);
+    });
+
+    it('does not mistake a lost connection for one', () => {
+      // The whole value of the distinction. A build that answered true here
+      // would stop retrying the realistic failure — a phone in a lift — which
+      // is the reason this helper exists at all.
+      expect(isRefusal(new Error('unavailable'))).toBe(false);
+      expect(isRefusal(new Error('Failed to get document because the client is offline.'))).toBe(false);
+      expect(isRefusal(null)).toBe(false);
+      expect(isRefusal(undefined)).toBe(false);
+    });
+
+    it('STOPS AFTER ONE ATTEMPT, and still says so', async () => {
+      /**
+       * Sabotage: drop the `if (isRefusal(e)) break;` and this reads 3.
+       */
+      const write = vi.fn(() => Promise.reject(
+        Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' }),
+      ));
+      const onFail = vi.fn();
+      const sleep = vi.fn(() => Promise.resolve());
+      expect(await commitWithRetry(write, { onFail, sleep })).toBe(false);
+      expect(write, 'a final verdict was asked for three times').toHaveBeenCalledTimes(1);
+      expect(sleep, 'backed off before giving up on a refusal').not.toHaveBeenCalled();
+      expect(onFail, 'the player was not told the move was refused').toHaveBeenCalledTimes(1);
+    });
+
+    it('still retries a refusal that arrives AFTER a dropped one', async () => {
+      // The order matters: the first failure is retried, and the retry's
+      // refusal ends it. A break that fired on the first error of any kind
+      // would lose the recoverable case.
+      const write = vi.fn()
+        .mockRejectedValueOnce(new Error('unavailable'))
+        .mockRejectedValueOnce(new Error('Missing or insufficient permissions.'));
+      expect(await commitWithRetry(write, { sleep: nap })).toBe(false);
+      expect(write).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('TELLS THE PLAYER ONCE, not once per attempt', async () => {

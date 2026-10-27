@@ -15,13 +15,27 @@ const logClientError = vi.fn(() => Promise.resolve(true));
 vi.mock('../../utils/errorLog', () => ({ logClientError: (...a) => logClientError(...a) }));
 
 const { default: ErrorBoundary } = await import('../../components/ErrorBoundary');
+const { REPORT_KEY } = await import('../../utils/chunkLoad');
 
 function Throws({ error }) { throw error; }
 
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
 const setOnline = (v) => Object.defineProperty(window.navigator, 'onLine', { value: v, configurable: true });
 
-beforeEach(() => { logClientError.mockClear(); quiet(); setOnline(true); });
+/**
+ * THE MARK IS CLEARED BETWEEN CASES, and that is not tidying up.
+ *
+ * The chunk report is throttled in sessionStorage now so that one bad
+ * connection does not file a line per reload (see chunkLoad.js). sessionStorage
+ * is shared by every case in this file, so without this the second case to
+ * render a chunk failure would see the first case's mark and report nothing —
+ * every assertion about a line being written would depend on which case ran
+ * first. The throttle has its own cases, in chunkLoad.test.js.
+ */
+beforeEach(() => {
+  logClientError.mockClear(); quiet(); setOnline(true);
+  window.sessionStorage.removeItem(REPORT_KEY);
+});
 
 describe('a chunk that did not download', () => {
   const safari = new Error('Importing a module script failed.');
@@ -53,6 +67,24 @@ describe('a chunk that did not download', () => {
     const { error, where } = logClientError.mock.calls[0][0];
     expect(where).toBe('chunk');
     expect(error.message).toMatch(/failed to download while online/);
+  });
+
+  it('AND NOT AGAIN AFTER THE RELOAD IT ASKS FOR', () => {
+    /**
+     * The fault: three lines in one minute, one person, /turtle, 2.141.0.0.
+     * The only button on that screen is a reload, lazyRoute reloads on its own
+     * as well, and errorLog's throttle is in memory — so every reload filed the
+     * same line again. logClientError is mocked here, which stands in for that
+     * emptied throttle exactly: nothing but chunkLoad's own mark can stop a
+     * second line, and the mark is in sessionStorage, which a reload keeps.
+     *
+     * Sabotage: drop the decideChunkReport guard and this fails with 2.
+     */
+    render(<ErrorBoundary><Throws error={safari} /></ErrorBoundary>);
+    render(<ErrorBoundary><Throws error={safari} /></ErrorBoundary>);
+    render(<ErrorBoundary><Throws error={safari} /></ErrorBoundary>);
+    expect(logClientError, 'one episode filed one line per reload')
+      .toHaveBeenCalledTimes(1);
   });
 });
 

@@ -98,14 +98,49 @@ export { gambDayNumber, adjacentGambDay, DAY_EDGE_MS } from './gambDay';
  * in here would make every refused spin a new fault document. Five possible
  * strings, however many spins.
  */
-function likelyCause(delta, priorNet, bal, prevAtMs) {
+export function likelyCause(delta, priorNet, bal, prevAtMs) {
   if (priorNet !== null && priorNet + delta > DAILY_GAMBLING_CAP) {
     return ' (daily gambling ledger at its cap)';
+  }
+  /**
+   * How long ago the last settlement of THIS game was — and the one number
+   * here that is not measured on one clock.
+   *
+   * ── THE REPORT THAT MADE THIS NECESSARY ───────────────────────────────────
+   *
+   * "slots stake refused (a second settlement inside the one-second rate
+   * limit): Missing or insufficient permissions." — once, one person,
+   * 2026-10-19, build 2.141.0.0.
+   *
+   * That cause cannot be true, and the slots screen is what proves it.
+   * `slotsBetAt` moves ONLY when a stake is taken, a stake is taken only at
+   * the top of a paid spin, and a paid spin cannot start until the reels from
+   * the last one have stopped: FIRST_STOP_MS + 4 x STOP_STAGGER_MS + 250 =
+   * 2,850ms, before the 700ms auto-play adds its own pause. There is no tap,
+   * no auto-play and no bonus path that can put two stakes inside one second.
+   *
+   * So the sentence was wrong, and the reason is the subtraction. `prevAtMs`
+   * is a SERVER stamp and `Date.now()` is the PHONE's clock. A phone running
+   * a few seconds behind the server — which this file already knows happens,
+   * because adjacentGambDay exists for exactly that — makes the difference
+   * NEGATIVE, and negative is less than a second, so the rate-limit branch
+   * claimed every refusal on that device whatever had really caused it. It
+   * then shadowed the two causes below, which are the ones that can actually
+   * refuse a stake.
+   *
+   * Hence both halves: a gap must be genuinely inside the window to count,
+   * and a device far enough behind the server to break the test gets told so,
+   * because a clock that far out is itself a cause — gambDay is computed from
+   * it, and a day that disagrees with the server's fails gambleLedgerOk.
+   */
+  const sinceLast = prevAtMs === null ? null : Date.now() - prevAtMs;
+  if (sinceLast !== null && sinceLast <= -RATE_LIMIT_MS) {
+    return ' (this device\'s clock is behind the server\'s)';
   }
   // The rate limit: one settlement per second, measured on the server's clock
   // against the stamp already on the document. A second spin inside that
   // window is the other thing that refuses a perfectly ordinary win.
-  if (prevAtMs !== null && Date.now() - prevAtMs < RATE_LIMIT_MS) {
+  if (sinceLast !== null && sinceLast >= 0 && sinceLast < RATE_LIMIT_MS) {
     return ' (a second settlement inside the one-second rate limit)';
   }
   // A loss bigger than the balance it is measured against — the stale-funds
@@ -120,7 +155,25 @@ function likelyCause(delta, priorNet, bal, prevAtMs) {
   if (delta > 0 && bal !== null && delta > bal * 10 + 5000) {
     return ' (a win far larger than the balance at stake could pay)';
   }
-  return '';
+  /**
+   * NOTHING THE PHONE CAN SEE EXPLAINS IT, and saying so is worth a sentence.
+   *
+   * This used to be the empty string, which made "every bound looked fine" and
+   * "we have not worked out how to tell" read identically in the log — and the
+   * first of those is a finding. A write whose every client-visible bound held
+   * was refused by something the client cannot model, and since 2026-09-13
+   * there is an obvious candidate: App Check is ENFORCED on Cloud Firestore,
+   * and a request with a missing, stale or rejected token is refused with this
+   * same "Missing or insufficient permissions." before any rule is consulted.
+   * A stale tab, a token refresh that lost a race, a script blocker. One
+   * refusal, one person, no bound broken, is what that looks like.
+   *
+   * Deliberately hedged. It is still a guess — the rule's verdict never comes
+   * back — and the other possibility is a clause this function does not model
+   * (the key-set check, or a balance the read could not fetch, which leaves
+   * `bal` null and the two tests above silent).
+   */
+  return ' (no bound this device can check was broken)';
 }
 
 function reportRefusedSettlement(atField, delta, seen, error) {

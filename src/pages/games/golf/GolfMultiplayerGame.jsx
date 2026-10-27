@@ -10,6 +10,7 @@ import { recordGameResult, AI_WIN_COINS, HUMAN_WIN_COINS } from '../../../utils/
 import { fetchEquipped } from '../../../utils/economy/shop';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { commitWithRetry } from '../../../utils/social/commitTurn';
+import { sendMove } from '../../../utils/social/moveWrite';
 import { logClientError } from '../../../utils/errorLog';
 import { useAFKCountdown } from '../../../hooks/useAFKCountdown';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
@@ -70,6 +71,32 @@ export default function GolfMultiplayerGame() {
     setRevealCard({ card, source });
     revealTimeoutRef.current = setTimeout(() => setRevealCard(null), DRAW_REVEAL_MS);
   }, []);
+  /** Take the reveal back down. The card is shown the instant the pile is
+   *  tapped, before the write that actually draws it — so a refused draw
+   *  leaves a card the player was shown and never got, sitting over a board
+   *  that is about to snap back to somebody else's turn. */
+  const hideDrawReveal = useCallback(() => {
+    clearTimeout(revealTimeoutRef.current);
+    setRevealCard(null);
+  }, []);
+
+  /**
+   * Every write to this room that a player is waiting on goes through here.
+   *
+   * Before this, each handler was a bare `await updateDoc(...)` hanging off an
+   * onClick, so a refusal reached window.onunhandledrejection as "Missing or
+   * insufficient permissions." with no frame of this app in the stack and
+   * nothing at all on screen — see moveWrite.js for the report that came in,
+   * and for why a move is legitimately refused (the AFK takeover racing the
+   * tap).
+   *
+   * Declared up here, above the first caller, because the auto-flip below is
+   * one of them.
+   */
+  const commitMove = useCallback((action, write) => sendMove({
+    game: 'golf', action, write,
+    onFail: (msg) => setToast({ msg, id: Date.now() }),
+  }), []);
 
   const user = auth.currentUser;
   const myUid = user?.uid;
@@ -225,8 +252,14 @@ export default function GolfMultiplayerGame() {
   // If a player hasn't peeked at their 2 starting cards within 45 seconds of
   // the round starting, flip random face-down cards for them and hand their
   // seat over to AI so the game isn't stuck waiting.
+  // THROUGH commitMove, because the two call sites below both `.catch(() => {})`
+  // it, which is where a refused auto-flip used to disappear: a non-host may
+  // only write their OWN cards here, so when this is refused their starting
+  // cards silently never turn over and the host waits on a peek that is never
+  // coming. The toast reads oddly on the host's sweep of somebody else's seat
+  // and the host is never refused, so that case cannot arise.
   const runSetupAutoFlip = useCallback(async (targetUid) => {
-    await runTransaction(db, async (t) => {
+    await commitMove('flip the starting cards', () => runTransaction(db, async (t) => {
       const snap = await t.get(roomRef);
       const roomDoc = snap.data();
       const cur = roomDoc.gameState;
@@ -252,8 +285,8 @@ export default function GolfMultiplayerGame() {
       // it the moment every peek is in.
       const host = roomDataRef.current?.hostUid === myUid;
       t.update(roomRef, { gameState: { ...newGs, phase: allDone && host ? 'playing' : cur.phase } });
-    });
-  }, [roomRef, players, myUid]);
+    }));
+  }, [roomRef, players, myUid, commitMove]);
 
   // The host advances setup -> playing once every seat has peeked. This used
   // to be written by whoever made the last peek, which the rules no longer
@@ -476,8 +509,8 @@ export default function GolfMultiplayerGame() {
     const newGameState = buildInitialMultiplayerState(humanPlayersForRematch, {
       numAI: numAIForRematch, difficulty: gs.difficulty, totalRounds,
     });
-    await updateDoc(roomRef, { gameState: newGameState });
-  }, [gs, isHost, players, roomRef, totalRounds]);
+    await commitMove('start a rematch', () => updateDoc(roomRef, { gameState: newGameState }));
+  }, [gs, isHost, players, roomRef, totalRounds, commitMove]);
 
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
@@ -499,7 +532,7 @@ export default function GolfMultiplayerGame() {
     if ((gs.setupFlips?.[myUid] || 0) >= 2) return;
     if (gs.hands[myUid][idx].faceUp) return;
 
-    await runTransaction(db, async (t) => {
+    await commitMove('setup flip', () => runTransaction(db, async (t) => {
       const snap = await t.get(roomRef);
       const cur = snap.data().gameState;
       // Guard inside transaction: abort silently if already flipped or limit reached
@@ -518,8 +551,8 @@ export default function GolfMultiplayerGame() {
           phase: allDone && isHost ? 'playing' : cur.phase,
         },
       });
-    });
-  }, [gs, myUid, players, roomRef, isHost]);
+    }));
+  }, [gs, myUid, players, roomRef, isHost, commitMove]);
 
   // ── DRAW FROM DECK ────────────────────────────────────────────────────────
   const handleDrawDeck = useCallback(async () => {
@@ -530,8 +563,10 @@ export default function GolfMultiplayerGame() {
     const drawnCard = newDeck.pop();
     showDrawReveal(drawnCard, 'deck');
     playCardDrawSound();
-    await updateDoc(roomRef, { gameState: { ...gs, deck: newDeck, discard, drawnCard, drawnFrom: 'deck', turnStep: 'held' } });
-  }, [gs, isMyTurn, roomRef, showDrawReveal]);
+    const ok = await commitMove('draw from the deck', () => updateDoc(roomRef,
+      { gameState: { ...gs, deck: newDeck, discard, drawnCard, drawnFrom: 'deck', turnStep: 'held' } }));
+    if (!ok) hideDrawReveal();
+  }, [gs, isMyTurn, roomRef, showDrawReveal, hideDrawReveal, commitMove]);
 
   // ── TAKE FROM DISCARD ─────────────────────────────────────────────────────
   const handleTakeDiscard = useCallback(async () => {
@@ -540,8 +575,10 @@ export default function GolfMultiplayerGame() {
     const drawnCard = discard.pop();
     showDrawReveal(drawnCard, 'discard');
     playCardDrawSound();
-    await updateDoc(roomRef, { gameState: { ...gs, discard, drawnCard, drawnFrom: 'discard', turnStep: 'held' } });
-  }, [gs, isMyTurn, roomRef, showDrawReveal]);
+    const ok = await commitMove('take the discard', () => updateDoc(roomRef,
+      { gameState: { ...gs, discard, drawnCard, drawnFrom: 'discard', turnStep: 'held' } }));
+    if (!ok) hideDrawReveal();
+  }, [gs, isMyTurn, roomRef, showDrawReveal, hideDrawReveal, commitMove]);
 
   // ── SWAP HELD CARD ────────────────────────────────────────────────────────
   const handleSwapCard = useCallback(async (idx) => {
@@ -554,8 +591,8 @@ export default function GolfMultiplayerGame() {
       { ...gs, hands: { ...gs.hands, [myUid]: newHand }, discard, drawnCard: null, drawnFrom: null },
       myUid, players, isHandComplete(newHand)
     );
-    await updateDoc(roomRef, { gameState: newGs });
-  }, [gs, isMyTurn, myUid, players, roomRef]);
+    await commitMove('swap a card', () => updateDoc(roomRef, { gameState: newGs }));
+  }, [gs, isMyTurn, myUid, players, roomRef, commitMove]);
 
   // ── DISCARD HELD ──────────────────────────────────────────────────────────
   const handleDiscardHeld = useCallback(async () => {
@@ -563,8 +600,8 @@ export default function GolfMultiplayerGame() {
     const discard = [...gs.discard, { ...gs.drawnCard, faceUp: true }];
     playCardPlaceSound();
     const newGs = concludeTurnUid({ ...gs, discard, drawnCard: null, drawnFrom: null }, myUid, players, false);
-    await updateDoc(roomRef, { gameState: newGs });
-  }, [gs, isMyTurn, myUid, players, roomRef]);
+    await commitMove('discard the held card', () => updateDoc(roomRef, { gameState: newGs }));
+  }, [gs, isMyTurn, myUid, players, roomRef, commitMove]);
 
   // ── NEXT ROUND ────────────────────────────────────────────────────────────
   const handleNextRound = useCallback(async () => {
@@ -573,7 +610,7 @@ export default function GolfMultiplayerGame() {
     for (const p of players) scores[p.uid] = [...(gs.scores[p.uid] || []), gs.roundScores[p.uid]];
 
     if (gs.round >= totalRounds) {
-      await updateDoc(roomRef, { gameState: { ...gs, scores, phase: 'gameOver' } });
+      await commitMove('end the game', () => updateDoc(roomRef, { gameState: { ...gs, scores, phase: 'gameOver' } }));
       return;
     }
 
@@ -596,7 +633,7 @@ export default function GolfMultiplayerGame() {
     const nextStartIdx = ((curStartIdx >= 0 ? curStartIdx : 0) + 1) % players.length;
     const nextStartUid = players[nextStartIdx].uid;
 
-    await updateDoc(roomRef, {
+    await commitMove('deal the next round', () => updateDoc(roomRef, {
       gameState: {
         ...gs,
         round: gs.round + 1, phase: 'setup', setupStartedAt: Date.now(),
@@ -607,8 +644,8 @@ export default function GolfMultiplayerGame() {
         lastRound: false, lastRoundInitiatorUid: null, finalTurnsLeft: 0,
         scores, roundScores: null,
       },
-    });
-  }, [gs, players, roomRef, totalRounds]);
+    }));
+  }, [gs, players, roomRef, totalRounds, commitMove]);
 
   // ── LEAVE / END GAME HANDLERS ─────────────────────────────────────────────
   const handleLeaveGame = async () => {

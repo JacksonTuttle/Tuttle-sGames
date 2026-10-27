@@ -11,6 +11,7 @@ import { recordGameResult, AI_WIN_COINS, HUMAN_WIN_COINS } from '../../../utils/
 import { fetchEquipped } from '../../../utils/economy/shop';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { commitWithRetry } from '../../../utils/social/commitTurn';
+import { sendMove } from '../../../utils/social/moveWrite';
 import { logClientError } from '../../../utils/errorLog';
 import { useAFKCountdown } from '../../../hooks/useAFKCountdown';
 import { useRoundRevealTransition } from '../../../hooks/useRoundRevealTransition';
@@ -81,6 +82,25 @@ export default function FiveCrownsMultiplayerGame() {
     setRevealCard({ card, source });
     revealTimeoutRef.current = setTimeout(() => setRevealCard(null), DRAW_REVEAL_MS);
   }, []);
+  /** Take the reveal back down — the card is shown the instant the pile is
+   *  tapped, before the write that draws it. See the same pair in
+   *  GolfMultiplayerGame. */
+  const hideDrawReveal = useCallback(() => {
+    clearTimeout(revealTimeoutRef.current);
+    setRevealCard(null);
+  }, []);
+
+  /**
+   * Every tap that writes a move. Identical to golf's, and for the identical
+   * reason: a bare `await updateDoc` on an onClick sends a refusal to
+   * window.onunhandledrejection with no frame of this app in it and nothing on
+   * screen. The fault was reported on the golf screen; this one had the same
+   * four handlers written the same way. See moveWrite.js.
+   */
+  const commitMove = useCallback((action, write) => sendMove({
+    game: 'fivecrowns', action, write,
+    onFail: (msg) => setToast({ msg, id: Date.now() }),
+  }), []);
 
   const user = auth.currentUser;
   const myUid = user?.uid;
@@ -410,8 +430,8 @@ export default function FiveCrownsMultiplayerGame() {
       numAI: aiPlayers.length, difficulty, manualGrouping: gs.manualGrouping,
       gameMode: gs.gameMode || 'classic',
     });
-    await updateDoc(roomRef, { gameState: newGameState });
-  }, [gs, isHost, players, roomRef]);
+    await commitMove('start a rematch', () => updateDoc(roomRef, { gameState: newGameState }));
+  }, [gs, isHost, players, roomRef, commitMove]);
 
   // Scroll the active opponent's seat into the center of the AI zone so the
   // user can always see whose turn it is without having to scroll manually.
@@ -431,11 +451,12 @@ export default function FiveCrownsMultiplayerGame() {
     showDrawReveal(drawn, 'deck');
     playCardDrawSound();
     const newHand = [...myHand, { ...drawn, faceUp: true, justDrawn: true }];
-    await updateDoc(roomRef, {
+    const ok = await commitMove('draw from the deck', () => updateDoc(roomRef, {
       lastActivityAt: Date.now(),
       gameState: { ...gs, deck: newDeck, discard, hands: { ...gs.hands, [myUid]: newHand }, turnStep: 'discard' }
-    });
-  }, [gs, isMyTurn, myHand, myUid, roomRef, showDrawReveal]);
+    }));
+    if (!ok) hideDrawReveal();
+  }, [gs, isMyTurn, myHand, myUid, roomRef, showDrawReveal, hideDrawReveal, commitMove]);
 
   // ── TAKE FROM DISCARD ─────────────────────────────────────────────────────
   const handleTakeDiscard = useCallback(async () => {
@@ -445,11 +466,12 @@ export default function FiveCrownsMultiplayerGame() {
     showDrawReveal(taken, 'discard');
     playCardDrawSound();
     const newHand = [...myHand, { ...taken, faceUp: true, justDrawn: true }];
-    await updateDoc(roomRef, {
+    const ok = await commitMove('take the discard', () => updateDoc(roomRef, {
       lastActivityAt: Date.now(),
       gameState: { ...gs, discard, hands: { ...gs.hands, [myUid]: newHand }, turnStep: 'discard' }
-    });
-  }, [gs, isMyTurn, myHand, myUid, roomRef, showDrawReveal]);
+    }));
+    if (!ok) hideDrawReveal();
+  }, [gs, isMyTurn, myHand, myUid, roomRef, showDrawReveal, hideDrawReveal, commitMove]);
 
   // ── DISCARD A CARD ────────────────────────────────────────────────────────
   const handleDiscardCard = useCallback(async (idx) => {
@@ -462,8 +484,8 @@ export default function FiveCrownsMultiplayerGame() {
       { ...gs, hands: { ...gs.hands, [myUid]: newHand }, discard },
       myUid, players
     );
-    await updateDoc(roomRef, { lastActivityAt: Date.now(), gameState: newGs });
-  }, [gs, isMyTurn, myHand, myUid, players, roomRef]);
+    await commitMove('discard a card', () => updateDoc(roomRef, { lastActivityAt: Date.now(), gameState: newGs }));
+  }, [gs, isMyTurn, myHand, myUid, players, roomRef, commitMove]);
 
   // ── NEXT ROUND ────────────────────────────────────────────────────────────
   const handleNextRound = useCallback(async () => {
@@ -472,13 +494,14 @@ export default function FiveCrownsMultiplayerGame() {
     for (const p of players) scores[p.uid] = [...(gs.scores[p.uid] || []), gs.roundScores[p.uid]];
 
     if (roundIndex >= totalRounds - 1) {
-      await updateDoc(roomRef, { lastActivityAt: Date.now(), gameState: { ...gs, scores, phase: 'gameOver' } });
+      await commitMove('end the game', () => updateDoc(roomRef,
+        { lastActivityAt: Date.now(), gameState: { ...gs, scores, phase: 'gameOver' } }));
       return;
     }
 
     const newGs = dealNextFCRound({ ...gs, scores }, players);
-    await updateDoc(roomRef, { lastActivityAt: Date.now(), gameState: newGs });
-  }, [gs, players, roomRef]);
+    await commitMove('deal the next round', () => updateDoc(roomRef, { lastActivityAt: Date.now(), gameState: newGs }));
+  }, [gs, players, roomRef, commitMove]);
 
   // ── LEAVE / END GAME ──────────────────────────────────────────────────────
   const handleLeaveGame = async () => {

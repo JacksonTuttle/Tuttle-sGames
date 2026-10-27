@@ -185,6 +185,17 @@ export function measureCriticalPath(dir = DIST) {
 // a kilobyte, which is what the 238 -> 239 note says a budget needs to be a
 // budget. The saving that would pay this back is unchanged and still named
 // above — placementRecap.js — and it is still a refactor to do deliberately.
+//
+// 2.141.1.0 SPENT 0.4kB OF THAT KILOBYTE AND THE BUDGET STAYED AT 240. The
+// chunk-failure report is throttled across reloads now (chunkLoad.js), and
+// chunkLoad is in the entry chunk by necessity — ErrorBoundary wraps the whole
+// tree, so the module that recognises a missing chunk cannot itself be one.
+// 239.2kB against 240. The standing ratchet is to LOWER this when a build
+// comes in under, and it is deliberately not applied here: this file's own
+// argument, two paragraphs up, is that a budget needs about a kilobyte to be
+// a budget rather than a tripwire, and ratcheting down to a hundred bytes of
+// margin recreates the three-bytes-under state that cost a whole release.
+// Lower it when a real saving lands — not to chase the last ship's number.
 export const BUDGET_BYTES = 240 * 1024;
 
 /**

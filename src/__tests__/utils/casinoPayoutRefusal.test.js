@@ -262,19 +262,31 @@ describe('naming which bound refused it', () => {
     expect(message()).toMatch(/larger than the balance/i);
   });
 
-  it('SAYS NOTHING RATHER THAN GUESSING when every bound looks clear', async () => {
+  it('NAMES NO CLAUSE, AND SAYS SO, when every bound looks clear', async () => {
     /**
-     * The half that keeps the other four worth reading. A settlement whose
-     * numbers all look fine was refused by something this function cannot
-     * see, and inventing a cause for it would send somebody to the wrong
-     * clause — which is worse than the bare message, not better.
+     * The half that keeps the other four worth reading: a settlement whose
+     * numbers all look fine was refused by something this function cannot see,
+     * and inventing a clause for it would send somebody to the wrong one —
+     * worse than the bare message, not better.
+     *
+     * This used to be the EMPTY string, which made "every bound held" and "we
+     * could not work it out" read identically. The first of those is a finding
+     * — since App Check went to enforced on Cloud Firestore, a request with a
+     * missing or stale token is refused with this same message before any rule
+     * is consulted, and a single refusal that broke no bound is what that looks
+     * like. So the sentence states the absence and still names no clause.
      */
     h.user = { gambDay: gambDayNumber(), gambNet: 0, coins: 5_000_000,
       rouletteLastSpinAt: new Date(Date.now() - 60_000) };
     h.failNext = 2;
     await settleGamblingRound('u1', 3500, 'rouletteLastSpinAt');
-    expect(message(), 'a cause was invented for a settlement that broke no bound')
-      .toBe('roulette payout refused: Missing or insufficient permissions.');
+    expect(message())
+      .toBe('roulette payout refused (no bound this device can check was broken)'
+        + ': Missing or insufficient permissions.');
+    for (const invented of [/cap/, /rate limit/, /staked more/, /larger than the balance/, /clock/]) {
+      expect(message(), 'a clause was blamed for a settlement that broke no bound')
+        .not.toMatch(invented);
+    }
   });
 
   it('AND THE WIN THAT STARTED THIS IS NO LONGER REFUSED AT ALL', async () => {
@@ -289,6 +301,79 @@ describe('naming which bound refused it', () => {
     expect(await settleGamblingRound('u1', 1_200_000, 'rouletteLastSpinAt')).toBe(true);
     expect(h.errors).toHaveLength(0);
     expect(h.writes[0].data.coins).toEqual({ __increment: 1_200_000 });
+  });
+
+  /**
+   * ── AND THE RATE LIMIT CANNOT BE BLAMED BY A SLOW CLOCK ───────────────────
+   *
+   * The fault: "slots stake refused (a second settlement inside the one-second
+   * rate limit): Missing or insufficient permissions." — once, one person,
+   * 2026-10-19, build 2.141.0.0.
+   *
+   * That cause cannot be true on the slots screen. `slotsBetAt` moves only when
+   * a stake is taken, a stake is taken only at the top of a paid spin, and the
+   * reels take 2,850ms to stop before the next spin can start — so two stakes
+   * inside one second is unreachable from that UI by tap, auto-play or bonus.
+   *
+   * The sentence came from the subtraction: `prevAtMs` is a SERVER stamp and
+   * `Date.now()` is the PHONE's clock, so a phone running behind the server
+   * made the gap NEGATIVE — and negative is less than a second. Every refusal
+   * on that device claimed the rate limit and shadowed the causes that can
+   * actually refuse a stake.
+   */
+  describe('a device whose clock is behind the server', () => {
+    /** A stamp in this phone's FUTURE: the server wrote it, the phone's clock
+     *  has not got there yet. Three seconds is a drift, not a rate limit. */
+    const behindBy = (ms) => new Date(Date.now() + ms);
+
+    it('IS NOT MISTAKEN FOR A SECOND SETTLEMENT INSIDE THE RATE LIMIT', async () => {
+      /**
+       * Sabotage: put the test back to `Date.now() - prevAtMs < RATE_LIMIT_MS`
+       * and this fails — which is the 2.141.0.0 report, word for word.
+       */
+      h.user = { gambDay: gambDayNumber(), gambNet: 0, coins: 5_000,
+        slotsBetAt: behindBy(3_000) };
+      h.failNext = 2;
+      await settleGamblingRound('u1', -100, 'slotsBetAt', { slotsLastBet: 100 });
+      expect(message(), 'a slow clock was reported as a rate limit')
+        .not.toMatch(/rate limit/i);
+      expect(message(), 'nothing said the clock was the problem').toMatch(/clock is behind/i);
+    });
+
+    it('is named first, because a clock that far out breaks the day as well', async () => {
+      // gambDay is computed from this clock and compared against one computed
+      // from request.time. A device far enough out to break the rate-limit
+      // arithmetic is a device that can fail gambleLedgerOk outright, so it is
+      // the finding even when another bound also looks broken.
+      h.user = { gambDay: gambDayNumber(), gambNet: 0, coins: 10,
+        crapsLastRollAt: behindBy(5_000) };
+      h.failNext = 2;
+      await settleGamblingRound('u1', -2_000, 'crapsLastRollAt');
+      expect(message()).toMatch(/clock is behind/i);
+    });
+
+    it('does NOT cry clock over ordinary latency', async () => {
+      // A stamp read back a few hundred milliseconds "early" is round-trip
+      // noise, not a broken clock. Naming it would make the new sentence as
+      // useless as the old one.
+      h.user = { gambDay: gambDayNumber(), gambNet: 0, coins: 10,
+        crapsLastRollAt: behindBy(200) };
+      h.failNext = 2;
+      await settleGamblingRound('u1', -2_000, 'crapsLastRollAt');
+      expect(message()).not.toMatch(/clock/i);
+      expect(message(), 'the bound that was actually broken went unnamed')
+        .toMatch(/staked more than the balance/i);
+    });
+
+    it('and a REAL second-inside-a-second is still named', async () => {
+      // The control. Every case above would pass against a build that had
+      // simply deleted the rate-limit branch.
+      h.user = { gambDay: gambDayNumber(), gambNet: 0, coins: 5_000,
+        crapsLastRollAt: new Date(Date.now() - 300) };
+      h.failNext = 2;
+      await settleGamblingRound('u1', 1_000, 'crapsLastRollAt');
+      expect(message()).toMatch(/rate limit/i);
+    });
   });
 
   it('keeps every cause to a fixed sentence, so the throttle still groups them', async () => {

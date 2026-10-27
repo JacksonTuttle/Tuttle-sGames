@@ -36,6 +36,26 @@
 export const RETRY_DELAYS_MS = [400, 1200];
 
 /**
+ * Did the RULES refuse this, as opposed to the network losing it?
+ *
+ * The distinction decides whether retrying is worth anything, and the header
+ * above already said which way: a retry "does not pretend to fix ... a
+ * permission that will be refused as firmly on the tenth try as on the first."
+ * It then retried those anyway, which is 1.6 seconds of backoff spent on a
+ * verdict that was final when it arrived, and — on a document with a
+ * one-second rate limit on it — three refusals in the log where one happened.
+ *
+ * Matched on the code AND the message. `code` is the reliable half, and the
+ * message is there because an error that has crossed a `new Error(...)`
+ * boundary (several of the report paths here build one) keeps the text and
+ * loses the code.
+ */
+export function isRefusal(error) {
+  return error?.code === 'permission-denied'
+    || /insufficient permissions|permission[-_ ]denied/i.test(String(error?.message || ''));
+}
+
+/**
  * Run `write`, retrying a couple of times before giving up.
  *
  * @param write   () => Promise — the write itself; called again on failure
@@ -52,6 +72,8 @@ export async function commitWithRetry(write, { onFail, sleep = defaultSleep } = 
       return true;
     } catch (e) {
       lastError = e;
+      // A refusal is a verdict, not a dropped packet. See isRefusal.
+      if (isRefusal(e)) break;
       // Nothing after the final attempt — sleeping and then giving up is just
       // a slower failure.
       if (attempt < RETRY_DELAYS_MS.length) await sleep(RETRY_DELAYS_MS[attempt]);
