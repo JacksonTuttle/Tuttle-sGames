@@ -18,6 +18,7 @@ import {
   respondToFriendRequest, removeFriend, listenIncomingRequests, listenOutgoingRequests,
   listenFriendUids, fetchUserProfiles, listenUserProfiles, dismissGameInvite, syncFriendUids,
 } from '../utils/social/friends';
+import { noteEggStep } from '../utils/easterEgg';
 import './css/SettingsPage.css';
 import './css/FriendsPage.css';
 
@@ -240,7 +241,11 @@ export default function FriendsPage() {
             <button
               key={t.key}
               className={`friends-subtab-btn${subTab === t.key ? ' selected' : ''}`}
-              onClick={() => setSubTab(t.key)}
+              /* Step two of the easter egg — Add, Stats, Requests, Friends,
+                 Add. Noted on every tab tap including a re-tap of the one
+                 already selected, which the sequence needs: its fifth step is
+                 Add again. See src/utils/easterEgg.js. */
+              onClick={() => { setSubTab(t.key); noteEggStep(`friends:${t.key}`); }}
             >
               {t.label}
               {t.key === 'requests' && requestCount > 0 && <span className="friends-badge">{requestCount}</span>}

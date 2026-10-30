@@ -7,7 +7,7 @@
  * to a cap. Coins are spent in the wagering games, the shop and the loot
  * boxes.
  */
-import { doc, getDoc, getDocs, onSnapshot, setDoc, serverTimestamp, collection, query, limit, runTransaction } from 'firebase/firestore';
+import { doc, deleteField, getDoc, getDocs, onSnapshot, setDoc, serverTimestamp, collection, query, limit, runTransaction } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { isGuest } from '../social/guest';
 import { logCoins, AUDIT_SOURCE } from './coinLog';
@@ -439,6 +439,30 @@ export async function correctPlayerCoins(uid, expected) {
 /** Admin: reset a user's daily bonus so they can claim again right now. */
 export async function adminResetBonus(uid) {
   await setDoc(doc(db, 'users', uid), { lastBonusDate: null }, { merge: true });
+}
+
+/**
+ * Admin: let somebody find the easter egg again.
+ *
+ * `eggFoundAt` is the entire bound on a billion-coin payout — the
+ * claimEasterEgg function reads it in a transaction and refuses a second
+ * claim — so clearing it hands out another billion to whoever does the taps
+ * next. That is what was asked for and it is worth being plain about; the
+ * button calling this says so, and confirms.
+ *
+ * DELETED RATHER THAN BLANKED. The function tests the field for truthiness,
+ * so `null` would work just as well — but the field is on
+ * protectedUserFields(), which is a list of names a fresh document may not
+ * carry, and leaving a tombstone behind on every reset player is state that
+ * means nothing. The next claim writes it back.
+ *
+ * There is no coin line for this: no coins moved. The claim that follows logs
+ * itself under `easterEgg`, from the server, and the Coin Tracker shows a
+ * second billion against the same player — which is exactly the shape an
+ * admin reading that page should be made to look at twice.
+ */
+export async function adminResetEasterEgg(uid) {
+  await setDoc(doc(db, 'users', uid), { eggFoundAt: deleteField() }, { merge: true });
 }
 
 /** Admin: reset a user's coin balance back to the starting amount (100). */

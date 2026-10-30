@@ -1,0 +1,298 @@
+/**
+ * easterEgg.test.js — eighteen taps, one minute, a billion coins, once.
+ *
+ * ── WHAT IS ACTUALLY AT RISK HERE ───────────────────────────────────────────
+ *
+ * Not the sequence. It is in the bundle, which is on every phone, and anybody
+ * willing to read it has the taps in a minute — nothing here pretends the taps
+ * are a secret.
+ *
+ * What matters is the BOUND: once per account, held by the server. So these
+ * cases split in two. The state machine is ordinary logic and is tested as
+ * such. The bound is tested by proving the three things that hold it up:
+ *
+ *   · `eggFoundAt` is on protectedUserFields() in firestore.rules, so no
+ *     client write can set it, clear it, or reach around it. If that name
+ *     fell off the list a player could delete it and claim again, and again.
+ *   · the payout is written by a Cloud Function, not by the phone.
+ *   · the prize the client shows and the prize the server pays are the same
+ *     number — they are two literals in two files that cannot import each
+ *     other, which is exactly how the jackpot's growth rate once drifted.
+ *
+ * And one piece of wiring that is easy to lose and silent when lost: the
+ * sequence must END on the Shop, because ShopPage is what renders the prize.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'node:fs';
+import {
+  EGG_PRIZE, EGG_WINDOW_MS, EGG_SEQUENCE, advance,
+  noteEggStep, subscribeEgg, eggProgress, __resetEggProgress,
+} from '../../utils/easterEgg';
+
+const rules = fs.readFileSync('firestore.rules', 'utf8');
+const fns = fs.readFileSync('functions/index.js', 'utf8');
+
+/** Walk the whole sequence through the module singleton. */
+const runAll = (now = 0, step = 1000) =>
+  EGG_SEQUENCE.map((t, i) => noteEggStep(t, now + i * step));
+
+beforeEach(() => { __resetEggProgress(); });
+
+describe('the sequence itself', () => {
+  it('IS THE THREE STEPS THAT WERE ASKED FOR, in order', () => {
+    // Spelled out rather than derived, because this list IS the feature and a
+    // test that rebuilt it from the same source would agree with any typo.
+    expect([...EGG_SEQUENCE]).toEqual([
+      'sound', 'sound', 'sound', 'sound', 'sound',
+      'friends:add', 'friends:stats', 'friends:requests', 'friends:friends', 'friends:add',
+      'shop:coins', 'shop:coins', 'shop:coins', 'shop:coins', 'shop:coins',
+      'shop:expand', 'shop:inventory', 'shop:collapse',
+    ]);
+  });
+
+  it('ENDS ON THE SHOP, which is where the prize is rendered', () => {
+    /**
+     * ShopPage mounts EasterEggPrize, so the Shop is where the player has to
+     * be standing when the sequence completes. Reorder the list so it ends
+     * somewhere else and the billion is still paid and NOBODY IS TOLD — the
+     * quietest way this feature could break.
+     */
+    expect(EGG_SEQUENCE[EGG_SEQUENCE.length - 1]).toMatch(/^shop:/);
+    expect(fs.readFileSync('src/pages/ShopPage.jsx', 'utf8'),
+      'the Shop no longer renders the prize').toContain('<EasterEggPrize />');
+  });
+
+  it('is a minute long and pays a billion', () => {
+    expect(EGG_WINDOW_MS).toBe(60000);
+    expect(EGG_PRIZE).toBe(1000000000);
+  });
+});
+
+describe('finding it', () => {
+  it('PAYS OUT ON THE LAST TAP AND NOT ONE BEFORE', () => {
+    const results = runAll();
+    expect(results.slice(0, -1).some(Boolean), 'it fired part-way through').toBe(false);
+    expect(results[results.length - 1], 'the last tap did not complete it').toBe(true);
+  });
+
+  it('tells whoever is listening, once', () => {
+    const heard = vi.fn();
+    const off = subscribeEgg(heard);
+    runAll();
+    expect(heard).toHaveBeenCalledTimes(1);
+    off();
+  });
+
+  it('GOES BACK TO IDLE AFTERWARDS, so the next tap is not mid-run', () => {
+    // Otherwise the tap after the prize lands on a sequence nobody started,
+    // and a player poking at the shop re-fires the modal.
+    runAll();
+    expect(eggProgress().at).toBe(0);
+    expect(noteEggStep('shop:collapse')).toBe(false);
+  });
+
+  it('stops telling a listener that unsubscribed', () => {
+    const heard = vi.fn();
+    subscribeEgg(heard)();
+    runAll();
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('survives a listener that throws', () => {
+    // The listener claims a billion coins over the network. If it threw and
+    // took the tap handler with it, the Shop's Collapse all button would stop
+    // working for the one person who found the egg.
+    const boom = () => { throw new Error('nope'); };
+    const after = vi.fn();
+    const offA = subscribeEgg(boom);
+    const offB = subscribeEgg(after);
+    expect(() => runAll()).not.toThrow();
+    expect(after, 'one broken listener ate the prize').toHaveBeenCalledTimes(1);
+    offA(); offB();
+  });
+});
+
+describe('getting it wrong', () => {
+  it('STARTS OVER ON A WRONG TAP', () => {
+    // Sabotage: make a mismatch a no-op and the "sequence" is eighteen taps in
+    // any order with anything in between, which is not a sequence.
+    noteEggStep('sound', 0);
+    noteEggStep('sound', 1);
+    noteEggStep('friends:stats', 2);   // not what comes next
+    expect(eggProgress().at).toBe(0);
+  });
+
+  it('RESTARTS AT ONE when the wrong tap is itself a valid first tap', () => {
+    /**
+     * Six taps of the dealer voice is five taps plus the start of a fresh
+     * attempt — not a dead run. Without this, one extra tap anywhere in step
+     * one makes the egg unfindable until the player navigates away and back,
+     * with nothing on screen to say why.
+     *
+     * Sabotage: drop the restart branch and `at` reads 0 here, and the next
+     * four taps of the sound button get them to four rather than five.
+     */
+    for (let i = 0; i < 6; i++) noteEggStep('sound', i * 100);
+    expect(eggProgress().at, 'a sixth tap killed the run instead of restarting it').toBe(1);
+  });
+
+  it('a wrong tap mid-step costs the whole run, not just the step', () => {
+    for (let i = 0; i < 5; i++) noteEggStep('sound', i * 100);
+    noteEggStep('friends:add', 600);
+    expect(eggProgress().at).toBe(6);
+    noteEggStep('shop:coins', 700);       // wrong — step two is not finished
+    expect(eggProgress().at).toBe(0);
+  });
+});
+
+describe('the one-minute window', () => {
+  it('REFUSES A RUN THAT TOOK TOO LONG', () => {
+    // Sabotage: drop the expiry and the sequence can be done over an
+    // afternoon, which is not what was asked for.
+    const results = EGG_SEQUENCE.map((t, i) =>
+      noteEggStep(t, i === EGG_SEQUENCE.length - 1 ? EGG_WINDOW_MS + 1 : i));
+    expect(results.some(Boolean), 'a run over the window still paid out').toBe(false);
+  });
+
+  it('measures from the FIRST tap, not the last', () => {
+    // A run that is 59 seconds old is still live on its last tap; one that is
+    // 61 seconds old is not. The clock cannot be reset by tapping.
+    expect(runAll(0, 3000).at(-1), 'a 51-second run was refused').toBe(true);
+    __resetEggProgress();
+    expect(runAll(0, 4000).at(-1), 'a 68-second run was allowed').toBe(false);
+  });
+
+  it('and an expired run restarts rather than jamming', () => {
+    noteEggStep('sound', 0);
+    noteEggStep('sound', EGG_WINDOW_MS + 5000);
+    expect(eggProgress().at, 'the stale run was not cleared').toBe(1);
+    expect(eggProgress().startedAt).toBe(EGG_WINDOW_MS + 5000);
+  });
+
+  it('advance() is pure — the same call twice gives the same answer', () => {
+    // The singleton above is the only state. Everything else is arithmetic,
+    // which is what makes the cases in this file cheap to trust.
+    const state = { at: 3, startedAt: 100 };
+    const a = advance(state, 'sound', 200);
+    const b = advance(state, 'sound', 200);
+    expect(a).toEqual(b);
+    expect(state, 'advance mutated what it was handed').toEqual({ at: 3, startedAt: 100 });
+  });
+});
+
+/**
+ * ── THE BOUND, WHICH IS THE ONLY SECURITY THERE IS ──────────────────────────
+ *
+ * A billion coins is forty times the grand jackpot and a thousand times the
+ * daily gambling cap. The taps protect nothing. These three cases are what
+ * actually stops it being paid twice.
+ */
+describe('what stops it paying twice', () => {
+  it('eggFoundAt IS A PROTECTED FIELD, or a player could clear it and re-claim', () => {
+    /**
+     * protectedUserFields() is the list a plain profile edit may NOT touch. A
+     * field left off it is writable by its owner through the last clause of
+     * the dispatcher — so a player could delete `eggFoundAt` and claim another
+     * billion, as often as they liked.
+     *
+     * Sabotage: take the name out of firestore.rules and this fails. The
+     * emulator case in firestoreRules.test.js proves the refusal for real.
+     */
+    const list = rules.match(/function protectedUserFields\(\)[\s\S]*?\];/)?.[0] || '';
+    expect(list, 'eggFoundAt is not protected — it can be cleared by its owner')
+      .toContain("'eggFoundAt'");
+  });
+
+  it('IS PAID BY THE SERVER, not by the phone', () => {
+    // A once-ever bound is only worth something if the browser is not the one
+    // holding the count. Same call the grand jackpot made.
+    expect(fns).toContain('export const claimEasterEgg');
+    expect(fns, 'the function does not read the stamp it is bounded by')
+      .toMatch(/user\.eggFoundAt/);
+    expect(fns, 'the claim is not in a transaction, so two taps could both be paid')
+      .toMatch(/claimEasterEgg[\s\S]*runTransaction/);
+    /**
+     * And the phone's half of it CANNOT WRITE ANYTHING. Not "does not" — the
+     * module imports no Firestore writer at all, so the only thing it can do
+     * with the egg is ask. A `updateDoc`/`setDoc`/`increment` appearing here
+     * would mean the browser had been handed a share of the decision again.
+     */
+    const client = fs.readFileSync('src/utils/easterEggClaim.js', 'utf8');
+    const imports = client.match(/^import .*$/gm).join('\n');
+    expect(imports, 'the phone imported a way to write the payout itself')
+      .not.toMatch(/updateDoc|setDoc|increment|firebase\/firestore/);
+  });
+
+  it('PAYS THE SAME NUMBER THE CLIENT PROMISES', () => {
+    /**
+     * Two literals in two files that cannot import each other — the function
+     * runs on a server with no access to src/. This is exactly how the slots
+     * jackpot's growth rate once drifted from the copy in the rules, and the
+     * answer there was the same: read it back out and fail the build.
+     */
+    const fromFn = Number(fns.match(/const EGG_PRIZE = (\d+);/)?.[1]);
+    expect(fromFn, 'functions/index.js no longer declares EGG_PRIZE').not.toBeNaN();
+    expect(fromFn, 'the server pays a different number than the app promises')
+      .toBe(EGG_PRIZE);
+  });
+
+  it('and the admin reset is the only other way the stamp moves', () => {
+    const coins = fs.readFileSync('src/utils/economy/coins.js', 'utf8');
+    expect(coins).toContain('export async function adminResetEasterEgg');
+    expect(coins, 'the reset blanks the field rather than removing it')
+      .toMatch(/eggFoundAt: deleteField\(\)/);
+  });
+});
+
+/**
+ * ── THE THREE SCREENS ACTUALLY COUNT THE TAPS ───────────────────────────────
+ *
+ * Everything above passes with the controls wired to nothing. These are the
+ * cases that fail if a tap stops being noted — the whole feature's dead-man
+ * switch, since there is no other way to find out than doing it on a phone.
+ */
+describe('the taps are wired up', () => {
+  const SITES = {
+    'src/pages/games/roulette/RouletteGame.jsx': ["noteEggStep('sound')"],
+    'src/pages/FriendsPage.jsx': ['noteEggStep(`friends:${t.key}`)'],
+    'src/pages/ShopPage.jsx': [
+      "noteEggStep('shop:coins')",
+      "noteEggStep('shop:inventory')",
+      "noteEggStep(anyOpen ? 'shop:collapse' : 'shop:expand')",
+    ],
+  };
+
+  for (const [file, calls] of Object.entries(SITES)) {
+    it(`${file.split('/').pop()} notes its taps`, () => {
+      const src = fs.readFileSync(file, 'utf8');
+      for (const call of calls) {
+        expect(src, `${file} no longer notes ${call}`).toContain(call);
+      }
+    });
+  }
+
+  it('EVERY TOKEN IN THE SEQUENCE IS ONE SOME SCREEN CAN PRODUCE', () => {
+    /**
+     * The failure this catches is a token in the list that nothing emits —
+     * which makes the egg unfindable by anybody, for ever, with nothing to
+     * show for it. `friends:` comes from a template literal over the tab keys,
+     * so those are checked against the tab list rather than against a literal.
+     */
+    const shop = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
+    const roulette = fs.readFileSync('src/pages/games/roulette/RouletteGame.jsx', 'utf8');
+    const friends = fs.readFileSync('src/pages/FriendsPage.jsx', 'utf8');
+    const tabKeys = [...friends.matchAll(/\{ key: '(\w+)'/g)].map(m => m[1]);
+    // The screen opens on Friends, which is not in SUB_TABS as a key? It is —
+    // this asserts the sequence only names tabs that exist.
+    for (const token of new Set(EGG_SEQUENCE)) {
+      if (token === 'sound') {
+        expect(roulette, 'nothing emits `sound`').toContain("noteEggStep('sound')");
+      } else if (token.startsWith('friends:')) {
+        expect(tabKeys, `the Friends screen has no ${token} tab`)
+          .toContain(token.slice('friends:'.length));
+      } else {
+        expect(shop, `nothing emits ${token}`).toContain(`'${token}'`);
+      }
+    }
+  });
+});

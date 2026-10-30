@@ -283,6 +283,12 @@ describe('every logged source is one the tracker knows', () => {
     // functions/index.js); it writes the coinLog line itself under 'jackpot'.
     // A client 'jackpot' write is exactly the hole the 2026-09-14 sweep closed.
     jackpot: 'functions/index.js::rollSlotsJackpot',
+    // The billion-coin easter egg. Server-written for the same reason as the
+    // jackpot above — a once-ever bound is only worth something if the browser
+    // is not the one holding the count — and for one more: the client logger
+    // and the coinLog create rule both cap a line at ten million, which is a
+    // hundredth of this. See src/utils/easterEgg.js.
+    easterEgg: 'functions/index.js::claimEasterEgg',
   };
 
   it('names each server-written source with the function that writes it', () => {

@@ -385,3 +385,84 @@ export const rollSlotsJackpot = onCall(
     //   the phone with a bare `internal`. See asCallableError.
   },
 );
+
+/**
+ * claimEasterEgg — the billion-coin easter egg, paid once per account.
+ *
+ * ── WHY THE SERVER OWNS THIS ────────────────────────────────────────────────
+ *
+ * Eighteen taps across three screens inside a minute (see
+ * src/utils/easterEgg.js) pay 1,000,000,000 coins. That is forty times the
+ * grand jackpot and a thousand times the daily gambling cap — the largest
+ * payout in the game by a wide margin.
+ *
+ * The taps are not the security and were never going to be: they are in the
+ * bundle, which is on every phone. What bounds it is ONCE PER ACCOUNT, and a
+ * once-ever bound is only worth anything if something other than the browser
+ * is holding the count. `eggFoundAt` is read and written inside a transaction
+ * here, and it is on protectedUserFields() in firestore.rules so no client
+ * write can set it, clear it, or reach around it.
+ *
+ * A rule could have expressed the same bound. What that would have cost is a
+ * clause on `users/{uid}`, which sits at Firestore's hard 1000-expression
+ * budget — and crossing that fails every write to every user document at
+ * once, with nothing warning first. See docs/firestore-rules-notes.md.
+ *
+ * ── THE TRANSACTION IS THE BOUND ────────────────────────────────────────────
+ *
+ * Read `eggFoundAt`, refuse if set, write the stamp and the coins together.
+ * Two taps landing in the same second cannot both be paid: Firestore aborts
+ * and retries the loser, which then reads the stamp the winner wrote.
+ */
+const EGG_PRIZE = 1000000000;
+
+export const claimEasterEgg = onCall(
+  { region: REGION },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
+
+    // Guests hold no balance — their documents carry no coins and the app
+    // refuses them every other faucet. Paying one a billion would create a
+    // balance on an account that is thrown away when the tab closes.
+    if (request.auth.token?.firebase?.sign_in_provider === 'anonymous') {
+      return { paid: false, reason: 'guest' };
+    }
+
+    const db = getFirestore();
+    const userRef = db.collection('users').doc(uid);
+
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists) return { paid: false, reason: 'guest' };
+      const user = snap.data();
+      if (user.guest === true) return { paid: false, reason: 'guest' };
+      // ALREADY FOUND IS NOT AN ERROR. The taps keep working after the prize
+      // has been paid — somebody showing a friend how to do it runs the whole
+      // sequence again — and throwing here would file a crash report every
+      // time they did.
+      if (user.eggFoundAt) return { paid: false, reason: 'already' };
+
+      tx.update(userRef, {
+        coins: FieldValue.increment(EGG_PRIZE),
+        eggFoundAt: FieldValue.serverTimestamp(),
+      });
+      // The same line logCoins() on the phone would have written, so the Coin
+      // Tracker sees the movement and the balance audit can account for it.
+      // It has to be written HERE: the client-side logger caps a line at ten
+      // million, and so does the coinLog create rule, both to stop a forged
+      // line wrecking the totals on the page they inform. This one is a
+      // hundred times that figure and the Admin SDK is not bound by either.
+      tx.set(db.collection('coinLog').doc(), {
+        uid,
+        name: String(user.displayName || 'Someone').slice(0, 40),
+        source: 'easterEgg',
+        amount: EGG_PRIZE,
+        stake: 0,
+        detail: 'Found the easter egg',
+        at: FieldValue.serverTimestamp(),
+      });
+      return { paid: true, amount: EGG_PRIZE };
+    }).catch((err) => { throw asCallableError(err, HttpsError); });
+  },
+);

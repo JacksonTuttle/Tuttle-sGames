@@ -1,0 +1,169 @@
+/**
+ * easterEgg.js — the billion-coin easter egg, and the taps that find it.
+ *
+ * ── WHAT IT IS ──────────────────────────────────────────────────────────────
+ *
+ * Eighteen taps across three screens, in order, inside one minute:
+ *
+ *   1. Roulette — the dealer-voice button, five times (on, off, on, off, on)
+ *   2. Friends  — Add, Stats, Requests, Friends, Add
+ *   3. Shop     — the coin balance five times, Expand all, Inventory,
+ *                 Collapse all
+ *
+ * Find it and the account is paid 1,000,000,000 coins, once. An admin can give
+ * somebody the chance again from Settings.
+ *
+ * ── IT IS NOT A SECRET, IT IS A ONE-SHOT, AND THAT IS THE WHOLE SECURITY ────
+ *
+ * This is forty times the grand slots jackpot and a thousand times the daily
+ * gambling cap — comfortably the largest payout in the game. The sequence
+ * itself protects nothing: it is in the bundle, which is in every phone, and
+ * anybody willing to read it can find the taps in a minute. Nothing here
+ * pretends otherwise.
+ *
+ * What bounds it is that it pays EXACTLY ONCE PER ACCOUNT, and that the
+ * decision is not the browser's. `claimEasterEgg` in functions/index.js reads
+ * `eggFoundAt` off the user document inside a transaction, refuses if it is
+ * already set, and pays with the Admin SDK. `eggFoundAt` is on
+ * protectedUserFields() in firestore.rules, so no client write can set it,
+ * clear it, or reach around it.
+ *
+ * So a forger gets what an honest player gets: the billion, once. The only
+ * thing the taps really buy is that finding it feels like finding something.
+ *
+ * THIS IS THE SAME CALL THE GRAND JACKPOT MADE, for the same reason, written
+ * down in CLAUDE.md: "when a prize is too large for a bound, the browser must
+ * not be the one who decides it won." A rate bound could not tell a forged
+ * five diamonds from a real one. A once-ever bound CAN tell a second claim
+ * from a first — but only if something other than the phone is holding the
+ * count.
+ *
+ * ── WHY THIS FILE IS PURE ───────────────────────────────────────────────────
+ *
+ * No imports at all, deliberately. Three LAZY screens call noteEggStep() on
+ * every tap of the controls above, so whatever this file imports is pulled
+ * into whichever chunk those three share — and the first load has about a
+ * kilobyte of room in it (see scripts/lib/bundleBudget.mjs). The claim talks
+ * to a Cloud Function and the prize paints a modal; both live elsewhere and
+ * are reached only when the sequence actually completes, which for any given
+ * account happens at most once ever.
+ */
+
+/** What finding it pays. The Cloud Function carries its own copy — rules and
+ *  functions cannot import from src — and easterEgg.test.js reads the number
+ *  back out of functions/index.js and fails the build if the two drift. */
+export const EGG_PRIZE = 1000000000;
+
+/** How long the whole sequence may take, from the first tap to the last. */
+export const EGG_WINDOW_MS = 60000;
+
+/**
+ * The taps, in order, as one flat list.
+ *
+ * Flat rather than three nested steps because the matching is the same
+ * whichever screen a token came from, and a step boundary would be a second
+ * thing to keep in step with no behaviour behind it. The screens are visible
+ * in the prefixes.
+ *
+ * THE LAST TOKEN IS A SHOP ONE AND THAT IS LOAD-BEARING: the prize modal is
+ * rendered by ShopPage, which is where the player must be standing when the
+ * sequence completes. Reorder this and the payout still happens and nobody is
+ * told — easterEgg.test.js asserts the last token is a `shop:` one so that
+ * cannot happen quietly.
+ */
+export const EGG_SEQUENCE = Object.freeze([
+  // Roulette: the dealer-voice button, five taps — on, off, on, off, on.
+  'sound', 'sound', 'sound', 'sound', 'sound',
+  // Friends: the sub-tabs. The screen opens on Friends, so this is five taps.
+  'friends:add', 'friends:stats', 'friends:requests', 'friends:friends', 'friends:add',
+  // Shop: the coin balance, five taps.
+  'shop:coins', 'shop:coins', 'shop:coins', 'shop:coins', 'shop:coins',
+  // Shop: open every section, switch to Inventory, shut every section.
+  'shop:expand', 'shop:inventory', 'shop:collapse',
+]);
+
+/** Nothing in progress. */
+const IDLE = Object.freeze({ at: 0, startedAt: 0 });
+
+/**
+ * One tap against a run in progress. Pure, and the whole state machine.
+ *
+ * A WRONG TAP STARTS OVER rather than being ignored, which is what makes the
+ * sequence a sequence. The one subtlety is that the wrong tap may itself be a
+ * valid FIRST tap — six taps of the dealer voice is five of them followed by
+ * the start of a new attempt, not a dead run — so a reset checks the restart
+ * case before giving up. Without that, one extra tap anywhere in step 1 would
+ * make the egg unfindable until the player navigated away and back, and they
+ * would have no way to know why.
+ *
+ * THE CLOCK IS THE PHONE'S, and it does not need to be anything better. It
+ * gates the fun, not the money: the payout is bounded by the Cloud Function's
+ * once-ever check, so somebody who stops the clock has stolen the privilege of
+ * taking ninety seconds over a joke.
+ */
+export function advance(state, token, now) {
+  const run = state || IDLE;
+  // Out of time. Whatever was tapped now is the start of a fresh attempt
+  // rather than the continuation of a stale one.
+  const expired = run.at > 0 && now - run.startedAt > EGG_WINDOW_MS;
+  const at = expired ? 0 : run.at;
+  const startedAt = at === 0 ? now : run.startedAt;
+
+  if (EGG_SEQUENCE[at] === token) {
+    const next = at + 1;
+    // Finished. Back to idle, so the tap after the prize does not land
+    // mid-sequence on a run nobody started.
+    if (next === EGG_SEQUENCE.length) return { state: IDLE, done: true };
+    return { state: { at: next, startedAt }, done: false };
+  }
+  if (token === EGG_SEQUENCE[0]) return { state: { at: 1, startedAt: now }, done: false };
+  return { state: IDLE, done: false };
+}
+
+/**
+ * The run in progress, for the whole app.
+ *
+ * Module scope, because the three screens are three separate routes and the
+ * sequence crosses all of them — component state would be thrown away by the
+ * first navigation, which is the second tap. Memory only, not sessionStorage:
+ * a reload loses a minute's tapping, which costs a retry and nothing else, and
+ * there is no state here worth making durable.
+ */
+let progress = IDLE;
+const listeners = new Set();
+
+/**
+ * Note one tap. Returns true if that tap just completed the sequence.
+ *
+ * Never throws: it is called from the onClick of a sound button, a tab and a
+ * balance, and an easter egg must not be able to break the screen it is hidden
+ * on.
+ */
+export function noteEggStep(token, now = Date.now()) {
+  try {
+    const { state, done } = advance(progress, token, now);
+    progress = state;
+    if (!done) return false;
+    // A copy, so a listener that unsubscribes itself does not change the set
+    // being walked.
+    for (const fn of [...listeners]) {
+      try { fn(); } catch { /* one broken listener must not eat the prize */ }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Told when the sequence completes. Returns its own unsubscribe. */
+export function subscribeEgg(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** How far through a run is, for tests. Not shown anywhere: a progress meter
+ *  would turn eighteen taps into a puzzle with a hint. */
+export const eggProgress = () => progress;
+
+/** Test seam — the run is module state and has to be resettable. */
+export function __resetEggProgress() { progress = IDLE; }

@@ -70,6 +70,13 @@ export const COIN_SOURCES = {
   // and the whole reason an admin is reading this page. Kept separate so it
   // never hides inside a total.
   adminGrant:  { label: 'Admin Grant',          flow: 'faucet' },
+  // THE BIGGEST SINGLE LINE THIS PAGE WILL EVER SHOW: a billion coins, paid
+  // once per account for finding the eighteen taps in src/utils/easterEgg.js.
+  // Its own row because it dwarfs every other faucet put together, and one
+  // evening somebody finds it would otherwise read as the economy having run
+  // away. Written by the claimEasterEgg Cloud Function with the Admin SDK —
+  // the client logger and the coinLog rule both cap a line at ten million.
+  easterEgg:   { label: 'Easter Egg',           flow: 'faucet' },
 
   // ── Sinks — coins destroyed ──────────────────────────────────────────
   shop:        { label: 'Shop',                 flow: 'sink' },

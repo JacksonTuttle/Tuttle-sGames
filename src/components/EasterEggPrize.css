@@ -1,0 +1,88 @@
+/*
+ * EasterEggPrize.css — the one screen in this app that only ever appears once
+ * per account.
+ *
+ * Self-contained on purpose. It is loaded with the Shop chunk and renders over
+ * whatever is underneath, so it borrows no layout from the page it covers and
+ * leaves nothing behind when it closes — nothing here can move a pixel of the
+ * Shop, which is the screen the phone actually looks at.
+ */
+
+.egg-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(6, 18, 11, 0.82);
+  backdrop-filter: blur(3px);
+  animation: egg-fade 220ms ease-out;
+}
+
+.egg-card {
+  width: 100%;
+  max-width: 340px;
+  box-sizing: border-box;
+  padding: 26px 22px 20px;
+  border-radius: 18px;
+  border: 1px solid rgba(240, 207, 140, 0.55);
+  background: linear-gradient(170deg, #1a2f20, #14241a);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  text-align: center;
+  animation: egg-rise 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.egg-mark {
+  font-size: 2.6rem;
+  line-height: 1;
+  margin-bottom: 10px;
+}
+
+.egg-title {
+  margin: 0 0 10px;
+  font-size: 1.15rem;
+  color: #f0cf8c;
+}
+
+/* The number is the whole point of the card, so it gets the room. It wraps
+   rather than overflowing: a billion is thirteen characters with its commas,
+   and the narrowest phone this family uses is 390px. */
+.egg-prize {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #ffe9b0;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.egg-sub {
+  margin: 0 0 18px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  opacity: 0.82;
+}
+
+.egg-btn {
+  width: 100%;
+  padding: 12px 18px;
+  border-radius: 12px;
+  border: 1px solid #f0cf8c;
+  background: rgba(240, 207, 140, 0.92);
+  color: #16261b;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@keyframes egg-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes egg-rise {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The card is decoration over a prize that has already been paid — the coins
+   land whether or not anything moves. */
+@media (prefers-reduced-motion: reduce) {
+  .egg-overlay, .egg-card { animation: none; }
+}

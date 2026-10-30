@@ -6393,6 +6393,81 @@ describe('the admin gate', () => {
   });
 });
 
+/**
+ * ── THE EASTER EGG'S ONE-SHOT ───────────────────────────────────────────────
+ *
+ * Eighteen taps across three screens pay 1,000,000,000 coins — forty times the
+ * grand jackpot, a thousand times the daily gambling cap, and the largest
+ * payout in the game by a wide margin. The taps protect nothing: they are in
+ * the bundle, which is on every phone.
+ *
+ * The entire bound is `eggFoundAt`. The claimEasterEgg Cloud Function reads it
+ * in a transaction and refuses a second claim, and the only reason that holds
+ * is that a client cannot touch the field. It is on protectedUserFields(), so
+ * the plain profile-edit clause at the end of the dispatcher — the one that
+ * allows anything NOT on that list — refuses it.
+ *
+ * If the name ever falls off that list, a player clears the stamp and claims
+ * another billion, and another. These are the cases that would notice.
+ */
+describe('the easter egg stamp', () => {
+  const stamped = () => seed('users', PLAYER, { coins: 500, eggFoundAt: new Date() });
+
+  it('CANNOT BE CLEARED BY ITS OWNER, which is the whole bound', async () => {
+    // Sabotage: take 'eggFoundAt' out of protectedUserFields() and both of
+    // these come back allowed — and the egg pays for ever.
+    await stamped();
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { eggFoundAt: deleteField() }))
+      .toBe('denied');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { eggFoundAt: null }))
+      .toBe('denied');
+  });
+
+  it('cannot be set by its owner either', async () => {
+    // The other direction is harmless to the economy — it only locks somebody
+    // out of their own prize — but a field a client may write at all is one
+    // the function's read cannot be trusted against.
+    await seed('users', PLAYER, { coins: 500 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { eggFoundAt: new Date() }))
+      .toBe('denied');
+  });
+
+  it('cannot be cleared by ANOTHER player', async () => {
+    await stamped();
+    expect(await attempt(as(OTHER), 'users', PLAYER, { eggFoundAt: deleteField() }))
+      .toBe('denied');
+  });
+
+  it('AND THE COINS CANNOT BE TAKEN ALONGSIDE IT', async () => {
+    // The shape a forger would actually send: pay myself the prize and stamp
+    // it, in one write, the way the function does. No clause admits it.
+    await seed('users', PLAYER, { coins: 500 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, {
+      coins: increment(1000000000), eggFoundAt: new Date(),
+    })).toBe('denied');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { coins: increment(1000000000) }))
+      .toBe('denied');
+  });
+
+  it('IS CLEARABLE BY AN ADMIN, which is the reset button', async () => {
+    // The control. Every case above would pass against a build where nothing
+    // could write the field at all — including the Settings button that is
+    // supposed to hand somebody another go.
+    await stamped();
+    expect(await attempt(as('admin', ADMIN_EMAIL), 'users', PLAYER,
+      { eggFoundAt: deleteField() })).toBe('allowed');
+  });
+
+  it('and an ordinary profile edit still goes through', async () => {
+    // The clause this rides on is the plain profile edit, and adding a name to
+    // protectedUserFields() lengthens the list every one of those is measured
+    // against. If that had broken, renaming yourself would stop working.
+    await stamped();
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { displayName: 'Renamed' }))
+      .toBe('allowed');
+  });
+});
+
 describe('creating your own user document', () => {
   /**
    * ── A NEW DOCUMENT IS NOT A LOOPHOLE ────────────────────────────────────

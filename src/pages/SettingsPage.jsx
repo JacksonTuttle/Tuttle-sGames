@@ -3,7 +3,8 @@ import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useNavigate } from "react-router-dom";
 import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
-import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, adminSetStreak, canClaimDailyBonus, currentDailyStreak, IMPLAUSIBLE_BALANCE, MAX_ADMIN_STREAK } from "../utils/economy/coins";
+import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, adminResetEasterEgg, adminSetStreak, canClaimDailyBonus, currentDailyStreak, IMPLAUSIBLE_BALANCE, MAX_ADMIN_STREAK } from "../utils/economy/coins";
+import { EGG_PRIZE } from "../utils/easterEgg";
 import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, ADMIN_GAMES, listenBetaEmails, setBetaEmails } from "../utils/social/admin";
 import ConfirmModal from "../components/ConfirmModal";
 import Coin from "../components/Coin";
@@ -217,6 +218,33 @@ export default function SettingsPage() {
       setCoinUsers(users => users.map(u => (u.uid === uid ? { ...u, coins } : u)));
     } catch (e) {
       console.error('Admin coin reset failed:', e);
+      alert(`Reset failed${e?.code ? ` (${e.code})` : ''} — check Firestore admin rules.`);
+    }
+    setCoinBusy(null);
+  };
+
+  /**
+   * Let somebody find the billion-coin easter egg again.
+   *
+   * `eggFoundAt` is the ENTIRE bound on that payout — the claimEasterEgg
+   * function reads it in a transaction and refuses a second claim — so this
+   * button is worth another billion coins to whoever does the taps next. The
+   * confirmation says so in those words rather than asking "are you sure":
+   * every other Reset on this row costs somebody something, and this one is
+   * the only one that hands out more than every other faucet in the game put
+   * together.
+   */
+  const handleResetEasterEgg = async (uid, name) => {
+    if (!window.confirm(
+      `Let ${name || 'this player'} find the easter egg again?\n\n`
+      + `That is another ${EGG_PRIZE.toLocaleString()} coins, paid the next time `
+      + 'they do the sequence. It shows up in the Coin Tracker under Easter Egg.')) return;
+    setCoinBusy(uid);
+    try {
+      await adminResetEasterEgg(uid);
+      setCoinUsers(users => users.map(u => (u.uid === uid ? { ...u, eggFoundAt: null } : u)));
+    } catch (e) {
+      console.error('Admin easter egg reset failed:', e);
       alert(`Reset failed${e?.code ? ` (${e.code})` : ''} — check Firestore admin rules.`);
     }
     setCoinBusy(null);
@@ -629,6 +657,19 @@ export default function SettingsPage() {
                   >
                     Reset Coins
                   </button>
+                  {/* Only offered to somebody who has actually found it —
+                      otherwise it is a button that does nothing, on a row of
+                      buttons that all do something. */}
+                  {u.eggFoundAt && (
+                    <button
+                      className="admin-status-btn"
+                      disabled={coinBusy === u.uid}
+                      title={`Let them find the easter egg again — another ${EGG_PRIZE.toLocaleString()} coins`}
+                      onClick={() => handleResetEasterEgg(u.uid, u.displayName)}
+                    >
+                      Reset Easter Egg
+                    </button>
+                  )}
                   <button
                     className="admin-status-btn"
                     disabled={coinBusy === u.uid}

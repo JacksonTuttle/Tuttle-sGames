@@ -10,6 +10,7 @@ import { settleRouletteRoll } from '../../../utils/casino/roulette';
 import { logCoins } from '../../../utils/economy/coinLog';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { playCardDrawSound, playBJWinSound, playBJLoseSound } from '../../../utils/sound';
+import { noteEggStep } from '../../../utils/easterEgg';
 import { announce, announceSequence } from '../../../utils/announcer';
 import { getAnnouncerEnabled, setAnnouncerEnabled } from '../../../utils/preferences';
 import { BET_DENOMINATIONS } from '../blackjack/utils/gameLogic';
@@ -142,6 +143,10 @@ export default function RouletteGame() {
     setVoiceOn(next);
     setAnnouncerEnabled(next);
     if (!next) window.speechSynthesis?.cancel();
+    // Step one of the easter egg — five taps of this button. See
+    // src/utils/easterEgg.js. It never throws and the dealer voice does not
+    // care what it returns.
+    noteEggStep('sound');
   };
 
   const atRisk = totalAtRisk(game);

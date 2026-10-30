@@ -86,6 +86,12 @@ service cloud.firestore {
               // stamp and no self-update clause writes it, so both stay off a
               // fresh document.
               'slotsBetAt', 'slotsLastBet', 'slotsRollAt',
+              // THE EASTER EGG, AND THIS ONE FIELD IS THE WHOLE BOUND. It pays
+              // a billion coins once per account; the claimEasterEgg function
+              // reads it in a transaction and refuses a second claim. A player
+              // who could clear it could claim again, and again. Only the
+              // function and an admin reset ever write it.
+              'eggFoundAt',
               'inventory', 'equipped', 'lastGolfRetryDate', 'lastRacerRetryDate',
               'pendingCustomTag', 'guest',
               // -- THE PROFILE PHOTO ----

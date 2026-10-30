@@ -36,6 +36,8 @@ import './css/GamesPage.css';
 import '../components/Cards.css';
 import './ShopPage.css';
 
+import EasterEggPrize from '../components/EasterEggPrize';
+import { noteEggStep } from '../utils/easterEgg';
 import Coin from '../components/Coin';
 import { coinText } from '../utils/coinText';
 /**
@@ -317,8 +319,16 @@ export default function ShopPage() {
     <div className="shop-page">
       <div className="shop-header">
         <h1>Shop</h1>
-        <div className="shop-coins"><Coin /> <strong>{coins.toLocaleString()}</strong></div>
+        {/* Step three of the easter egg starts here — five taps on the
+            balance. Left as the same <div> with the same classes rather than
+            promoted to a <button>: the pill is on the screen this family
+            looks at most, and a hidden tap target must not cost it a pixel.
+            See src/utils/easterEgg.js. */}
+        <div className="shop-coins" onClick={() => noteEggStep('shop:coins')}>
+          <Coin /> <strong>{coins.toLocaleString()}</strong>
+        </div>
       </div>
+      <EasterEggPrize />
 
       {guest && (
         <div className="guest-banner">
@@ -339,7 +349,10 @@ export default function ShopPage() {
 
       <div className="shop-tabs">
         <button className={tab === 'shop' ? 'active' : ''} onClick={() => setTab('shop')}>Shop</button>
-        <button className={tab === 'inventory' ? 'active' : ''} onClick={() => setTab('inventory')}>
+        <button
+          className={tab === 'inventory' ? 'active' : ''}
+          onClick={() => { setTab('inventory'); noteEggStep('shop:inventory'); }}
+        >
           Inventory{inventory.length > 0 && ` (${inventory.length})`}
         </button>
         <button className={tab === 'market' ? 'active' : ''} onClick={() => setTab('market')}>
@@ -348,7 +361,10 @@ export default function ShopPage() {
         {tab !== 'market' && (
           <button
             className="shop-expand-all"
-            onClick={() => setAllGroups(!anyOpen)}
+            /* The egg's last two shop taps are Expand all and then Collapse
+               all. Keyed off what the tap DOES rather than what the button
+               says, so the sequence cannot drift if the label ever does. */
+            onClick={() => { setAllGroups(!anyOpen); noteEggStep(anyOpen ? 'shop:collapse' : 'shop:expand'); }}
             title={anyOpen ? 'Collapse every section' : 'Open every section'}
           >
             {anyOpen ? 'Collapse all' : 'Expand all'}
