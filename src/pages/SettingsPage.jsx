@@ -23,6 +23,7 @@ import {
   listenPendingCustomTags, approveCustomTag, denyCustomTag, CUSTOM_TAG_PRICE,
 } from "../utils/economy/customTag";
 import CoinTracker from "../components/CoinTracker";
+import EggRunReadout from "../components/EggRunReadout";
 import ErrorLog from "../components/ErrorLog";
 import OnlineNow from "../components/OnlineNow";
 import { adminResetTurtle } from "../utils/turtle/turtle";
@@ -538,6 +539,7 @@ export default function SettingsPage() {
             of presence the friends page cannot give the owner. */}
         {admin && <OnlineNow />}
         {admin && <ErrorLog />}
+        {admin && <EggRunReadout />}
         {admin && <CoinTracker />}
 
         {admin && (
