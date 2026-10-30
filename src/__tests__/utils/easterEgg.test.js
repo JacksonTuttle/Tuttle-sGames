@@ -46,7 +46,7 @@ describe('the sequence itself', () => {
       'sound', 'sound', 'sound', 'sound', 'sound',
       'friends:add', 'friends:stats', 'friends:requests', 'friends:friends', 'friends:add',
       'shop:coins', 'shop:coins', 'shop:coins', 'shop:coins', 'shop:coins',
-      'shop:expand', 'shop:inventory', 'shop:collapse',
+      'shop:sections', 'shop:inventory', 'shop:sections',
     ]);
   });
 
@@ -242,6 +242,30 @@ describe('what stops it paying twice', () => {
     expect(coins, 'the reset blanks the field rather than removing it')
       .toMatch(/eggFoundAt: deleteField\(\)/);
   });
+
+  it('AND THE RESET BUTTON IS ON SCREEN WHETHER OR NOT ANYBODY HAS FOUND IT', () => {
+    /**
+     * "I can't find where as an admin to reset an Easter egg for a user."
+     *
+     * It was rendered behind `{u.eggFoundAt && ...}`, which reads as tidy and
+     * meant the control did not exist anywhere until somebody had already
+     * found the egg — so it was missing exactly when an admin was trying to
+     * test the feature, with no way to tell it from a thing that was never
+     * built.
+     *
+     * Disabled-with-a-reason says the same thing and can be found. Sabotage:
+     * put the `&&` back and this fails.
+     */
+    const page = fs.readFileSync('src/pages/SettingsPage.jsx', 'utf8');
+    expect(page, 'the reset button is hidden until somebody has found the egg')
+      .not.toMatch(/\{u\.eggFoundAt && \(/);
+    expect(page).toContain('handleResetEasterEgg');
+    // Rendered, and disabled rather than absent when there is nothing to undo.
+    expect(page, 'the button is not disabled when there is nothing to reset')
+      .toMatch(/disabled=\{coinBusy === u\.uid \|\| !u\.eggFoundAt\}/);
+    expect(page, 'a disabled button with no reason on it is a dead end')
+      .toMatch(/haven't found the easter egg yet/);
+  });
 });
 
 /**
@@ -258,7 +282,7 @@ describe('the taps are wired up', () => {
     'src/pages/ShopPage.jsx': [
       "noteEggStep('shop:coins')",
       "noteEggStep('shop:inventory')",
-      "noteEggStep(anyOpen ? 'shop:collapse' : 'shop:expand')",
+      "noteEggStep('shop:sections')",
     ],
   };
 

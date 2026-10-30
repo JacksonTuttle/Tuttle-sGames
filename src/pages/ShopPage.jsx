@@ -361,10 +361,11 @@ export default function ShopPage() {
         {tab !== 'market' && (
           <button
             className="shop-expand-all"
-            /* The egg's last two shop taps are Expand all and then Collapse
-               all. Keyed off what the tap DOES rather than what the button
-               says, so the sequence cannot drift if the label ever does. */
-            onClick={() => { setAllGroups(!anyOpen); noteEggStep(anyOpen ? 'shop:collapse' : 'shop:expand'); }}
+            /* The egg's last two shop taps are both this button, and the token
+               is the same whichever way it is pointing — see EGG_SEQUENCE.
+               Keying it off `anyOpen` made the egg unfindable for anybody who
+               had left a section open, which after one attempt was everybody. */
+            onClick={() => { setAllGroups(!anyOpen); noteEggStep('shop:sections'); }}
             title={anyOpen ? 'Collapse every section' : 'Open every section'}
           >
             {anyOpen ? 'Collapse all' : 'Expand all'}

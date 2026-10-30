@@ -657,19 +657,26 @@ export default function SettingsPage() {
                   >
                     Reset Coins
                   </button>
-                  {/* Only offered to somebody who has actually found it —
-                      otherwise it is a button that does nothing, on a row of
-                      buttons that all do something. */}
-                  {u.eggFoundAt && (
-                    <button
-                      className="admin-status-btn"
-                      disabled={coinBusy === u.uid}
-                      title={`Let them find the easter egg again — another ${EGG_PRIZE.toLocaleString()} coins`}
-                      onClick={() => handleResetEasterEgg(u.uid, u.displayName)}
-                    >
-                      Reset Easter Egg
-                    </button>
-                  )}
+                  {/* ALWAYS RENDERED, AND THAT IS THE FIX. It used to be
+                      hidden behind `u.eggFoundAt`, on the reasoning that a
+                      button which does nothing has no business on a row where
+                      every other button does something. The effect was that
+                      NOBODY HAD FOUND THE EGG YET, so the control did not
+                      exist anywhere — "I can't find where as an admin to reset
+                      an Easter egg for a user" — and it was missing precisely
+                      when somebody was trying to test the feature.
+                      Disabled-with-a-reason says the same thing and can be
+                      found. */}
+                  <button
+                    className="admin-status-btn"
+                    disabled={coinBusy === u.uid || !u.eggFoundAt}
+                    title={u.eggFoundAt
+                      ? `Let them find the easter egg again — another ${EGG_PRIZE.toLocaleString()} coins`
+                      : "They haven't found the easter egg yet — nothing to reset"}
+                    onClick={() => handleResetEasterEgg(u.uid, u.displayName)}
+                  >
+                    {u.eggFoundAt ? 'Reset Easter Egg' : 'Egg Not Found'}
+                  </button>
                   <button
                     className="admin-status-btn"
                     disabled={coinBusy === u.uid}

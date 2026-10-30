@@ -78,8 +78,28 @@ export const EGG_SEQUENCE = Object.freeze([
   'friends:add', 'friends:stats', 'friends:requests', 'friends:friends', 'friends:add',
   // Shop: the coin balance, five taps.
   'shop:coins', 'shop:coins', 'shop:coins', 'shop:coins', 'shop:coins',
-  // Shop: open every section, switch to Inventory, shut every section.
-  'shop:expand', 'shop:inventory', 'shop:collapse',
+  /**
+   * Shop: the sections button, the Inventory tab, the sections button again.
+   *
+   * ONE TOKEN FOR BOTH TAPS OF THAT BUTTON, and the first version of this had
+   * two — `shop:expand` then `shop:collapse`, keyed off which way the button
+   * was pointing. That made the egg unfindable for most people, quietly:
+   *
+   * The Shop remembers which sections you left open, in localStorage, per
+   * device. Arrive with anything open and the button reads "Collapse all", so
+   * the first tap emitted `shop:collapse` where the sequence wanted
+   * `shop:expand`, and the run died with nothing on screen to say why.
+   *
+   * Worse, it was SELF-INFLICTED AND PERMANENT. Step three is "Expand all" —
+   * so one attempt that got that far left every section open, and from then on
+   * the button said "Collapse all" on arrival for ever. Trying again could
+   * never work. That is what "I have not been able to reproduce this" was.
+   *
+   * What the player was ever asked to do is tap that button, go to Inventory,
+   * and tap it again. Which way round it reads is the shop's business, not the
+   * egg's.
+   */
+  'shop:sections', 'shop:inventory', 'shop:sections',
 ]);
 
 /** Nothing in progress. */
