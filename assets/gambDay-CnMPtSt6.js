@@ -1,0 +1,1 @@
+function n(e=new Date){return e.getUTCFullYear()*1e4+(e.getUTCMonth()+1)*100+e.getUTCDate()}const r=1800*1e3;function g(e=new Date){const a=((e.getUTCHours()*60+e.getUTCMinutes())*60+e.getUTCSeconds())*1e3+e.getUTCMilliseconds(),t=1440*60*1e3;return a<r?n(new Date(e.getTime()-t)):a>=t-r?n(new Date(e.getTime()+t)):null}export{g as a,n as g};
