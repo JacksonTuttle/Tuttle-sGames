@@ -24,6 +24,8 @@ import fs from 'fs';
 
 const w = vi.hoisted(() => ({
   users: [], bases: [], logs: [], deleted: [], raids: [],
+  /** Set by a test to make every batch commit fail, with nothing applied. */
+  failCommit: false,
   // What a `getDocs` should hand back, keyed by collection. The mock carries
   // the collection name through `collection`/`query` so a test can stock the
   // raids collection without also stocking the bases one — an admin reset that
@@ -63,10 +65,30 @@ vi.mock('firebase/firestore', () => {
     // it is the only place a defender's replay can come from.
     setDoc: async (ref, payload) => { if (ref?.col === 'raids') w.raids.push(payload); },
     deleteDoc: async (ref) => { w.deleted.push(`${ref.col}/${ref.id}`); },
-    writeBatch: () => ({
-      delete: (ref) => { w.deleted.push(`${ref.col}/${ref.id}`); },
-      commit: async () => {},
-    }),
+    /**
+     * A batch that is actually ATOMIC, which is the point of the purchases
+     * now going through one. Writes are held until commit and applied all at
+     * once; `w.failCommit` makes the commit reject with none of them applied,
+     * which is what a refused or dropped purchase does for real. A mock that
+     * applied them as they were queued would pass a build with the old
+     * two-write shape put straight back.
+     */
+    writeBatch: () => {
+      const queued = [];
+      return {
+        delete: (ref) => { queued.push(['delete', ref]); },
+        update: (ref, payload) => { queued.push(['write', ref, payload]); },
+        set: (ref, payload) => { queued.push(['write', ref, payload]); },
+        commit: async () => {
+          if (w.failCommit) throw new Error('Missing or insufficient permissions.');
+          for (const [kind, ref, payload] of queued) {
+            if (kind === 'delete') w.deleted.push(`${ref.col}/${ref.id}`);
+            else if (ref?.col === 'raids') w.raids.push(payload);
+            else (ref.col === 'users' ? w.users : w.bases).push(payload);
+          }
+        },
+      };
+    },
     updateDoc: async (ref, payload) => {
       (ref.col === 'users' ? w.users : w.bases).push(payload);
     },
@@ -94,6 +116,7 @@ const RICH = 10_000_000;
 
 beforeEach(() => {
   w.users = []; w.bases = []; w.logs = []; w.deleted = []; w.docs = {}; w.raids = [];
+  w.failCommit = false;
 });
 
 /** Nothing was written anywhere — the refusal cost the player nothing. */
@@ -173,14 +196,86 @@ describe('and still refuses what it always refused', () => {
     wroteNothing();
   });
 
-  it('CHARGES BEFORE IT DELIVERS, so a failure between the two costs the player nothing they keep', async () => {
-    // The ordering argument written into buildOrUpgrade: coins first, so a
-    // half-finished purchase leaves somebody out of pocket with no building —
-    // a complaint an admin can fix — rather than holding a building they never
-    // paid for, which is a duplication bug that spreads.
+  it('CHARGES FOR WHAT IT DELIVERS', async () => {
     await S.upgradeCamp('me', at(B.MAX_LEVEL), RICH);
     expect(w.users[0].coins, 'the debit is not a debit').toEqual({ inc: -B.CAMP_COST[1] });
     expect(w.logs[0].amount).toBeLessThan(0);
+  });
+});
+
+/**
+ * ── PAYING AND NOT GETTING IT ───────────────────────────────────────────────
+ *
+ * "At times people say that they pay for things and they don't get it. Like
+ * some of their coins go missing."
+ *
+ * Every purchase in this file used to be TWO writes — the coins off the user
+ * document, then the building onto the base — with a comment arguing the order
+ * was deliberate: "a failure between the two should leave a player out of
+ * pocket with no building rather than holding a building they never paid for.
+ * The first is a complaint an admin can fix; the second is a duplication bug
+ * that spreads." There was even a test pinning that behaviour, which is how it
+ * survived.
+ *
+ * The premise was wrong. Rules do not have to bind two writes for the two to
+ * be atomic — a Firestore batch lands entirely or not at all, with each
+ * document still validated on its own — and the turtle's own upgrade path had
+ * already been moved to one. Warfare and the Tiger were never carried across.
+ *
+ * And the trade-off was backwards. "Out of pocket with no building" is not the
+ * safe side of a purchase, it is the complaint. These cases are the other way
+ * round now: a purchase that fails costs nothing.
+ */
+describe('a purchase that the database refuses', () => {
+  /** Nothing moved anywhere, which is what atomic means from out here. */
+  const costNothing = (what) => {
+    expect(w.users, `${what}: coins left for a purchase that failed`).toHaveLength(0);
+    expect(w.bases, `${what}: the purchase landed anyway`).toHaveLength(0);
+    expect(w.logs, `${what}: a failed purchase was logged as a spend`).toHaveLength(0);
+  };
+
+  /**
+   * Sabotage for all four: put either half back into its own `updateDoc` and
+   * the coins leave while the building does not, which is the fault.
+   */
+  it('COSTS NOTHING WHEN A BUILD FAILS', async () => {
+    w.failCommit = true;
+    await expect(S.buildOrUpgrade('me', at(5), RICH, 'cannon', 1)).rejects.toThrow();
+    costNothing('build');
+  });
+
+  it('COSTS NOTHING WHEN A TROOP UPGRADE FAILS', async () => {
+    w.failCommit = true;
+    await expect(S.upgradeTroop('me', at(B.MAX_LEVEL), RICH, 'brute')).rejects.toThrow();
+    costNothing('troop');
+  });
+
+  it('COSTS NOTHING WHEN A CAMP UPGRADE FAILS', async () => {
+    w.failCommit = true;
+    await expect(S.upgradeCamp('me', at(B.MAX_LEVEL), RICH)).rejects.toThrow();
+    costNothing('camp');
+  });
+
+  it('COSTS NOTHING WHEN A SWEEP FAILS, which was the worst of the four', async () => {
+    // A sweep is a LOOP of these pairs, so under the old shape every chunk was
+    // another chance to charge for levels that never landed — and a sweep of
+    // ninety walls is the most expensive purchase in the game.
+    w.failCommit = true;
+    await expect(S.upgradeAll('me', at(B.MAX_LEVEL), RICH, 'cannon')).rejects.toThrow();
+    costNothing('sweep');
+  });
+
+  it('and a sweep that works still pays for exactly what it applied', async () => {
+    // The control. Every case above would pass against a build where these
+    // functions had simply stopped writing anything at all.
+    const out = await S.upgradeAll('me', at(B.MAX_LEVEL), RICH, 'cannon');
+    expect(out.done, 'the sweep applied nothing').toBeGreaterThan(0);
+    expect(w.users.length, 'coins and layout did not move together')
+      .toBe(w.bases.length);
+    const charged = w.users.reduce((sum, u) => sum - u.coins.inc, 0);
+    expect(charged, 'charged a different amount than it reported').toBe(out.spent);
+    const logged = w.logs.reduce((sum, l) => sum - l.amount, 0);
+    expect(logged, 'the log does not add up to what was charged').toBe(out.spent);
   });
 });
 

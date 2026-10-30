@@ -196,7 +196,34 @@ export function measureCriticalPath(dir = DIST) {
 // a budget rather than a tripwire, and ratcheting down to a hundred bytes of
 // margin recreates the three-bytes-under state that cost a whole release.
 // Lower it when a real saving lands — not to chase the last ship's number.
-export const BUDGET_BYTES = 240 * 1024;
+//
+// 240 -> 239, AND A REAL SAVING LANDED. 238.1kB, which is a KILOBYTE BELOW
+// where this file started the day.
+//
+// It was not meant to be a saving. Fixing the coin tracker's balance audit
+// needed a paginated read of the log, `startAfter` was a Firestore helper
+// nothing else in the app imported, and coinLog.js is on the entry path
+// because `logCoins` is called by the daily bonus and the challenge hooks that
+// the HOME SCREEN renders. The gate caught it at 240.0kB — forty-eight bytes
+// under — which is the state the paragraph above says must not be allowed to
+// stand.
+//
+// Chasing those forty-eight bytes asked the better question: WHAT ELSE IS IN
+// THERE THAT ONLY AN ADMIN READS? Four fifths of coinLog.js, as it turned out.
+// The source table, the labels, the live feed, the totals, the money view, the
+// ledger check and the balance audit are imported by exactly one lazy screen;
+// only `logCoins` and `AUDIT_SOURCE` are wanted anywhere else. Rollup keeps a
+// module something on the path imports and cannot drop an import that module
+// itself uses, so no amount of tree-shaking was ever going to move it — the
+// split is what moved it, into the chunk that uses it (utils/economy/
+// coinAudit.js). The entry chunk came out smaller than before the fix that
+// started it, and coinLog.test.js pins the import list so the room cannot
+// silently re-open.
+//
+// 239 keeps about a kilobyte, which is what this file says a budget needs.
+// placementRecap.js is still the next saving available and still a refactor to
+// do deliberately.
+export const BUDGET_BYTES = 239 * 1024;
 
 /**
  * Modules that must NOT be statically reachable from the entry.

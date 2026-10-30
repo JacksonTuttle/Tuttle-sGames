@@ -19,8 +19,14 @@
  * which is the failure nobody notices.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'node:fs';
 
-const h = vi.hoisted(() => ({ added: [], guest: false, fail: false }));
+const h = vi.hoisted(() => ({
+  added: [], guest: false, fail: false,
+  /** Pages the stubbed getDocs hands back, oldest page last — see the
+   *  fetchLinesSince cases. Each entry is one page of raw docs. */
+  pages: [], asked: [],
+}));
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { displayName: 'Signed In' } } }));
 vi.mock('../../utils/social/guest', () => ({ isGuest: () => h.guest }));
@@ -33,16 +39,33 @@ vi.mock('firebase/firestore', () => ({
   collection: (_db, name) => ({ name }),
   doc: (_db, col, id) => ({ col, id }),
   deleteDoc: vi.fn(),
-  getDocs: async () => ({ docs: [] }),
+  // Pages are served in order, one per call, so a test describes what the
+  // pagination walks through rather than what a single read returns.
+  getDocs: async (q) => {
+    h.asked.push(q);
+    const page = h.pages.shift() || [];
+    const docs = page.map((d, i) => ({ id: `p${h.asked.length}-${i}`, data: () => d }));
+    return { docs, empty: docs.length === 0, size: docs.length };
+  },
   onSnapshot: vi.fn(),
   orderBy: (f, d) => ({ orderBy: f, d }),
   limit: (n) => ({ limit: n }),
+  startAfter: (cur) => ({ startAfter: cur }),
   query: (...parts) => parts,
   where: (f, op, v) => ({ f, op, v }),
   serverTimestamp: () => ({ __serverTimestamp: true }),
 }));
 
-const log = await import('../../utils/economy/coinLog');
+/**
+ * TWO MODULES, ONE SUBJECT. Writing a line is coinLog (the entry chunk has to
+ * carry it — logCoins is called by the home screen's own hooks); reading the
+ * log is coinAudit, which only the admin tracker imports. The split is a perf
+ * one and it is asserted on its own below; the arithmetic cases below do not
+ * care which file a function lives in, so they go through one namespace.
+ */
+const write = await import('../../utils/economy/coinLog');
+const audit = await import('../../utils/economy/coinAudit');
+const log = { ...write, ...audit };
 const { gambDayNumber } = await import('../../utils/economy/gamblingLedger');
 
 /** A normalized line, as the tracker sees one. */
@@ -50,7 +73,140 @@ const line = (over = {}) => log.normalizeLine('x', {
   uid: 'u1', name: 'Ann', source: 'slots', amount: -100, stake: 100, detail: '', ...over,
 });
 
-beforeEach(() => { h.added.length = 0; h.guest = false; h.fail = false; });
+beforeEach(() => {
+  h.added.length = 0; h.guest = false; h.fail = false;
+  h.pages = []; h.asked = [];
+});
+
+/**
+ * ── THE AUDIT'S OWN READ ────────────────────────────────────────────────────
+ *
+ * The balance audit used to be handed the 400-line LIVE FEED while computing
+ * "baseline plus every line since". Any baseline older than those 400 lines
+ * meant every line before the window was missing from the sum, so the audit
+ * reported a gap the size of what it could not see — and the Fix button beside
+ * that row sets a balance to what the audit says. On a false gap it does not
+ * report coins missing; it is what makes them missing, irreversibly.
+ *
+ * In this app one for-fun golf round is five lines, so four hundred lines is a
+ * busy evening.
+ *
+ * So the audit reads its own lines and says HOW FAR BACK it got. `coverFrom`
+ * is the earliest moment the result is complete from, and 0 means it reached
+ * the start of the log and nothing is missing at all.
+ */
+describe('reading back far enough to add up', () => {
+  const page = (n, startMs, step = 1000) => Array.from({ length: n }, (_, i) => ({
+    uid: 'u1', name: 'Ann', source: 'golf', amount: 1, stake: 0,
+    at: { toMillis: () => startMs - i * step },
+  }));
+
+  it('STOPS AS SOON AS IT HAS REACHED THE MOMENT ASKED FOR', async () => {
+    // Two pages are available; the first already reaches back past `sinceMs`,
+    // so the second must never be asked for. A read that kept going would be
+    // correct and wasteful; one that stopped too early is the fault.
+    h.pages = [page(500, 10_000_000, 10_000), page(500, 4_000_000, 10_000)];
+    const out = await log.fetchLinesSince(9_000_000, { page: 500 });
+    expect(h.asked, 'it asked for a page it did not need').toHaveLength(1);
+    expect(out.complete).toBe(true);
+    expect(out.coverFrom).toBe(10_000_000 - 499 * 10_000);
+    expect(out.lines).toHaveLength(500);
+  });
+
+  it('KEEPS GOING UNTIL IT DOES, which is the whole fix', async () => {
+    /**
+     * Sabotage: make this read one page and stop — which is what the old
+     * audit effectively did — and `lines` is 500 instead of 1,000 and
+     * `coverFrom` never reaches the baseline it was asked about.
+     */
+    h.pages = [page(500, 10_000_000, 1000), page(500, 9_499_000, 1000)];
+    const out = await log.fetchLinesSince(9_100_000, { page: 500 });
+    expect(h.asked, 'it gave up before reaching the moment asked for').toHaveLength(2);
+    expect(out.lines).toHaveLength(1000);
+    expect(out.coverFrom).toBeLessThanOrEqual(9_100_000);
+    expect(out.complete).toBe(true);
+  });
+
+  it('REPORTS coverFrom 0 WHEN IT REACHED THE START OF THE LOG', async () => {
+    // A short page means there is nothing older, and that is the one case
+    // where no baseline can be out of range however old it is. Reporting
+    // anything but 0 here would make the audit refuse to judge everybody.
+    h.pages = [page(12, 10_000_000)];
+    const out = await log.fetchLinesSince(0, { page: 500 });
+    expect(out.coverFrom).toBe(0);
+    expect(out.complete).toBe(true);
+    expect(out.lines).toHaveLength(12);
+  });
+
+  it('answers at all when the log is empty', async () => {
+    const out = await log.fetchLinesSince(123);
+    expect(out).toEqual({ lines: [], coverFrom: 0, complete: true });
+  });
+
+  it('IS BOUNDED, and says it did not finish', async () => {
+    // A log longer than the ceiling must not turn this into an unbounded read
+    // on somebody's phone, and the caller has to be able to tell the
+    // difference between "it all adds up" and "I could not see all of it".
+    h.pages = Array.from({ length: 10 }, (_, p) => page(2, 10_000_000 - p * 10_000));
+    const out = await log.fetchLinesSince(0, { page: 2, maxLines: 6 });
+    expect(out.complete).toBe(false);
+    expect(out.lines).toHaveLength(6);
+    expect(out.coverFrom, 'it claimed to cover further back than it read')
+      .toBeGreaterThan(0);
+  });
+});
+
+/**
+ * ── THE WRITE PATH CARRIES NOTHING THAT READS ───────────────────────────────
+ *
+ * coinLog.js is in the ENTRY CHUNK and has to be: `logCoins` is called by the
+ * daily bonus and the challenge hooks, which the home screen renders. So every
+ * phone downloads it to look at the home screen, and anything else in it is
+ * weight paid by everybody for a screen one person opens.
+ *
+ * That is not hypothetical. Adding a paginated read to it for the balance
+ * audit took the first load to 48 bytes under the gate; moving the whole
+ * READING half out — the table, the labels, the feed, the totals, the money
+ * view, the ledger check, the audit — brought it in a kilobyte BELOW where it
+ * started. See the note in scripts/lib/bundleBudget.mjs.
+ *
+ * Rollup cannot help here: it keeps a module something on the path imports and
+ * it cannot drop an import that module itself uses. So the only thing holding
+ * the saving is the import list, and the only thing holding the import list is
+ * this.
+ */
+describe('what the write path is allowed to carry', () => {
+  const source = fs.readFileSync('src/utils/economy/coinLog.js', 'utf8');
+
+  it('IMPORTS ONLY WHAT WRITING A LINE NEEDS', () => {
+    /**
+     * Sabotage: put `onSnapshot` (or a query helper, or `startAfter`) back in
+     * coinLog.js and this fails by name. Anything that reads the log belongs
+     * in coinAudit.js, which only a lazy screen imports.
+     */
+    const imported = source.match(/import \{([^}]*)\} from 'firebase\/firestore'/)?.[1] || '';
+    const names = imported.split(',').map(t => t.trim().split(/\s+as\s+/)[0]).filter(Boolean);
+    expect(names.sort()).toEqual(['addDoc', 'collection', 'serverTimestamp']);
+  });
+
+  it('exports only what something other than the tracker asks for', () => {
+    // Every other export was read by CoinTracker and nobody else. A new one
+    // here is a new thing on every phone's first load, so it should be a
+    // decision rather than a habit.
+    const names = [...source.matchAll(/^export (?:const|function|async function) (\w+)/gm)]
+      .map(m => m[1]);
+    expect(names.sort()).toEqual(
+      ['AUDIT_SOURCE', 'MAX_COIN_RECORD', 'MAX_DETAIL_LEN', 'coinLogRef', 'logCoins']);
+  });
+
+  it('and the reading half really is somewhere else', () => {
+    // The other direction: a build that simply DELETED the audit would pass
+    // both cases above.
+    for (const name of ['COIN_SOURCES', 'listenCoinLog', 'auditBalances', 'fetchLinesSince']) {
+      expect(typeof audit[name], `${name} is not in coinAudit`).not.toBe('undefined');
+    }
+  });
+});
 
 describe('writing a line', () => {
   it('records who, which source, what was staked and what moved', async () => {
@@ -353,6 +509,68 @@ describe('the balance audit', () => {
       [player({ uid: 'u1', coins: 5000 })],
       [line({ uid: 'u2', at: at(now - hour / 2), source: 'golf', amount: 4000, stake: 0 })]);
     expect(out[0].gap).toBe(4000);
+  });
+});
+
+describe('a baseline the lines do not reach back to', () => {
+  const hour = 3600000;
+  const now = Date.now();
+  const at = (ms) => ({ toMillis: () => ms });
+  const player = (over = {}) => ({
+    uid: 'u1', displayName: 'Ann', coins: 900000,
+    auditBase: 1000, auditAt: at(now - 7 * 24 * hour), ...over,
+  });
+
+  it('IS NOT GIVEN A GAP, because there is no honest total to compare', () => {
+    /**
+     * The read got back an hour; this baseline is a week old. Every line in
+     * between is missing from the sum, so a gap computed here is the size of
+     * what the audit cannot see — and the action offered beside it moves coins
+     * for real.
+     *
+     * Sabotage: drop the coverFrom branch and this row comes back audited with
+     * a +899,000 gap.
+     */
+    const out = log.auditBalances([player()], [], { coverFrom: now - hour });
+    expect(out).toHaveLength(1);
+    expect(out[0].audited, 'it claimed to have audited a balance it could not add up').toBe(false);
+    expect(out[0].stale).toBe(true);
+    expect(out[0].gap, 'it produced a gap from an incomplete reading').toBeUndefined();
+    expect(out[0].expected).toBeUndefined();
+  });
+
+  it('still audits one the lines DO reach', () => {
+    // The control: the guard must not swallow the finding the audit exists for.
+    const out = log.auditBalances(
+      [player({ auditAt: at(now - hour) })], [], { coverFrom: now - 2 * hour });
+    expect(out[0].audited).toBe(true);
+    expect(out[0].gap).toBe(899000);
+  });
+
+  it('audits everybody when the read reached the start of the log', () => {
+    // coverFrom 0 is "nothing is missing", which has to mean nobody is out of
+    // range — otherwise a fresh log would refuse to judge every player in it.
+    const out = log.auditBalances([player()], [], { coverFrom: 0 });
+    expect(out[0].audited).toBe(true);
+    expect(out[0].stale).toBeUndefined();
+  });
+
+  it('is unchanged when no coverage is stated at all', () => {
+    // Callers that pass nothing (every existing test, and reconcile's own
+    // path) must behave exactly as before.
+    const out = log.auditBalances([player()], []);
+    expect(out[0].audited).toBe(true);
+    expect(out[0].gap).toBe(899000);
+  });
+
+  it('a player with no baseline is still just unbaselined, not stale', () => {
+    // Two different "cannot audit this" states, and they need different
+    // answers on screen: one has never been started, the other has been
+    // outrun by the prune.
+    const out = log.auditBalances(
+      [player({ auditBase: undefined, auditAt: undefined })], [], { coverFrom: now - hour });
+    expect(out[0].audited).toBe(false);
+    expect(out[0].stale).toBeUndefined();
   });
 });
 

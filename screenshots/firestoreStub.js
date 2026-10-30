@@ -137,6 +137,12 @@ export const query = (r) => r;
 export const where = () => ({});
 export const orderBy = () => ({});
 export const limit = () => ({});
+// A cursor the stub never pages past — getDocs here answers from a fixture, so
+// there is no second page to ask for. Present only because an UNEXPORTED name
+// fails the e2e build outright: the browser check builds the real app against
+// this file, and a missing export is a rollup error, not a blank screen. See
+// coinAudit.js, whose paginated read is what wanted it.
+export const startAfter = () => ({});
 export const Timestamp = { now: () => new Date(), fromDate: (d) => d };
 
 /**

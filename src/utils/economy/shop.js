@@ -337,13 +337,26 @@ export async function purchaseItem(uid, item) {
 
   const batch = writeBatch(db);
   batch.update(userRef, { coins: increment(-item.price), inventory: arrayUnion(item.id) });
-  logCoins({ uid, source: 'shop', amount: -item.price, stake: item.price, detail: item.name });
   if (item.unique) {
     // Create-only rule + atomic batch: if someone claimed it first, this
     // whole purchase (coins included) fails.
     batch.set(doc(db, 'shopTags', item.id), { ownerUid: uid, claimedAt: Date.now() });
   }
   await batch.commit();
+  // AFTER the commit, and the two lines below it were always the other way
+  // round. The log recorded the spend BEFORE the batch was sent, so a purchase
+  // the database refused still wrote "shop, −price" — and the comment three
+  // lines up names a refusal that genuinely happens: somebody claiming a
+  // unique tag first fails the whole purchase, coins included.
+  //
+  // The player kept their coins and the ledger said they had spent them, which
+  // is a lie in the most damaging direction available. The balance audit
+  // rebuilds a balance by adding its lines up, so it then reported that player
+  // as holding MORE than they should by exactly the price — and the Fix button
+  // next to that row sets a balance to what the ledger says. One tap and the
+  // coins they still had for a thing they never bought were gone for real.
+  // See resellTag and sellItemBack below, which both had it right.
+  logCoins({ uid, source: 'shop', amount: -item.price, stake: item.price, detail: item.name });
 }
 
 /** Sell an owned unique tag back to the shop for a flat fee, releasing the

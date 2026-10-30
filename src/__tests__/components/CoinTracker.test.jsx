@@ -10,15 +10,38 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ lines: [], users: [], pruned: 0, actions: [] }));
+const h = vi.hoisted(() => ({
+  lines: [], users: [], pruned: 0, actions: [],
+  /**
+   * THE AUDIT'S OWN READ, which is a different thing from the feed and has to
+   * be stubbed separately — that separation is the fix. The audit used to be
+   * handed `lines` (the 400-line live feed) while computing "baseline plus
+   * every line since", so any baseline older than that window produced a gap
+   * the size of what it could not see, next to a Fix button that sets the
+   * balance to the figure it had just got wrong.
+   *
+   * `audited` is what fetchLinesSince returns, and `coverFrom` is how far back
+   * it got. Separate from `lines` on purpose: a test can now hand the feed one
+   * thing and the audit another, which is the only way to tell the two apart.
+   */
+  audited: [], coverFrom: 0, complete: true,
+}));
 
-vi.mock('../../utils/economy/coinLog', async (importOriginal) => {
+vi.mock('../../utils/economy/coinAudit', async (importOriginal) => {
   // The real arithmetic, a stubbed transport — the point is that the screen's
   // numbers come from summarize()/moneyFlow()/reconcile() and not from a
   // second copy of the same sums written inline in the JSX.
   const real = await importOriginal();
-  return { ...real, listenCoinLog: (cb) => { cb(h.lines); return () => {}; }, pruneCoinLog: async () => h.pruned };
+  return {
+    ...real,
+    listenCoinLog: (cb) => { cb(h.lines); return () => {}; },
+    pruneCoinLog: async () => h.pruned,
+    fetchLinesSince: async () => ({
+      lines: h.audited, coverFrom: h.coverFrom, complete: h.complete,
+    }),
+  };
 });
+
 vi.mock('../../utils/economy/coins', () => ({
   adminListUsers: async () => h.users,
   setAuditBaseline: async (uid) => { h.actions.push(['baseline', uid]); },
@@ -26,7 +49,7 @@ vi.mock('../../utils/economy/coins', () => ({
 }));
 
 const { default: CoinTracker } = await import('../../components/CoinTracker');
-const { normalizeLine } = await import('../../utils/economy/coinLog');
+const { normalizeLine } = await import('../../utils/economy/coinAudit');
 const { gambDayNumber } = await import('../../utils/economy/gamblingLedger');
 
 let n = 0;
@@ -37,6 +60,7 @@ const line = (over = {}) => normalizeLine(`l${n++}`, {
 
 beforeEach(() => {
   h.lines = []; h.users = []; h.pruned = 0; h.actions = [];
+  h.audited = []; h.coverFrom = 0; h.complete = true;
   // The Fix and Baseline buttons confirm first; auto-accept so the test drives
   // the action rather than the dialog.
   window.confirm = () => true;
@@ -218,6 +242,87 @@ describe('the balance audit', () => {
     render(<CoinTracker />);
     fireEvent.click(screen.getByText('Audit every balance'));
     await waitFor(() => expect(body()).toMatch(/not proof/i));
+  });
+
+  /**
+   * ── IT MUST NOT ADD UP THE FEED ───────────────────────────────────────────
+   *
+   * The audit was handed the same 400-line array the Feed tab renders. Its sum
+   * is "baseline plus every line since", so every line older than that window
+   * was missing from it and the player showed a gap the size of the shortfall
+   * — with a Fix button beside it that sets a balance to the figure the audit
+   * had just got wrong. That is not a tool reporting coins missing; it is the
+   * thing that makes them missing, and it cannot be undone from the page.
+   */
+  describe('and the lines it adds up', () => {
+    it('COME FROM ITS OWN READ, NOT THE FEED', async () => {
+      /**
+       * The feed holds nothing; the audit's read holds the 4,000 this player
+       * actually earned. A build that summed the feed reports a −4,000 gap and
+       * offers to take 4,000 coins off somebody who earned them.
+       *
+       * Sabotage: pass `all` to auditBalances instead of the fetched lines and
+       * this fails.
+       */
+      h.lines = [];
+      h.users = [player({ coins: 5000 })];
+      // Dated AFTER the baseline, because a line from before it is already
+      // inside the baseline and counting it again would invent a gap.
+      h.audited = [line({
+        uid: 'u1', source: 'golf', amount: 4000, stake: 0, at: at(Date.now() - 60000),
+      })];
+      render(<CoinTracker />);
+      fireEvent.click(screen.getByText('Audit every balance'));
+      await waitFor(() => expect(body()).toMatch(/matches its ledger/i));
+      expect(body(), 'it offered to move coins it had mis-counted')
+        .not.toContain('Fix');
+    });
+
+    it('WILL NOT JUDGE A BASELINE OLDER THAN THE READ REACHED', async () => {
+      /**
+       * The read got back to an hour ago; this baseline is a week old. Every
+       * line in between is missing, so there is no honest expected balance —
+       * and the only safe answer for a tool whose action is irreversible is to
+       * say it cannot tell.
+       *
+       * Sabotage: drop the `coverFrom` guard from auditBalances and this
+       * player is reported with a gap and a Fix button.
+       */
+      h.users = [player({ coins: 900000, auditAt: at(Date.now() - 7 * 24 * hour) })];
+      h.coverFrom = Date.now() - hour;
+      render(<CoinTracker />);
+      fireEvent.click(screen.getByText('Audit every balance'));
+      await waitFor(() => expect(body()).toMatch(/before the log reaches/i));
+      expect(screen.queryByText('Fix'), 'it offered to correct a balance it could not compute')
+        .toBeNull();
+      expect(body(), 'no gap should be shown for a reading it does not have')
+        .not.toContain('+899,000');
+      // And the way out is offered, so the row is not a dead end.
+      fireEvent.click(screen.getByText('Re-baseline'));
+      await waitFor(() => expect(h.actions).toContainEqual(['baseline', 'u1']));
+    });
+
+    it('still audits a baseline the read DID reach', async () => {
+      // The control: the guard must not swallow the finding it exists to keep
+      // honest. Same shape as above with a baseline inside the covered range.
+      h.users = [player({ coins: 900000, auditAt: at(Date.now() - hour) })];
+      h.coverFrom = Date.now() - 2 * hour;
+      render(<CoinTracker />);
+      fireEvent.click(screen.getByText('Audit every balance'));
+      await waitFor(() => expect(screen.getByText('Fix')).toBeTruthy());
+      expect(body()).toContain('+899,000');
+    });
+
+    it('says so when the log is longer than it can read', async () => {
+      // An admin has to know the difference between "everything adds up" and
+      // "I could not see all of it".
+      h.complete = false;
+      h.coverFrom = Date.now() - hour;
+      h.users = [player()];
+      render(<CoinTracker />);
+      fireEvent.click(screen.getByText('Audit every balance'));
+      await waitFor(() => expect(body()).toMatch(/longer than this audit reads/i));
+    });
   });
 });
 

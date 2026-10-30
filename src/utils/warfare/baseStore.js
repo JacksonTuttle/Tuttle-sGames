@@ -158,12 +158,32 @@ export async function placeStored(uid, base, storeIndex, x, y) {
 /**
  * Buy a building, or a level on one you have.
  *
- * The coin debit and the layout are two writes and rules cannot bind them —
- * the same wall everything else in this app is built around. Which way round
- * they go is therefore a decision, and it goes COINS FIRST on purpose: a
- * failure between the two should leave a player out of pocket with no
- * building rather than holding a building they never paid for. The first is a
- * complaint an admin can fix; the second is a duplication bug that spreads.
+ * ── ONE BATCH, AND THE OLD COMMENT HERE WAS WRONG ───────────────────────────
+ *
+ * This used to be two separate writes under a note saying "rules cannot bind
+ * them ... which way round they go is therefore a decision, and it goes COINS
+ * FIRST on purpose: a failure between the two should leave a player out of
+ * pocket with no building rather than holding a building they never paid for."
+ *
+ * Both halves of that were wrong.
+ *
+ * THE PREMISE IS WRONG. Rules do not have to bind two writes for the two to be
+ * atomic — a Firestore batch either lands entirely or not at all, and each
+ * document in it is still validated on its own terms. `users/{uid}` and
+ * `bases/{uid}` are two documents, which is exactly what a batch is for. The
+ * turtle's own upgrade path figured this out and says so (turtle.js,
+ * `upgradeTrack`); Warfare and the Tiger were simply never carried across.
+ *
+ * AND THE TRADE-OFF IS BACKWARDS. "Out of pocket with no building" is not the
+ * safe side of a purchase, it is the whole complaint: "at times people say
+ * that they pay for things and they don't get it — some of their coins go
+ * missing." Paying and then failing is losing what you had and buying nothing
+ * with it, and on a phone on a bad connection the second write is the one that
+ * fails. It was called "a complaint an admin can fix", which assumed the admin
+ * could see it; the coin log showed the debit and nothing else, so what it
+ * looked like from the tracker was coins vanishing.
+ *
+ * So: one batch. There is no "between them" left to lose anything in.
  */
 export async function buildOrUpgrade(uid, base, coins, type, at) {
   if (isGuest()) throw new Error('Create an account to build a base');
@@ -197,12 +217,17 @@ export async function buildOrUpgrade(uid, base, coins, type, at) {
     next = [...layout, { type, x: at.x, y: at.y, level: 1 }];
   }
 
-  await updateDoc(doc(db, 'users', uid), {
+  const write = writeBatch(db);
+  write.update(doc(db, 'users', uid), {
     coins: increment(-cost),
     twUpgradeAt: serverTimestamp(),
   });
+  write.update(ref(uid), { layout: next });
+  await write.commit();
+  // AFTER the commit, like every other line in this app: the log records coins
+  // that MOVED, and a line for a purchase that was refused makes the tracker's
+  // balance audit report a gap with nobody at fault.
   logCoins({ uid, source: 'turtleWarfare', amount: -cost, detail: `Built ${type}` });
-  await updateDoc(ref(uid), { layout: next });
   return next;
 }
 
@@ -226,9 +251,14 @@ export async function buildOrUpgrade(uid, base, coins, type, at) {
  * sweep somewhere consistent — everything charged for is on the board, and
  * everything not charged for simply did not happen.
  *
- * Within a batch the order is still coins first, for the same reason it is
- * everywhere else in this file: out of pocket with no building is a complaint
- * an admin can fix, and a building nobody paid for is a bug that spreads.
+ * Each chunk is now ONE ATOMIC WRITE rather than a debit followed by a layout
+ * write, which is the fix described on buildOrUpgrade. The old note here said
+ * "within a batch the order is still coins first ... out of pocket with no
+ * building is a complaint an admin can fix" — and this is the path where that
+ * was worst, because a sweep is a LOOP of those pairs, so every chunk was
+ * another chance to charge for levels that never landed. A sweep still stops
+ * somewhere consistent if a chunk fails; the difference is that the chunk that
+ * failed now costs nothing instead of costing everything.
  *
  * Returns how many levels actually landed, which is what the screen says out
  * loud — a sweep that stopped early must not report the number it set out to
@@ -250,16 +280,19 @@ export async function upgradeAll(uid, base, coins, type) {
   let done = 0;
   let spent = 0;
   for (const batch of bulkUpgradeBatches(layout, plan.indices)) {
-    await updateDoc(doc(db, 'users', uid), {
+    const nextLayout = applyBulkUpgrade(layout, batch.indices);
+    const write = writeBatch(db);
+    write.update(doc(db, 'users', uid), {
       coins: increment(-batch.cost),
       twUpgradeAt: serverTimestamp(),
     });
+    write.update(ref(uid), { layout: nextLayout });
+    await write.commit();
+    layout = nextLayout;
     logCoins({
       uid, source: 'turtleWarfare', amount: -batch.cost,
       detail: `${batch.indices.length} × ${type} upgraded`,
     });
-    layout = applyBulkUpgrade(layout, batch.indices);
-    await updateDoc(ref(uid), { layout });
     done += batch.indices.length;
     spent += batch.cost;
   }
@@ -269,10 +302,9 @@ export async function upgradeAll(uid, base, coins, type) {
 /**
  * Buy a troop level, or a camp level.
  *
- * Same two-write shape and the same ordering argument as buildOrUpgrade: coins
- * first, so a failure between them leaves somebody out of pocket with no
- * upgrade rather than holding one they never paid for. The first is a complaint
- * an admin can fix; the second is a duplication bug that spreads.
+ * One atomic batch each, for the reason spelled out on buildOrUpgrade: these
+ * were two writes with the coins leaving first, which meant a failure between
+ * them charged for an upgrade that never arrived.
  *
  * NEITHER OF THESE CAN RAISE A PAYOUT, which is why they need nothing from the
  * rules beyond the debit clause that already exists. Loot is the defender's
@@ -288,12 +320,14 @@ export async function upgradeTroop(uid, base, coins, troopId) {
   if (cost === null) throw new Error('Already at the top');
   if (coins < cost) throw new Error(`Needs ${cost.toLocaleString()} coins`);
   const next = troopLevel(base?.troops, troopId) + 1;
-  await updateDoc(doc(db, 'users', uid), {
+  const write = writeBatch(db);
+  write.update(doc(db, 'users', uid), {
     coins: increment(-cost),
     twUpgradeAt: serverTimestamp(),
   });
+  write.update(ref(uid), { troops: { ...(base?.troops || {}), [troopId]: next } });
+  await write.commit();
   logCoins({ uid, source: 'turtleWarfare', amount: -cost, detail: `${troopId} to level ${next}` });
-  await updateDoc(ref(uid), { troops: { ...(base?.troops || {}), [troopId]: next } });
   return next;
 }
 
@@ -305,12 +339,14 @@ export async function upgradeCamp(uid, base, coins) {
   if (cost === null) throw new Error('Already at the top');
   if (coins < cost) throw new Error(`Needs ${cost.toLocaleString()} coins`);
   const next = campLevel(base) + 1;
-  await updateDoc(doc(db, 'users', uid), {
+  const write = writeBatch(db);
+  write.update(doc(db, 'users', uid), {
     coins: increment(-cost),
     twUpgradeAt: serverTimestamp(),
   });
+  write.update(ref(uid), { camp: next });
+  await write.commit();
   logCoins({ uid, source: 'turtleWarfare', amount: -cost, detail: `Camp to level ${next}` });
-  await updateDoc(ref(uid), { camp: next });
   return next;
 }
 

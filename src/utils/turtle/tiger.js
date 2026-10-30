@@ -62,7 +62,7 @@
  * what an active half should be.
  */
 import {
-  doc, getDoc, updateDoc, serverTimestamp, increment,
+  doc, getDoc, updateDoc, writeBatch, serverTimestamp, increment,
 } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { isGuest } from '../social/guest';
@@ -524,9 +524,21 @@ export async function claimCoins(uid, tiger, amount, user, kills = 0) {
   return pay;
 }
 
-/** Buy the next rank on a track. Coins first, for the same reason the turtle
- *  does it that way: a failure between the two writes must never hand out
- *  something nobody paid for. */
+/**
+ * Buy the next rank on a track.
+ *
+ * ONE BATCH. This was two writes with the coins leaving first, under a note
+ * saying it was "the same reason the turtle does it that way" — which had
+ * stopped being true: the turtle's own upgrade was moved into a batch with the
+ * argument written out next to it, and this copy of the old shape was left
+ * behind. See `upgradeTrack` in turtle.js and `buildOrUpgrade` in
+ * warfare/baseStore.js, which had the same bug on four more paths.
+ *
+ * What it cost: "at times people say that they pay for things and they don't
+ * get it — some of their coins go missing." A phone that loses the second
+ * write has paid for a rank it does not hold, and the coin log shows the
+ * debit and nothing else.
+ */
 export async function upgradeTrack(uid, tiger, trackId) {
   const rank = clampRank(tiger?.[trackField(trackId)]);
   const cost = upgradeCost(rank);
@@ -535,11 +547,13 @@ export async function upgradeTrack(uid, tiger, trackId) {
   const coins = snap.exists() && typeof snap.data().coins === 'number' ? snap.data().coins : 0;
   if (coins < cost) throw new Error('Not enough coins');
 
-  await updateDoc(doc(db, 'users', uid), {
+  const write = writeBatch(db);
+  write.update(doc(db, 'users', uid), {
     coins: increment(-cost),
     tgUpgradeAt: serverTimestamp(),
   });
-  await updateDoc(tigerRef(uid), { [trackField(trackId)]: rank + 1 });
+  write.update(tigerRef(uid), { [trackField(trackId)]: rank + 1 });
+  await write.commit();
   logCoins({
     uid, source: 'tigerUpgrade', amount: -cost, stake: cost,
     detail: `${TRACKS.find(t => t.id === trackId)?.name} to rank ${rank + 1}`,

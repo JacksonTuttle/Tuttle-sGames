@@ -25,10 +25,13 @@
  * certain than it is, is worse than no tool.
  */
 import { useEffect, useMemo, useState } from 'react';
+// Every one of these is READING the log, which is this screen's and nobody
+// else's — so they live beside each other in coinAudit rather than in the
+// module the home screen has to download to write a line. See its header.
 import {
   COIN_SOURCES, LEDGER_SOURCES, listenCoinLog, summarize, groupBy, moneyFlow,
-  reconcile, auditBalances, pruneCoinLog, sourceLabel,
-} from '../utils/economy/coinLog';
+  reconcile, auditBalances, pruneCoinLog, sourceLabel, fetchLinesSince,
+} from '../utils/economy/coinAudit';
 import { adminListUsers, setAuditBaseline, correctPlayerCoins } from '../utils/economy/coins';
 import LoadingDots from './LoadingDots';
 import './CoinTracker.css';
@@ -112,18 +115,44 @@ export default function CoinTracker() {
 
   /**
    * The balance audit: what every player's coins should be, against what they
-   * are. Runs against ALL loaded lines rather than the filtered ones — a
-   * filter is a way of reading the feed, and it must not quietly narrow an
-   * integrity check into agreeing with itself.
+   * are.
+   *
+   * IT READS ITS OWN LINES, and that is the whole correctness of this button.
+   * It used to be handed `all` — the 400-line live Feed — while computing
+   * "baseline plus every line since". Any baseline older than those 400 lines
+   * (four hundred lines is one busy evening here) meant the sum was missing
+   * everything before the window, so nearly every active player showed a gap
+   * the size of what the audit could not see. Fix, on the row beside it, sets
+   * a balance to what the ledger says. On a false gap that does not report
+   * coins missing — it is what makes them missing.
+   *
+   * So: find the oldest baseline, read back to it, and hand auditBalances how
+   * far the read actually got. A baseline it could not reach is reported
+   * `stale` with no gap and no Fix.
    */
   const runAudit = async () => {
     setAuditing(true);
     setNote('');
     try {
-      setAudit(auditBalances(await adminListUsers(200, 'coins'), all));
+      const users = await adminListUsers(200, 'coins');
+      const stamps = users
+        .map(u => (u.auditAt?.toMillis ? u.auditAt.toMillis() : Number(u.auditAt) || 0))
+        .filter(Boolean);
+      // NO BASELINES AT ALL MEANS NOTHING TO READ. Every row comes back
+      // unaudited whatever the lines say, so reading them would be a page of
+      // round trips to add nothing up — and asking for "since now" would need
+      // a clock, which this cannot reach for during a render path.
+      const { lines: since, coverFrom, complete } = stamps.length
+        ? await fetchLinesSince(Math.min(...stamps))
+        : { lines: [], coverFrom: null, complete: true };
+      setAudit(auditBalances(users, since, { coverFrom }));
+      if (!complete) {
+        setNote('The log is longer than this audit reads in one go. Players baselined '
+          + 'before the part it could reach are shown as out of range rather than guessed at.');
+      }
     } catch (e) {
       setAudit([]);
-      setNote(`Couldn't read the players${e?.code ? ` (${e.code})` : ''}.`);
+      setNote(`Couldn't read the ledger${e?.code ? ` (${e.code})` : ''}.`);
     }
     setAuditing(false);
   };
@@ -386,7 +415,11 @@ export default function CoinTracker() {
               <div key={r.uid} className="ct-row ct-row5">
                 <span className="ct-name">
                   {r.name}
-                  <em>{r.audited ? `${r.lines} lines since baseline` : 'never baselined'}</em>
+                  <em>
+                    {r.audited ? `${r.lines} lines since baseline`
+                      : r.stale ? 'baselined before the log reaches'
+                      : 'never baselined'}
+                  </em>
                 </span>
                 <span className="ct-num">{coins(r.actual)}</span>
                 <span className="ct-num">{r.audited ? coins(r.expected) : '—'}</span>
@@ -401,7 +434,7 @@ export default function CoinTracker() {
                 ) : (
                   <button className="admin-status-btn ct-fix" disabled={busyUid === r.uid}
                     onClick={() => startAudit(r.uid, r.name)}>
-                    {busyUid === r.uid ? '…' : 'Baseline'}
+                    {busyUid === r.uid ? '…' : r.stale ? 'Re-baseline' : 'Baseline'}
                   </button>
                 )}
               </div>
@@ -410,8 +443,12 @@ export default function CoinTracker() {
               &ldquo;Never baselined&rdquo; is not a finding. Balances predate this ledger,
               so a player is only checked from the moment a baseline is taken — reporting
               them before that would flag everybody with the size of their whole history.
-              Fix sets the balance to what the ledger says, retakes the baseline, and
-              logs itself as a Ledger Correction.
+              &ldquo;Baselined before the log reaches&rdquo; is not a finding either: their
+              baseline is older than the lines this read could get back to, so there is no
+              honest total to compare and the audit says so instead of inventing one.
+              Re-baseline them and they are checked from today. Fix sets the balance to
+              what the ledger says, retakes the baseline, and logs itself as a Ledger
+              Correction — so it is only ever offered on a row the lines actually cover.
             </div>
           </>
         ))}

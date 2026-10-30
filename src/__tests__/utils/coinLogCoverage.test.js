@@ -205,7 +205,21 @@ describe('every coin write is accounted for', () => {
   });
 });
 
-const CONSTS = await import('../../utils/economy/coinLog');
+/**
+ * BOTH MODULES, because the vocabulary is split across them and the scan below
+ * resolves a source passed as a CONSTANT by looking it up here.
+ *
+ * The table and everything that reads the log moved to coinAudit — coinLog is
+ * the write path and the home screen downloads it, so it carries only what
+ * writing a line needs (see coinAudit.js's header). `AUDIT_SOURCE` stayed
+ * behind with the writers, because coins.js passes it when an admin corrects a
+ * balance. Reading only one of the two files made `audit` look like a source
+ * described and never logged.
+ */
+const CONSTS = {
+  ...(await import('../../utils/economy/coinLog')),
+  ...(await import('../../utils/economy/coinAudit')),
+};
 const { COIN_SOURCES } = CONSTS;
 
 describe('every logged source is one the tracker knows', () => {
