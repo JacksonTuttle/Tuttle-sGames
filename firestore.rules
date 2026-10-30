@@ -375,26 +375,16 @@ service cloud.firestore {
     }
 
     // -- users/{uid} UPDATE VALIDATORS ----
-    // NOTE ON COST: every function below used to open with its own
-    // `after.diff(before).affectedKeys().hasOnly([...])` guard, AND every one
-    // of them lived behind its own separate top-level `allow update`
-    // statement. Firestore evaluates `allow` statements in order until one
-    // returns true, and - critically - `diff()`/`affectedKeys()` are not
-    // free: with ~18 separate statements each re-running that computation
-    // from scratch, a write that only matches a clause near the bottom of
-    // the list (e.g. a shop purchase) had to pay for every earlier clause's
-    // full diff+guard first. As more games/features were added over time,
-    // that cumulative cost quietly crossed Firestore's hard 1000-expression-
-    // per-request budget, and EVERY write to ANY user doc started failing
-    // with permission-denied - including the admin bypass at the very
-    // bottom, which never got a chance to evaluate.
     //
-    // Fix: `affected` (the changed top-level field-name set) is computed
-    // ONCE in isValidUsersSelfUpdate() below and threaded into each
-    // validator as a parameter, instead of every function re-deriving it.
-    // The individual functions below assume their `affected` matches their
-    // own field set already - that's enforced by the caller, not repeated
-    // here.
+    // THE CONTRACT: `affected` (the changed top-level field-name set) is
+    // computed ONCE in isValidUsersSelfUpdate() below and threaded into each
+    // validator as a parameter. So a validator here assumes its `affected`
+    // already matches its own field set - that is the caller's guard and is
+    // deliberately not repeated. Do not add one back: the version where every
+    // function re-derived its own diff() is what crossed the 1000-expression
+    // budget and failed every write to every user document at once. The whole
+    // account is in docs/firestore-rules-notes.md, "the order of the
+    // dispatcher is the 1000-expression budget".
 
     // Exactly one item left the inventory, and it was a unique tag. Uses
     // removeAll rather than enumerating every tag id in an OR-chain, so
@@ -2227,18 +2217,15 @@ service cloud.firestore {
       // a stranger satisfied the dmThreads precondition and forced an
       // unsolicited DM thread on them.
       //
-      // Both directions are constrained because only one of them is the
-      // dangerous one and neither is safe alone: what goes IN may only be you,
-      // and what comes OUT may only be you. A write that touches anybody
-      // else's membership is not a friendship, it is an edit of somebody
-      // else's social graph.
       // YOUR OWN LIST IS YOURS - befriending writes B into A's list and A into
       // B's, so the self-write half legitimately names somebody else and must
-      // stay open. It is only the write to SOMEBODY ELSE'S document that has
-      // to be narrowed, and there the delta may name nobody but the writer.
-      // Both directions of that delta, because only one is the dangerous one
-      // and neither is safe alone: what goes IN may only be you, and what
-      // comes OUT may only be you.
+      // stay open. It is only the write to SOMEBODY ELSE'S document that is
+      // narrowed, and there the delta may name nobody but the writer: a write
+      // that touches anybody else's membership is not a friendship, it is an
+      // edit of somebody else's social graph. BOTH directions of that delta,
+      // because only one of them is the dangerous one and neither is safe
+      // alone: what goes IN may only be you, and what comes OUT may only be
+      // you.
       allow update: if request.auth != null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friendUids'])
         && (request.auth.uid == uid
@@ -3461,6 +3448,30 @@ service cloud.firestore {
       allow delete: if isAdminEmail();
     }
 
+    // -- WHO HAS BEEN HUNTING THE EASTER EGG ----
+    //
+    // Admin-read, one row a player: the farthest of the three steps they have
+    // reached, when they last reached one, and how many times. `best` is the
+    // browser's word for it, which is only safe while NOTHING IS PAID ON IT.
+    // See docs/firestore-rules-notes.md, "the easter egg attempt log".
+    function eggAttemptMine(uid) {
+      let d = request.resource.data;
+      return request.auth != null && !isGuest() && uid == request.auth.uid
+        && d.keys().hasOnly(['best', 'tries', 'at'])
+        && d.best is int && d.best >= 1 && d.best <= 3
+        && d.at == request.time;
+    }
+
+    match /eggAttempts/{uid} {
+      allow read, delete: if isAdminEmail();
+      allow create: if eggAttemptMine(uid) && request.resource.data.tries == 1;
+      // `best` never falls, so the farthest stays the farthest. `tries` up by
+      // exactly one, so it counts runs and not writes.
+      allow update: if eggAttemptMine(uid)
+        && request.resource.data.best >= resource.data.best
+        && request.resource.data.tries == resource.data.tries + 1;
+    }
+
     match /coinLog/{lineId} {
       // Admin only. Everyone else's spending is nobody's business, and your
       // own tells you nothing you didn't just watch happen.
@@ -4116,14 +4127,13 @@ service cloud.firestore {
       }
     }
 
-    // -- SHOP - one-of-a-kind tag claims ----
-    // A tag doc can only ever be CREATED by claiming it for yourself - combined
-    // with the atomic purchase batch, exactly one player can ever own each tag
-    // at a time. The current owner may DELETE it (only their own claim) to
-    // resell it back to the shop, releasing it for the next buyer.
-    // -- A CLAIM ON A 1-OF-1 TAG ----
+    // -- SHOP - A CLAIM ON A 1-OF-1 TAG ----
     //
-    // The id IS the tag, so the claim doc is what makes "one of one" true.
+    // The id IS the tag, so the claim doc is what makes "one of one" true: it
+    // can only be CREATED by naming yourself the owner, which with the atomic
+    // purchase batch means exactly one player holds each tag at a time, and
+    // only that owner may DELETE their own claim to resell it back to the shop
+    // and release it for the next buyer.
     //
     // IT USED TO COST NOTHING. Create checked only that you named yourself as
     // the owner - never that you had bought the thing - so sixteen writes and

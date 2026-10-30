@@ -387,14 +387,15 @@ export const rollSlotsJackpot = onCall(
 );
 
 /**
- * claimEasterEgg — the billion-coin easter egg, paid once per account.
+ * claimEasterEgg — the ten-billion-coin easter egg, paid once per account.
  *
  * ── WHY THE SERVER OWNS THIS ────────────────────────────────────────────────
  *
  * Eighteen taps across three screens inside a minute (see
- * src/utils/easterEgg.js) pay 1,000,000,000 coins. That is forty times the
- * grand jackpot and a thousand times the daily gambling cap — the largest
- * payout in the game by a wide margin.
+ * src/utils/easterEgg.js) pay 10,000,000,000 coins. That is four hundred times
+ * the grand jackpot and ten thousand times the daily gambling cap — not merely
+ * the largest payout in the game but an order of magnitude past anything else
+ * that can be won.
  *
  * The taps are not the security and were never going to be: they are in the
  * bundle, which is on every phone. What bounds it is ONCE PER ACCOUNT, and a
@@ -414,7 +415,7 @@ export const rollSlotsJackpot = onCall(
  * Two taps landing in the same second cannot both be paid: Firestore aborts
  * and retries the loser, which then reads the stamp the winner wrote.
  */
-const EGG_PRIZE = 1000000000;
+const EGG_PRIZE = 10000000000;
 
 export const claimEasterEgg = onCall(
   { region: REGION },
@@ -423,7 +424,7 @@ export const claimEasterEgg = onCall(
     if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
 
     // Guests hold no balance — their documents carry no coins and the app
-    // refuses them every other faucet. Paying one a billion would create a
+    // refuses them every other faucet. Paying one ten billion would create a
     // balance on an account that is thrown away when the tab closes.
     if (request.auth.token?.firebase?.sign_in_provider === 'anonymous') {
       return { paid: false, reason: 'guest' };
@@ -452,7 +453,7 @@ export const claimEasterEgg = onCall(
       // It has to be written HERE: the client-side logger caps a line at ten
       // million, and so does the coinLog create rule, both to stop a forged
       // line wrecking the totals on the page they inform. This one is a
-      // hundred times that figure and the Admin SDK is not bound by either.
+      // thousand times that figure and the Admin SDK is not bound by either.
       tx.set(db.collection('coinLog').doc(), {
         uid,
         name: String(user.displayName || 'Someone').slice(0, 40),

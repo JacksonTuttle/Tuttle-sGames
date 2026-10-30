@@ -63,6 +63,25 @@ load-bearing for correctness: every branch carries its own `hasOnly()`
 guard and they are OR'd. It is entirely about which writes can still afford
 to reach their own branch under Firestore's 1000-expression budget.
 
+WHERE THE SHAPE OF THE DISPATCHER CAME FROM. There was no dispatcher at
+first. Every validator lived behind its own separate top-level `allow
+update` statement and opened with its own
+`after.diff(before).affectedKeys().hasOnly([...])` guard. Firestore
+evaluates `allow` statements in order until one returns true, and
+`diff()`/`affectedKeys()` are not free — so with ~18 statements each
+re-running that computation from scratch, a write that only matched a clause
+near the bottom (a shop purchase, say) paid for every earlier clause's full
+diff-and-guard first. As games were added the cumulative cost quietly
+crossed the 1000-expression budget, and every write to every user document
+started failing with permission-denied — including the admin bypass at the
+very bottom, which never got a chance to evaluate.
+
+The fix is the shape the file has now: `affected` is computed ONCE in
+`isValidUsersSelfUpdate()` and threaded into each validator as a parameter.
+Which is why a validator in there does NOT re-check that the write touches
+its own fields — the caller has already done it, and putting the guard back
+is putting the bug back. The rules file says so where the validators start.
+
 THE MARKET WRITE IS THE CANARY. It matches nothing above it, so it paid
 for the whole dispatcher before reaching its branch, and it is the first
 write refused every single time this budget is crossed - three times now,
@@ -761,3 +780,48 @@ And it keeps the posture the rest of this file is built on: the point of
 `AUDIT_SOURCE` existing at all is that *"an admin quietly moving somebody's
 coins is precisely what this page exists to surface, and it does not stop being
 that when the admin is doing it for a good reason."* Until now it could not.
+
+## the easter egg attempt log
+
+`eggAttempts/{uid}` is one row a player, readable only by an admin: the
+farthest of the three steps of the easter egg they have reached, when they
+last reached one, and how many times. It exists because the egg is otherwise
+completely silent — the only trace a run ever left was the payout on the
+eighteenth tap, so "has anybody even been trying?" had no answer at all.
+
+**`best` is the browser's word for it, and that is only safe because nothing
+is paid on it.** There is no server watching the taps; a player who wanted a
+row saying they reached step 3 could write one. What makes that merely
+pointless rather than dangerous is that the prize is bounded somewhere else
+entirely — `claimEasterEgg` reads `eggFoundAt` off the user document inside a
+transaction and never looks at this collection. A forged row buys a line in
+an admin's curiosity list and nothing else.
+
+That is a property to keep rather than an accident to rely on. **The day a
+payout, a leaderboard, a badge or a prize consults this collection, a forged
+row becomes money**, and the fix at that point is not a tighter rule here —
+no rule can referee eighteen taps — it is to move the decision to the server
+the way the grand jackpot and the egg itself both had to.
+
+What the rules *do* bound is the shape, so the log cannot be turned into
+storage or into a lie about somebody else:
+
+- The doc id is the writer's own uid, so nobody writes a row about anybody
+  else. Guests are refused (`!isGuest()`) — their accounts are thrown away
+  when the tab closes, and a log that fills with rows nobody can put a name
+  to is a log nobody reads.
+- Exactly three fields, `best` an integer 1..3, `at` the server's own
+  `request.time`. No free-form strings, so a row cannot carry a payload.
+- **No name is stored.** The admin panel looks the player up from
+  `users/{uid}`, which another player cannot write. Denormalising a name in
+  here would be the same hole room chat had, where a message could be posted
+  under somebody else's name and face.
+- `best` may never fall, so the farthest really is the farthest, across
+  sessions and devices.
+- `tries` must rise by exactly one per write, so the count is of
+  step-reaching runs rather than of writes. Without that it would be a
+  counter a player could spin.
+
+The writes come from `src/utils/eggAttemptLog.js` at a step boundary only —
+at most three a run, and none at all until five deliberate taps of one
+button, so an ordinary player who never goes near the egg never writes here.

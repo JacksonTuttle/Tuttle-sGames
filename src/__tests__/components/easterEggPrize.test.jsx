@@ -2,7 +2,7 @@
  * easterEggPrize.test.jsx — what the player is actually told.
  *
  * easterEgg.test.js proves the sequence and the bound. This renders the thing
- * at the end of it, because a billion coins landing with nothing on screen is
+ * at the end of it, because ten billion coins landing with nothing on screen is
  * indistinguishable from the egg not working — and this modal appears at most
  * once per account, so nobody will find it broken by accident.
  *
@@ -18,7 +18,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ answer: { paid: true, amount: 1000000000 }, throws: false, calls: 0, errors: [] }));
+const h = vi.hoisted(() => ({ answer: { paid: true, amount: 10000000000 }, throws: false, calls: 0, errors: [] }));
 
 vi.mock('../../utils/easterEggClaim', () => ({
   claimEasterEgg: async () => {
@@ -78,18 +78,18 @@ describe('finding it', () => {
     // Waited on the NUMBER, not on the heading: the heading is the same while
     // the claim is still in flight, so matching it would pass against a build
     // that never finished claiming.
-    await waitFor(() => expect(body()).toContain('1,000,000,000'));
+    await waitFor(() => expect(body()).toContain(EGG_PRIZE.toLocaleString()));
     expect(body()).toMatch(/Easter egg found/i);
     expect(h.calls, 'it did not actually claim anything').toBe(1);
   });
 
   it('asks the server exactly once', async () => {
-    // The claim is a billion coins. A double-send is harmless because the
+    // The claim is ten billion coins. A double-send is harmless because the
     // server refuses the second, but it would file an `already` against
     // somebody who had just found it, which reads as a bug.
     render(<EasterEggPrize />);
     findIt();
-    await waitFor(() => expect(body()).toContain('1,000,000,000'));
+    await waitFor(() => expect(body()).toContain(EGG_PRIZE.toLocaleString()));
     expect(h.calls).toBe(1);
   });
 
@@ -117,7 +117,7 @@ describe('the three answers that are not a payout', () => {
     render(<EasterEggPrize />);
     findIt();
     await waitFor(() => expect(body()).toMatch(/already found this one/i));
-    expect(body(), 'it showed a prize it did not pay').not.toContain('1,000,000,000');
+    expect(body(), 'it showed a prize it did not pay').not.toContain(EGG_PRIZE.toLocaleString());
     expect(h.errors, 'a repeat find filed a crash report').toHaveLength(0);
   });
 
@@ -141,7 +141,7 @@ describe('the three answers that are not a payout', () => {
     await waitFor(() => expect(body()).toMatch(/couldn.t be fetched/i));
     expect(body()).toMatch(/Nothing was used up/i);
     // And it is worth a line: this is the only trace there would be.
-    expect(h.errors, 'a failed billion-coin claim left no trace').toHaveLength(1);
+    expect(h.errors, 'a failed ten-billion-coin claim left no trace').toHaveLength(1);
     expect(h.errors[0].where).toBe('easter-egg');
     expect(h.errors[0].where.length, 'errorLog truncates `where` at 16')
       .toBeLessThanOrEqual(16);

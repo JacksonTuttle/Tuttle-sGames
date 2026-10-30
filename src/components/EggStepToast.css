@@ -16,8 +16,26 @@
 .egg-toast {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
+  /*
+   * CENTRED WITH `left: 0; right: 0; margin: auto`, AND NOT WITH
+   * `left: 50%; transform: translateX(-50%)`, WHICH IS WHAT IT WAS.
+   *
+   * That version centres correctly and still gets the width wrong, which is
+   * why it survived a screenshot. A fixed box with `left: 50%` and no `right`
+   * has HALF THE VIEWPORT to shrink-to-fit into — 195px on a 390px phone — so
+   * `max-width: 330px` never bound anything and the second line wrapped early.
+   * The transform then painted the too-narrow card in the middle, so it looked
+   * deliberate.
+   *
+   * It was measured at 260px wide in a harness window that happens to be 520,
+   * which is exactly half of 520 and was the tell. Pinning both edges gives
+   * the card the whole width to choose from, and `width: fit-content` keeps it
+   * hugging the text rather than stretching to the gutters.
+   */
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
   z-index: 280;
   /* NEVER TAKES A TAP. See the header. */
   pointer-events: none;
@@ -61,9 +79,11 @@
   margin-top: 1px;
 }
 
+/* No translateX here any more: the centring is margin-auto, so a transform
+   that also moved it sideways would undo it. */
 @keyframes egg-toast-in {
-  from { opacity: 0; transform: translateX(-50%) translateY(-10px); }
-  to { opacity: 1; transform: translateX(-50%); }
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: none; }
 }
 
 /* It is a nudge, not an event. Nothing is lost by it simply being there. */

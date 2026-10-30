@@ -10,8 +10,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, act } from '@testing-library/react';
-import EggStepToast from '../../components/EggStepToast';
-import { noteEggStep, __resetEggProgress, EGG_TOAST_MS } from '../../utils/easterEgg';
+
+// The toast also starts the admin attempt log, which is Firestore's business
+// and not this file's — eggAttemptLog.test.js owns it.
+vi.mock('../../utils/eggAttemptLog', () => ({ startEggAttemptLog: () => {} }));
+
+const { default: EggStepToast } = await import('../../components/EggStepToast');
+const { noteEggStep, __resetEggProgress, EGG_TOAST_MS } = await import('../../utils/easterEgg');
 
 const body = () => document.body.textContent;
 const toast = () => document.querySelector('.egg-toast');
@@ -65,6 +70,49 @@ describe('when a step lands', () => {
     expect(body(), 'both steps say the same thing').not.toBe(first);
   });
 
+  it('POINTS AT FRIENDS AFTER STEP ONE, without naming the tab', () => {
+    /**
+     * What was asked for: a hint, "like 'tell your friends about it' (so the
+     * hint is that they have to go the friends list area)".
+     *
+     * The screen, not the control. "Tell your friends" sends them to Friends
+     * and leaves the four tabs to be worked out, which is the part that keeps
+     * it a hunt. Sabotage: put the old "you have a minute" line back and this
+     * fails with nothing else in the file noticing.
+     */
+    render(<EggStepToast />);
+    stepOne();
+    expect(body(), 'step one no longer hints at the Friends screen')
+      .toMatch(/friends/i);
+    expect(body(), 'the hint gives away which tab to tap')
+      .not.toMatch(/\b(add|stats|requests)\b/i);
+  });
+
+  it('POINTS AT THE SHOP AFTER STEP TWO, without naming the control', () => {
+    // "The second hint should be something like 'what would you buy?' So the
+    // hint is that they have to go to the shop."
+    render(<EggStepToast />);
+    stepOne();
+    stepTwo();
+    expect(body(), 'step two no longer hints at the Shop').toMatch(/buy/i);
+    expect(body(), 'the hint gives away which control to tap')
+      .not.toMatch(/\b(balance|expand|collapse|inventory)\b/i);
+  });
+
+  it('and neither hint says the word "easter" or "egg"', () => {
+    // The first one fires on five taps of a sound button, and some of those
+    // people were adjusting the volume. Telling them outright what they have
+    // walked into is the one thing an easter egg must not do.
+    render(<EggStepToast />);
+    stepOne();
+    const one = body();
+    stepTwo();
+    for (const text of [one, body()]) {
+      expect(text, 'the toast names the thing it is hinting at')
+        .not.toMatch(/easter|\begg\b/i);
+    }
+  });
+
   it('GOES BY ITSELF, with nothing to dismiss', () => {
     // There is no button on it on purpose: they are mid-sequence and on a
     // clock, and anything asking to be tapped is a tap spent on the toast.
@@ -105,6 +153,35 @@ describe('what it must never do', () => {
     const rule = css.match(/\.egg-toast\s*\{[^}]*\}/)[0];
     expect(rule, 'the toast can swallow a tap on the screen underneath it')
       .toMatch(/pointer-events:\s*none/);
+  });
+
+  it('IS NOT CENTRED IN A WAY THAT HALVES ITS OWN WIDTH', () => {
+    /**
+     * THE BUG THIS EXISTS FOR, found by measuring and not by looking.
+     *
+     * It used to be `left: 50%; transform: translateX(-50%)`. That centres
+     * correctly — and a fixed box with `left` set and no `right` shrink-fits
+     * into HALF the viewport, 195px on a 390px phone, so `max-width: 330px`
+     * never bound anything. The second line wrapped early and the transform
+     * painted the too-narrow card neatly in the middle, so it looked
+     * deliberate in every screenshot taken of it.
+     *
+     * Pinning both edges gives it the whole width to choose from. Asserted off
+     * the stylesheet because jsdom computes no layout and would report the
+     * same box either way; the real measurement is 263x53 centred at 390px,
+     * one line each, against a true 390px containing block.
+     */
+    // COMMENTS STRIPPED FIRST. The rule's own comment names the shape it is
+    // warning about, so a test reading the raw text fails on the warning —
+    // which would be fixed by deleting the warning.
+    const css = readFileSync('src/components/EggStepToast.css', 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = css.match(/\.egg-toast\s*\{[^}]*\}/)[0];
+    expect(rule, 'the toast is centred off left:50% again, which caps it at half the screen')
+      .not.toMatch(/left:\s*50%/);
+    expect(rule, 'the toast no longer pins both edges, so it cannot use its max-width')
+      .toMatch(/left:\s*0/);
+    expect(rule).toMatch(/right:\s*0/);
   });
 
   it('does not break the screen when a step lands after it unmounts', () => {

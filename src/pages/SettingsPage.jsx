@@ -23,6 +23,7 @@ import {
   listenPendingCustomTags, approveCustomTag, denyCustomTag, CUSTOM_TAG_PRICE,
 } from "../utils/economy/customTag";
 import CoinTracker from "../components/CoinTracker";
+import EggAttemptLog from "../components/EggAttemptLog";
 import EggRunReadout from "../components/EggRunReadout";
 import ErrorLog from "../components/ErrorLog";
 import OnlineNow from "../components/OnlineNow";
@@ -225,11 +226,11 @@ export default function SettingsPage() {
   };
 
   /**
-   * Let somebody find the billion-coin easter egg again.
+   * Let somebody find the ten-billion-coin easter egg again.
    *
    * `eggFoundAt` is the ENTIRE bound on that payout — the claimEasterEgg
    * function reads it in a transaction and refuses a second claim — so this
-   * button is worth another billion coins to whoever does the taps next. The
+   * button is worth another ten billion coins to whoever does the taps next. The
    * confirmation says so in those words rather than asking "are you sure":
    * every other Reset on this row costs somebody something, and this one is
    * the only one that hands out more than every other faucet in the game put
@@ -540,6 +541,7 @@ export default function SettingsPage() {
         {admin && <OnlineNow />}
         {admin && <ErrorLog />}
         {admin && <EggRunReadout />}
+        {admin && <EggAttemptLog />}
         {admin && <CoinTracker />}
 
         {admin && (

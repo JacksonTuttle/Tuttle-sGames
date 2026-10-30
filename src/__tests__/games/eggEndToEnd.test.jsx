@@ -82,7 +82,8 @@ vi.mock('firebase/firestore', () => ({
 const { default: RouletteGame } = await import('../../pages/games/roulette/RouletteGame');
 const { default: ShopPage } = await import('../../pages/ShopPage');
 const { default: FriendsPage } = await import('../../pages/FriendsPage');
-const { __resetEggProgress, eggProgress, EGG_SEQUENCE, noteEggStep } = await import('../../utils/easterEgg');
+const { __resetEggProgress, eggProgress, EGG_SEQUENCE, noteEggStep, EGG_PRIZE } =
+  await import('../../utils/easterEgg');
 
 const paint = (ui) => render(<MemoryRouter>{ui}</MemoryRouter>);
 const tap = (el) => act(() => { fireEvent.click(el); });
@@ -224,7 +225,10 @@ describe('step three, on the real Shop screen', () => {
     tap(screen.getByText('Collapse all'));
     await act(async () => { await Promise.resolve(); });
     expect(document.body.textContent).toMatch(/Easter egg found/i);
-    expect(document.body.textContent).toContain('1,000,000,000');
+    // Read out of the constant, not typed. Three copies of the figure were
+    // typed into these files and all three went stale the hour the prize
+    // changed, which is the same way the rules tests' ceilings went stale.
+    expect(document.body.textContent).toContain(EGG_PRIZE.toLocaleString());
   });
 
   it('WORKS WITH SECTIONS ALREADY OPEN, which is how a real shopper arrives', async () => {

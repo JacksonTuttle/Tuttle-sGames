@@ -1,5 +1,5 @@
 /**
- * easterEgg.js — the billion-coin easter egg, and the taps that find it.
+ * easterEgg.js — the ten-billion-coin easter egg, and the taps that find it.
  *
  * ── WHAT IT IS ──────────────────────────────────────────────────────────────
  *
@@ -10,13 +10,14 @@
  *   3. Shop     — the coin balance five times, Expand all, Inventory,
  *                 Collapse all
  *
- * Find it and the account is paid 1,000,000,000 coins, once. An admin can give
+ * Find it and the account is paid 10,000,000,000 coins, once. An admin can give
  * somebody the chance again from Settings.
  *
  * ── IT IS NOT A SECRET, IT IS A ONE-SHOT, AND THAT IS THE WHOLE SECURITY ────
  *
- * This is forty times the grand slots jackpot and a thousand times the daily
- * gambling cap — comfortably the largest payout in the game. The sequence
+ * This is four hundred times the grand slots jackpot and ten thousand times
+ * the daily gambling cap — not merely the largest payout in the game but an
+ * order of magnitude past anything else that can be won. The sequence
  * itself protects nothing: it is in the bundle, which is in every phone, and
  * anybody willing to read it can find the taps in a minute. Nothing here
  * pretends otherwise.
@@ -28,7 +29,7 @@
  * protectedUserFields() in firestore.rules, so no client write can set it,
  * clear it, or reach around it.
  *
- * So a forger gets what an honest player gets: the billion, once. The only
+ * So a forger gets what an honest player gets: the ten billion, once. The only
  * thing the taps really buy is that finding it feels like finding something.
  *
  * THIS IS THE SAME CALL THE GRAND JACKPOT MADE, for the same reason, written
@@ -52,7 +53,7 @@
 /** What finding it pays. The Cloud Function carries its own copy — rules and
  *  functions cannot import from src — and easterEgg.test.js reads the number
  *  back out of functions/index.js and fails the build if the two drift. */
-export const EGG_PRIZE = 1000000000;
+export const EGG_PRIZE = 10000000000;
 
 /** How long the whole sequence may take, from the first tap to the last. */
 export const EGG_WINDOW_MS = 60000;

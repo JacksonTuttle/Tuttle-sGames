@@ -444,10 +444,10 @@ export async function adminResetBonus(uid) {
 /**
  * Admin: let somebody find the easter egg again.
  *
- * `eggFoundAt` is the entire bound on a billion-coin payout — the
+ * `eggFoundAt` is the entire bound on a ten-billion-coin payout — the
  * claimEasterEgg function reads it in a transaction and refuses a second
- * claim — so clearing it hands out another billion to whoever does the taps
- * next. That is what was asked for and it is worth being plain about; the
+ * claim — so clearing it hands out another ten billion to whoever does the
+ * taps next. That is what was asked for and it is worth being plain about; the
  * button calling this says so, and confirms.
  *
  * DELETED RATHER THAN BLANKED. The function tests the field for truthiness,
@@ -458,7 +458,7 @@ export async function adminResetBonus(uid) {
  *
  * There is no coin line for this: no coins moved. The claim that follows logs
  * itself under `easterEgg`, from the server, and the Coin Tracker shows a
- * second billion against the same player — which is exactly the shape an
+ * second ten billion against the same player — which is exactly the shape an
  * admin reading that page should be made to look at twice.
  */
 export async function adminResetEasterEgg(uid) {

@@ -6396,9 +6396,9 @@ describe('the admin gate', () => {
 /**
  * ── THE EASTER EGG'S ONE-SHOT ───────────────────────────────────────────────
  *
- * Eighteen taps across three screens pay 1,000,000,000 coins — forty times the
- * grand jackpot, a thousand times the daily gambling cap, and the largest
- * payout in the game by a wide margin. The taps protect nothing: they are in
+ * Eighteen taps across three screens pay 10,000,000,000 coins — four hundred
+ * times the grand jackpot, ten thousand times the daily gambling cap, and an
+ * order of magnitude past anything else that can be won in the game. The taps protect nothing: they are in
  * the bundle, which is on every phone.
  *
  * The entire bound is `eggFoundAt`. The claimEasterEgg Cloud Function reads it
@@ -6408,7 +6408,7 @@ describe('the admin gate', () => {
  * allows anything NOT on that list — refuses it.
  *
  * If the name ever falls off that list, a player clears the stamp and claims
- * another billion, and another. These are the cases that would notice.
+ * another ten billion, and another. These are the cases that would notice.
  */
 describe('the easter egg stamp', () => {
   const stamped = () => seed('users', PLAYER, { coins: 500, eggFoundAt: new Date() });
@@ -8172,5 +8172,167 @@ describe('a friendship is an accepted request', () => {
     expect(await tri()).toBe('denied');
     expect(await put(as(ME), friendship({ uids: [ME, ME] }))).toBe('denied');
     expect(await put(as(ME), friendship({ note: 'x' }))).toBe('denied');
+  });
+});
+
+/**
+ * ── THE EASTER EGG ATTEMPT LOG ──────────────────────────────────────────────
+ *
+ * `eggAttempts/{uid}` is the admin-only record of who has been hunting the
+ * egg and the farthest of the three steps they reached. "Only for admin to
+ * see" is a RULE here, not a check in the panel: the Firebase config is in
+ * every phone's bundle, so a player could read any collection they liked from
+ * a twenty-line script if the rule let them.
+ *
+ * `best` is a number the browser chose, and no rule can referee eighteen taps.
+ * That is safe for exactly one reason — NOTHING IS PAID ON IT — and these
+ * cases bound what is left: whose row it is, what shape it may be, and that
+ * the farthest cannot be walked backwards. The long form is in
+ * docs/firestore-rules-notes.md under "the easter egg attempt log".
+ */
+describe('the easter egg attempt log', () => {
+  const asGuest = (uid) => env.authenticatedContext(uid, {
+    email: `${uid}@example.com`,
+    firebase: { sign_in_provider: 'anonymous' },
+  }).firestore();
+
+  const row = (over = {}) => ({ best: 1, tries: 1, at: serverTimestamp(), ...over });
+
+  const put = async (db, id, data) => {
+    try { await setDoc(doc(db, 'eggAttempts', id), data, { merge: true }); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+
+  const seedRow = (uid, best, tries) => seed('eggAttempts', uid, {
+    best, tries, at: new Date(),
+  });
+
+  it('A PLAYER MAY WRITE THEIR OWN ROW', async () => {
+    expect(await put(as(PLAYER), PLAYER, row())).toBe('allowed');
+    expect((await readAsAdmin('eggAttempts', PLAYER)).best).toBe(1);
+  });
+
+  it('AND NOBODY ELSE\'S, so the log cannot be written about somebody', async () => {
+    // Without this a player could put a row under a sibling's uid claiming
+    // they found it, and the panel would say so in their name.
+    expect(await put(as(OTHER), PLAYER, row())).toBe('denied');
+  });
+
+  it('ONLY AN ADMIN MAY READ IT, which is the whole "admin only"', async () => {
+    /**
+     * Sabotage: change `allow read` to `request.auth != null` and the second
+     * of these comes back allowed. The panel being behind an admin check in
+     * Settings does nothing about a script.
+     */
+    await seedRow(PLAYER, 2, 3);
+    const get = async (db) => {
+      try { await getDoc(doc(db, 'eggAttempts', PLAYER)); return 'allowed'; }
+      catch { return 'denied'; }
+    };
+    expect(await get(as('owner9', ADMIN_EMAIL))).toBe('allowed');
+    expect(await get(as(OTHER)), 'another player can read the log').toBe('denied');
+    expect(await get(as(PLAYER)), 'a player can read their own row').toBe('denied');
+  });
+
+  it('THE FARTHEST CANNOT BE WALKED BACKWARDS', async () => {
+    /**
+     * "What the farthest step they have gotten is." The taps keep working
+     * after the prize is paid, and somebody idly tapping the sound button
+     * five more times would otherwise rewrite a 3 as a 1 — which makes the
+     * one column the panel exists for a lie.
+     *
+     * Sabotage: drop the `best >= resource.data.best` clause and the first of
+     * these comes back allowed.
+     */
+    await seedRow(PLAYER, 3, 4);
+    expect(await put(as(PLAYER), PLAYER, row({ best: 1, tries: 5 })))
+      .toBe('denied');
+    expect(await put(as(PLAYER), PLAYER, row({ best: 3, tries: 5 })))
+      .toBe('allowed');
+  });
+
+  it('and tries may only go up by one, so it counts runs and not writes', async () => {
+    await seedRow(PLAYER, 1, 1);
+    expect(await put(as(PLAYER), PLAYER, row({ best: 2, tries: 99 })),
+      'a player can spin the run counter').toBe('denied');
+    expect(await put(as(PLAYER), PLAYER, row({ best: 2, tries: 1 })),
+      'the counter can be held still while best climbs').toBe('denied');
+    expect(await put(as(PLAYER), PLAYER, row({ best: 2, tries: increment(1) })))
+      .toBe('allowed');
+    expect((await readAsAdmin('eggAttempts', PLAYER)).tries).toBe(2);
+  });
+
+  it('a first row starts the count at one', async () => {
+    expect(await put(as(PLAYER), PLAYER, row({ tries: 7 })),
+      'a brand-new row claimed seven runs').toBe('denied');
+    expect(await put(as(PLAYER), PLAYER, row({ tries: increment(1) })))
+      .toBe('allowed');
+  });
+
+  it('REFUSES A STEP THAT CANNOT EXIST', async () => {
+    // Three steps. A row claiming step 9 would sort to the top of the panel
+    // for ever, above everybody who actually found it.
+    for (const best of [0, -1, 4, 99, 1.5, '2', true]) {
+      expect(await put(as(PLAYER), PLAYER, row({ best })),
+        `best ${String(best)} was accepted`).toBe('denied');
+    }
+  });
+
+  it('REFUSES ANY FIELD IT DOES NOT NAME, so the row cannot carry a payload', async () => {
+    // Three fields and no free-form strings. Without hasOnly this is a
+    // player-writable, admin-read document, which is a note-passing channel
+    // with an audience of one.
+    expect(await put(as(PLAYER), PLAYER, row({ note: 'read this' }))).toBe('denied');
+    expect(await put(as(PLAYER), PLAYER, row({ name: 'Somebody Else' })),
+      'a name can be denormalised into the row').toBe('denied');
+    expect(await put(as(PLAYER), PLAYER, row({ coins: 1000000 }))).toBe('denied');
+  });
+
+  it('REFUSES A STAMP THE WRITER CHOSE', async () => {
+    // Every other log in this file uses request.time, and for the same reason:
+    // a time the writer supplied cannot say WHEN somebody was hunting, which
+    // is most of what the column is for.
+    expect(await put(as(PLAYER), PLAYER, row({ at: new Date('2020-01-01') })))
+      .toBe('denied');
+  });
+
+  it('REFUSES A GUEST, whose account is gone when the tab closes', async () => {
+    // A log that fills with rows nobody can put a name to is a log nobody
+    // reads — the same reasoning the error panel's resolved/unresolved split
+    // is there for.
+    expect(await put(asGuest('ghost1'), 'ghost1', row())).toBe('denied');
+  });
+
+  it('and a signed-out stranger entirely', async () => {
+    const anon = env.unauthenticatedContext().firestore();
+    expect(await put(anon, PLAYER, row())).toBe('denied');
+  });
+
+  it('A PLAYER CANNOT DELETE THEIR ROW, but an admin can', async () => {
+    // Write-once-ish, like every other log here: somebody who got two steps
+    // in and would rather nobody knew must not be able to tidy it away.
+    await seedRow(PLAYER, 2, 1);
+    expect(await attemptDelete(as(PLAYER), 'eggAttempts', PLAYER)).toBe('denied');
+    expect(await attemptDelete(as('owner9', ADMIN_EMAIL), 'eggAttempts', PLAYER))
+      .toBe('allowed');
+  });
+
+  it('IS NOT A COIN PATH, which is the only reason any of the above is enough', async () => {
+    /**
+     * The honest statement. A player CAN write `best: 3` without doing the
+     * taps — no rule can tell. What makes that worth nothing is that the
+     * payout is bounded on the user document, by a Cloud Function, inside a
+     * transaction, and never reads this collection.
+     *
+     * So the thing to protect is not `best`; it is the separation. A write
+     * here must not be able to touch coins, and the egg's own stamp must stay
+     * refused on the user document even for somebody with a perfect row.
+     */
+    await seedRow(PLAYER, 3, 1);
+    await seed('users', PLAYER, { coins: 500 });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { coins: 10000000000 }),
+      'a row in the attempt log came with coins').toBe('denied');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { eggFoundAt: new Date() }),
+      'a row in the attempt log let the stamp be written').toBe('denied');
   });
 });

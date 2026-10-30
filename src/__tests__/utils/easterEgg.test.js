@@ -1,5 +1,5 @@
 /**
- * easterEgg.test.js — eighteen taps, one minute, a billion coins, once.
+ * easterEgg.test.js — eighteen taps, one minute, ten billion coins, once.
  *
  * ── WHAT IS ACTUALLY AT RISK HERE ───────────────────────────────────────────
  *
@@ -54,7 +54,7 @@ describe('the sequence itself', () => {
     /**
      * ShopPage mounts EasterEggPrize, so the Shop is where the player has to
      * be standing when the sequence completes. Reorder the list so it ends
-     * somewhere else and the billion is still paid and NOBODY IS TOLD — the
+     * somewhere else and the ten billion is still paid and NOBODY IS TOLD — the
      * quietest way this feature could break.
      */
     expect(EGG_SEQUENCE[EGG_SEQUENCE.length - 1]).toMatch(/^shop:/);
@@ -62,9 +62,9 @@ describe('the sequence itself', () => {
       'the Shop no longer renders the prize').toContain('<EasterEggPrize />');
   });
 
-  it('is a minute long and pays a billion', () => {
+  it('is a minute long and pays ten billion', () => {
     expect(EGG_WINDOW_MS).toBe(60000);
-    expect(EGG_PRIZE).toBe(1000000000);
+    expect(EGG_PRIZE).toBe(10000000000);
   });
 });
 
@@ -99,7 +99,7 @@ describe('finding it', () => {
   });
 
   it('survives a listener that throws', () => {
-    // The listener claims a billion coins over the network. If it threw and
+    // The listener claims ten billion coins over the network. If it threw and
     // took the tap handler with it, the Shop's Collapse all button would stop
     // working for the one person who found the egg.
     const boom = () => { throw new Error('nope'); };
@@ -285,8 +285,8 @@ describe('the one-minute window', () => {
 /**
  * ── THE BOUND, WHICH IS THE ONLY SECURITY THERE IS ──────────────────────────
  *
- * A billion coins is forty times the grand jackpot and a thousand times the
- * daily gambling cap. The taps protect nothing. These three cases are what
+ * Ten billion coins is four hundred times the grand jackpot and ten thousand
+ * times the daily gambling cap. The taps protect nothing. These three cases are what
  * actually stops it being paid twice.
  */
 describe('what stops it paying twice', () => {
@@ -295,7 +295,7 @@ describe('what stops it paying twice', () => {
      * protectedUserFields() is the list a plain profile edit may NOT touch. A
      * field left off it is writable by its owner through the last clause of
      * the dispatcher — so a player could delete `eggFoundAt` and claim another
-     * billion, as often as they liked.
+     * ten billion, as often as they liked.
      *
      * Sabotage: take the name out of firestore.rules and this fails. The
      * emulator case in firestoreRules.test.js proves the refusal for real.

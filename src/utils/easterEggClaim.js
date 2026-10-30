@@ -1,5 +1,5 @@
 /**
- * easterEggClaim.js — asking the server for the billion.
+ * easterEggClaim.js — asking the server for the ten billion.
  *
  * Its own file, away from easterEgg.js, and that is a bundle decision rather
  * than a tidiness one. easterEgg.js is imported by three lazy screens on every

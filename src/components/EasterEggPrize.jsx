@@ -3,7 +3,7 @@
  *
  * ── WHY IT LIVES ON THE SHOP SCREEN ─────────────────────────────────────────
  *
- * The sequence ends on `shop:collapse` (see src/utils/easterEgg.js), so the
+ * The sequence ends on `shop:sections` (see src/utils/easterEgg.js), so the
  * Shop is where the player is standing when it completes, every time. Mounting
  * this there rather than in App keeps the whole feature — this component, the
  * callable, and `firebase/functions` behind it — out of the entry chunk that
@@ -19,7 +19,7 @@
  *
  * Three answers, three sentences:
  *
- *   paid      the billion is on the account
+ *   paid      the ten billion is on the account
  *   already   this account found it before. NOT an error: the taps still work
  *             afterwards, and somebody showing a friend how to do it runs the
  *             whole sequence again.
@@ -27,6 +27,7 @@
  */
 import { useEffect, useState } from 'react';
 import { subscribeEgg, EGG_PRIZE } from '../utils/easterEgg';
+import { startEggAttemptLog } from '../utils/eggAttemptLog';
 import { logClientError } from '../utils/errorLog';
 import Coin from './Coin';
 import './EasterEggPrize.css';
@@ -37,6 +38,13 @@ export default function EasterEggPrize() {
   const [state, setState] = useState(null);
 
   useEffect(() => subscribeEgg(() => setState('claiming')), []);
+
+  // The admin-only attempt log. Idempotent, and EggStepToast on Roulette and
+  // Friends starts it too — whichever screen the player reaches first wins.
+  // Here as well as there because the log records the FINISH, which happens on
+  // this screen, and a log that only started when a toast had been rendered
+  // would be one reorder of EGG_SEQUENCE away from missing it.
+  useEffect(() => { startEggAttemptLog(); }, []);
 
   useEffect(() => {
     if (state !== 'claiming') return undefined;
@@ -93,7 +101,7 @@ export default function EasterEggPrize() {
         {state === 'already' && (
           <p className="egg-sub">
             You did the whole sequence again, which is fair enough — but the
-            billion only lands once per account.
+            ten billion only lands once per account.
           </p>
         )}
 
