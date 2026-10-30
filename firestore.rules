@@ -1061,34 +1061,14 @@ service cloud.firestore {
     }
 
     /**
-     * THE GRAND ROADS - 36, 48 and 72 hours, and the biggest ceiling in the game.
-     *
-     * WHY THEY ARE NOT JUST BIGGER QUESTS. A rule sees a coin write, not a
-     * road; it cannot tell a three-day haul from a two-hour one. So folding
-     * these into isValidTurtleQuest would have meant raising THAT ceiling from
-     * 197,250 to 2,367,000 - and that is the ceiling a forger can claim every
-     * eighty minutes. Twelve times more, eighteen times a day, for every
-     * account in the game, bought in exchange for a road most players walk once
-     * a week. The whole point of a separate stamp is that the big number gets a
-     * clock to match it.
-     *
-     * THE COOLDOWN IS THE SECURITY, and it is the shortest a grand road can
-     * legitimately take: 36 hours at full Speed is 24 hours 29 minutes. Two
-     * things had to be true for that to hold, and both are enforced on the
-     * client rather than here, because rules cannot see a turtle's Speed:
-     * grand quests refuse the daily wheel (twelve hours off a 36-hour road
-     * would halve this), and they cannot be started while another is running.
-     *
-     * ONE CEILING FOR BOTH THE HAUL AND THE RESCUE. A grand quest pays exactly
-     * once - either he came home with it or he was taken and picked his way out
-     * - so a second clause would buy nothing and cost expressions in a file
-     * that has already been over its budget once. The number is the rescue,
-     * which is the larger of the two.
-     *
-     * WHAT THIS COSTS, stated plainly: about 2.3 million a day to a forger, on
-     * top of what the ordinary clauses already allow. That is roughly half of
-     * what the six-hour escape clause already permits, and it is the price of
-     * the feature.
+     * THE GRAND ROADS - 36, 48 and 72 hours, and the biggest ceiling in the
+     * game. Its own stamp rather than a wider isValidTurtleQuest, because a
+     * rule sees a coin write and not a road: the big number gets a clock to
+     * match it, and the cooldown is the shortest a grand road can legitimately
+     * take. One ceiling covers the haul and the rescue, which cannot both pay.
+     * The full argument, including what it costs a forger and the two things
+     * the client has to enforce because rules cannot see a turtle's Speed, is
+     * in docs/firestore-rules-notes.md, "turtle roads".
      */
     function isValidTurtleGrandQuest(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
@@ -3480,8 +3460,11 @@ service cloud.firestore {
       // own tells you nothing you didn't just watch happen.
       allow read: if isAdminEmail();
 
+      // Your own line, or an ADMIN'S line about anybody - without which an
+      // admin can move a balance and cannot record it. See the notes doc,
+      // "coinLog: an admin could move coins and could not log it".
       allow create: if request.auth != null && !isGuest()
-        && request.resource.data.get('uid', '') == request.auth.uid
+        && (request.resource.data.get('uid', '') == request.auth.uid || isAdminEmail())
         && request.resource.data.keys()
              .hasOnly(['uid', 'name', 'source', 'amount', 'stake', 'detail', 'at'])
         // Server time, so a line cannot be backdated into a quiet stretch of

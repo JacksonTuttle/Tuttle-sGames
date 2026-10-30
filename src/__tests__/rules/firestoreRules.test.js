@@ -4433,6 +4433,74 @@ describe('the coin log', () => {
     expect(await write(as(PLAYER), LINE, line({ uid: OTHER }))).toBe('denied');
   });
 
+  /**
+   * ── AN ADMIN MAY LOG A LINE ABOUT ANYBODY ─────────────────────────────────
+   *
+   * "The log system isn't showing everything for the coins."
+   *
+   * Four admin writes log under the TARGET's uid, because the question a line
+   * answers is "where did THEIR coins come from": adminGrantCoins,
+   * adminResetCoins, correctPlayerCoins and approving a custom-tag request.
+   * Every one of them was refused here, silently — logCoins swallows its own
+   * failures by design, so that a bookkeeping write can never cost somebody
+   * their payout.
+   *
+   * Which left the hole pointing the wrong way: an admin could already write
+   * any balance (`allow update: if isAdminEmail()` on users/{uid}, which is
+   * what the Fix button and the grant controls use) and could not write the
+   * line that recorded it. The one faucet with no ceiling at all was the only
+   * one that left no trace. See the notes doc.
+   */
+  it('LETS AN ADMIN LOG A LINE ABOUT SOMEBODY ELSE', async () => {
+    // Sabotage: drop `|| isAdminEmail()` and this is denied — which is the
+    // state every admin grant shipped in.
+    expect(await write(as('admin', ADMIN_EMAIL), LINE,
+      line({ uid: OTHER, source: 'adminGrant', amount: 500000 }))).toBe('allowed');
+  });
+
+  it('and the correction the audit itself writes', async () => {
+    // correctPlayerCoins logs under AUDIT_SOURCE so the Fix button's own
+    // balance change is visible in the feed. It is the one line that MUST
+    // exist for the page's claim about itself to be true.
+    expect(await write(as('admin', ADMIN_EMAIL), LINE,
+      line({ uid: OTHER, source: 'audit', amount: -400, detail: 'Corrected by an admin' })))
+      .toBe('allowed');
+  });
+
+  it('WITHOUT LOOSENING THE SHAPE OF ONE', async () => {
+    /**
+     * The half that keeps the concession narrow. An admin may write a line
+     * about anybody; they may not write a line of any shape. Every other
+     * clause still applies, and if one of these came back allowed the
+     * collection would stop being a record.
+     */
+    const bad = (over) => write(as('admin', ADMIN_EMAIL), LINE, line({ uid: OTHER, ...over }));
+    expect(await bad({ at: new Date(2020, 0, 1) }), 'an admin backdated a line').toBe('denied');
+    expect(await bad({ amount: 10000001 }), 'past the amount ceiling').toBe('denied');
+    expect(await bad({ stake: -1 }), 'a negative stake').toBe('denied');
+    expect(await bad({ note: 'hello' }), 'a field nobody asked for').toBe('denied');
+    expect(await bad({ detail: 'x'.repeat(61) }), 'past the detail length').toBe('denied');
+    // And still write-once, for the admin too — the whole point of a record.
+    await seed('coinLog', 'line2', { ...line(), at: new Date() });
+    expect(await attempt(as('admin', ADMIN_EMAIL), 'coinLog', 'line2', { amount: 5 }))
+      .toBe('denied');
+  });
+
+  it('and an ORDINARY player still cannot, which is the control', async () => {
+    // The clause is `own uid OR admin`. A build that had simply deleted the
+    // uid check would pass every case above.
+    expect(await write(as(PLAYER), LINE, line({ uid: OTHER }))).toBe('denied');
+    expect(await write(as(OTHER), LINE, line({ uid: PLAYER }))).toBe('denied');
+    // An unverified address is not an admin. `email` is a claim anybody can
+    // mint by registering the address; `email_verified` is what Google sets
+    // after a round trip to the inbox, and it is the whole gate. Built
+    // explicitly rather than through `as`, which defaults it to true.
+    const nearly = env.authenticatedContext('nearly', {
+      email: ADMIN_EMAIL, email_verified: false,
+    }).firestore();
+    expect(await write(nearly, LINE, line({ uid: OTHER }))).toBe('denied');
+  });
+
   it('refuses a backdated line', async () => {
     expect(await write(as(PLAYER), LINE, line({ at: new Date(2020, 0, 1) }))).toBe('denied');
   });

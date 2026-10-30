@@ -463,6 +463,37 @@ suite also creates a receipt on every ordinary road, because "the rules
 mention this id somewhere" was the assertion that let the drift through —
 `'reef'` did appear in the file, in the other clause.
 
+### The grand roads' own ceiling, and why it is not just a bigger quest
+
+`isValidGrandQuest` is the biggest ceiling in the game and it has a stamp of
+its own (`ttGrandAt`). The clause in `firestore.rules` now points here; this is
+the argument that used to sit above it.
+
+**Why not fold it into `isValidTurtleQuest`.** A rule sees a coin write, not a
+road; it cannot tell a three-day haul from a two-hour one. Folding the grand
+roads in would have meant raising *that* ceiling from 197,250 to 2,367,000 —
+and that is the ceiling a forger can claim every eighty minutes. Twelve times
+more, eighteen times a day, for every account in the game, bought in exchange
+for a road most players walk once a week. The whole point of a separate stamp
+is that the big number gets a clock to match it.
+
+**The cooldown is the security**, and it is the shortest a grand road can
+legitimately take: 36 hours at full Speed is 24 hours 29 minutes. Two things
+have to be true for that to hold, and both are enforced on the client rather
+than in the rules, because rules cannot see a turtle's Speed — grand quests
+refuse the daily wheel (twelve hours off a 36-hour road would halve this), and
+one cannot be started while another is running.
+
+**One ceiling for both the haul and the rescue.** A grand quest pays exactly
+once — either he came home with it, or he was taken and picked his way out —
+so a second clause would buy nothing and cost expressions in a file that has
+already been over its budget once. The number is the rescue, which is the
+larger of the two.
+
+**What this costs, stated plainly:** about 2.3 million a day to a forger, on
+top of what the ordinary clauses already allow. That is roughly half of what
+the six-hour escape clause already permits, and it is the price of the feature.
+
 ## slots jackpot — the pot's daily growth is a step, not a catch-up
 
 `isValidJackpotGrowth` allows one fixed step of 150,000 a day. It used to
@@ -677,3 +708,56 @@ A player who comes back clears their own flag on arrival (same own-key write),
 so `left` never makes a ghost of somebody who is present. The roster is the
 truth about who is in the room; this is only how a leaver reaches it from a
 phase where they may not touch it.
+
+## coinLog: an admin could move coins and could not log it
+
+The report: *"the log system isn't showing everything for the coins."*
+
+`coinLog` create required `request.resource.data.uid == request.auth.uid` —
+write a line about yourself and nobody else. For a player that is exactly
+right: a line is what a client *said* happened, and letting one client write
+lines about another would let anybody forge a spend onto somebody else's
+history.
+
+For the admin it pointed the wrong way, and four writes fell straight through
+the gap. `adminGrantCoins`, `adminResetCoins`, `correctPlayerCoins` and
+approving a custom-tag request all log under the **target's** uid, because the
+question the line answers is "where did *their* coins come from". Every one of
+those was refused, silently — `logCoins` swallows its own failures by design,
+since a bookkeeping write must never cost somebody their payout.
+
+So an admin could already write any balance (`allow update: if isAdminEmail()`
+on `users/{uid}`, which is what the Coin Tracker's Fix button and the grant
+controls in Settings use) and could not write the line that recorded it. The
+one faucet in this app with no ceiling at all was also the only one that left
+no trace.
+
+### Why `|| isAdminEmail()` adds no power
+
+It is worth being explicit, because loosening a create rule normally is a
+concession. This one is not:
+
+- An admin can already set any `coins` value on any user document. A log line
+  grants nothing they did not have.
+- `isAdminEmail()` checks `email_verified` **and** the owner's exact address,
+  both set by Google after a round trip to the inbox and neither assertable by
+  a client. It is the same gate that already guards reading this collection and
+  pruning it.
+- The write is still shaped by every other clause: the key set, server time,
+  the amount and stake ranges, the string lengths. An admin may write a line
+  about anybody; they may not write a line of any shape.
+- It is still write-once (`allow update: if false`).
+
+### What it buys
+
+The balance audit rebuilds an expected balance as `auditBase + every line
+since`. A grant with no line behind it is, to that arithmetic,
+indistinguishable from coins appearing out of nowhere — so the admin's own
+corrections were reported back to them as findings, and the Fix button beside
+such a row offers to undo a grant that was deliberate. The line is what closes
+that loop.
+
+And it keeps the posture the rest of this file is built on: the point of
+`AUDIT_SOURCE` existing at all is that *"an admin quietly moving somebody's
+coins is precisely what this page exists to surface, and it does not stop being
+that when the admin is doing it for a good reason."* Until now it could not.

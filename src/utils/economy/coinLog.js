@@ -108,7 +108,16 @@ export function logCoins({ uid, name, source, amount, stake = 0, detail } = {}) 
   try {
     return addDoc(coinLogRef(), {
       uid,
-      name: String(name || auth.currentUser?.displayName || 'Someone').slice(0, 40),
+      // THE FALLBACK ONLY APPLIES TO YOUR OWN LINE. An admin may now write a
+      // line about another player (see the coinLog create rule), and the
+      // signed-in name is the ADMIN's — so falling back to it would label a
+      // grant with the name of the person who made it while the uid said
+      // somebody else. The tracker shows the name, so the row would read as
+      // the admin granting themselves coins. 'Someone' is honest; the uid is
+      // what the audit actually joins on.
+      name: String(name
+        || (uid === auth.currentUser?.uid ? auth.currentUser?.displayName : '')
+        || 'Someone').slice(0, 40),
       source: String(source).slice(0, 24),
       amount: a,
       stake: s,

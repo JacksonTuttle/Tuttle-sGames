@@ -28,7 +28,9 @@ const h = vi.hoisted(() => ({
   pages: [], asked: [],
 }));
 
-vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { displayName: 'Signed In' } } }));
+vi.mock('../../firebase', () => ({
+  db: {}, auth: { currentUser: { uid: 'u1', displayName: 'Signed In' } },
+}));
 vi.mock('../../utils/social/guest', () => ({ isGuest: () => h.guest }));
 vi.mock('firebase/firestore', () => ({
   addDoc: async (ref, data) => {
@@ -175,6 +177,48 @@ describe('reading back far enough to add up', () => {
  * the saving is the import list, and the only thing holding the import list is
  * this.
  */
+/**
+ * ── WHOSE NAME GOES ON A LINE ───────────────────────────────────────────────
+ *
+ * An admin may now write a line about another player: every grant, reset,
+ * correction and approved custom tag logs under the TARGET's uid, and the rule
+ * refused all of them until `|| isAdminEmail()` was added to coinLog's create
+ * clause (see the notes doc). That makes the name fallback load-bearing, where
+ * before it could only ever name the one person it was about.
+ */
+describe('the name on a line somebody else wrote', () => {
+  it('IS NOT THE SIGNED-IN ADMIN\'S', async () => {
+    /**
+     * The tracker shows the NAME. Falling back to the signed-in name on a
+     * cross-uid line labels an admin grant with the admin's own name while the
+     * uid says somebody else — so the Players tab reads as the admin paying
+     * themselves, which is the one thing that page exists to make visible and
+     * would now be pointing at the wrong person.
+     *
+     * Sabotage: drop the `uid === auth.currentUser?.uid` guard and this comes
+     * back 'Signed In'.
+     */
+    await log.logCoins({ uid: 'someone-else', source: 'adminGrant', amount: 500000 });
+    expect(h.added[0].data.name).toBe('Someone');
+    expect(h.added[0].data.uid, 'the uid is what the audit joins on').toBe('someone-else');
+  });
+
+  it('is still the signed-in name on your own line', async () => {
+    // The control, and the reason the fallback exists at all: every ordinary
+    // payout logs without a name and the feed has to read as people.
+    await log.logCoins({ uid: 'u1', source: 'golf', amount: 100 });
+    expect(h.added[0].data.name).toBe('Signed In');
+  });
+
+  it('and an explicit name always wins', async () => {
+    // Which is what the admin paths actually pass — they read the target's
+    // displayName off their document first. The fallback is the case where
+    // that document had no name on it.
+    await log.logCoins({ uid: 'someone-else', name: 'Bo', source: 'adminGrant', amount: 1 });
+    expect(h.added[0].data.name).toBe('Bo');
+  });
+});
+
 describe('what the write path is allowed to carry', () => {
   const source = fs.readFileSync('src/utils/economy/coinLog.js', 'utf8');
 
