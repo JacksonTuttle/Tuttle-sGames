@@ -25,8 +25,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import {
-  EGG_PRIZE, EGG_WINDOW_MS, EGG_SEQUENCE, advance,
-  noteEggStep, subscribeEgg, eggProgress, __resetEggProgress,
+  EGG_PRIZE, EGG_WINDOW_MS, EGG_SEQUENCE, EGG_STEP_ENDS, advance,
+  noteEggStep, subscribeEgg, subscribeEggStep, eggProgress, __resetEggProgress,
 } from '../../utils/easterEgg';
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');
@@ -109,6 +109,108 @@ describe('finding it', () => {
     expect(() => runAll()).not.toThrow();
     expect(after, 'one broken listener ate the prize').toHaveBeenCalledTimes(1);
     offA(); offB();
+  });
+});
+
+/**
+ * ── THE TWO NUDGES ──────────────────────────────────────────────────────────
+ *
+ * "Can we give a quick notification when someone starts the Easter egg, so
+ * they know they started it. And also give them another notification when
+ * they complete step 2."
+ *
+ * Step one ends on Roulette, step two on Friends. Step three has no nudge: it
+ * ends in the prize.
+ */
+describe('telling somebody a step landed', () => {
+  const heard = () => {
+    const seen = [];
+    const off = subscribeEggStep(n => seen.push(n));
+    return { seen, off };
+  };
+
+  it('FIRES AFTER FIVE TAPS, NOT AFTER ONE', () => {
+    /**
+     * The decision this case exists to hold. "Started" cannot mean the first
+     * tap, because the first tap is somebody turning the dealer-voice button
+     * off — the most ordinary thing there is to do on that screen. Firing
+     * there would toast at every player every time they touched it, and hand
+     * the secret to all of them.
+     *
+     * Sabotage: make EGG_STEP_ENDS start at 1 and this reads [1,1,1,1,1].
+     */
+    const { seen, off } = heard();
+    for (let i = 0; i < 4; i++) noteEggStep('sound');
+    expect(seen, 'it spoke before the step was finished').toEqual([]);
+    noteEggStep('sound');
+    expect(seen).toEqual([1]);
+    off();
+  });
+
+  it('FIRES AGAIN AT THE END OF STEP TWO', () => {
+    const { seen, off } = heard();
+    for (let i = 0; i < 5; i++) noteEggStep('sound');
+    for (const t of ['friends:add', 'friends:stats', 'friends:requests', 'friends:friends']) {
+      noteEggStep(t);
+    }
+    expect(seen, 'step two spoke early').toEqual([1]);
+    noteEggStep('friends:add');
+    expect(seen).toEqual([1, 2]);
+    off();
+  });
+
+  it('SAYS NOTHING FOR THE LAST STEP, which has the prize instead', () => {
+    // A toast on top of the modal would be two things saying the same thing
+    // over each other.
+    const { seen, off } = heard();
+    EGG_SEQUENCE.forEach(t => noteEggStep(t));
+    expect(seen, 'the finish fired a step toast as well as the prize').toEqual([1, 2]);
+    off();
+  });
+
+  it('does not fire on a step the run never actually reached', () => {
+    // A run that dies and restarts must not carry a step with it.
+    const { seen, off } = heard();
+    for (let i = 0; i < 3; i++) noteEggStep('sound');
+    noteEggStep('shop:coins');          // wrong — the run dies
+    for (let i = 0; i < 4; i++) noteEggStep('sound');
+    expect(seen, 'it counted taps across a dead run').toEqual([]);
+    noteEggStep('sound');
+    expect(seen).toEqual([1]);
+    off();
+  });
+
+  it('survives a listener that throws, like the prize does', () => {
+    const after = vi.fn();
+    const offA = subscribeEggStep(() => { throw new Error('nope'); });
+    const offB = subscribeEggStep(after);
+    expect(() => { for (let i = 0; i < 5; i++) noteEggStep('sound'); }).not.toThrow();
+    expect(after).toHaveBeenCalledWith(1);
+    offA(); offB();
+  });
+
+  it('stops telling a listener that unsubscribed', () => {
+    const seen = [];
+    subscribeEggStep(n => seen.push(n))();
+    for (let i = 0; i < 5; i++) noteEggStep('sound');
+    expect(seen).toEqual([]);
+  });
+
+  it('and the two screens the steps END ON are the two that show it', () => {
+    /**
+     * Step one finishes on Roulette and step two on Friends, so those are the
+     * screens that have to be mounting the toast. The Shop does not: its step
+     * ends in the prize modal.
+     */
+    const roulette = fs.readFileSync('src/pages/games/roulette/RouletteGame.jsx', 'utf8');
+    const friends = fs.readFileSync('src/pages/FriendsPage.jsx', 'utf8');
+    const shop = fs.readFileSync('src/pages/ShopPage.jsx', 'utf8');
+    expect(roulette, 'step one lands on a screen with nothing to show it').toContain('<EggStepToast />');
+    expect(friends, 'step two lands on a screen with nothing to show it').toContain('<EggStepToast />');
+    expect(shop, 'the shop shows a step toast as well as the prize').not.toContain('<EggStepToast />');
+    // And the steps really do end where those screens are.
+    expect(EGG_SEQUENCE[EGG_STEP_ENDS[0] - 1]).toBe('sound');
+    expect(EGG_SEQUENCE[EGG_STEP_ENDS[1] - 1]).toMatch(/^friends:/);
   });
 });
 

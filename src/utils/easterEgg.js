@@ -58,6 +58,18 @@ export const EGG_PRIZE = 1000000000;
 export const EGG_WINDOW_MS = 60000;
 
 /**
+ * How long a step's nudge stays on screen.
+ *
+ * Here rather than in EggStepToast.jsx, where it started: a component file
+ * that exports a constant trips react-refresh/only-export-components, which
+ * is the lint gate's most common complaint in this repo and is written up in
+ * CLAUDE.md. It also belongs next to the window it is measured against — long
+ * enough to read twice, and comfortably shorter than the minute it appears
+ * inside.
+ */
+export const EGG_TOAST_MS = 3200;
+
+/**
  * The taps, in order, as one flat list.
  *
  * Flat rather than three nested steps because the matching is the same
@@ -101,6 +113,29 @@ export const EGG_SEQUENCE = Object.freeze([
    */
   'shop:sections', 'shop:inventory', 'shop:sections',
 ]);
+
+/**
+ * Where each step ends, as a position in EGG_SEQUENCE.
+ *
+ * Only the first two. The third does not end in a step, it ends in the prize,
+ * and the modal is already told about that through subscribeEgg.
+ *
+ * ── WHY "STARTED" IS FIVE TAPS AND NOT ONE ──────────────────────────────────
+ *
+ * "Can we give a quick notification when someone starts the Easter egg, so
+ * they know they started it."
+ *
+ * Firing on the FIRST tap would fire on the first tap of the dealer-voice
+ * button — which is somebody turning the dealer off, the most ordinary thing
+ * there is to do on that screen, and they would get a mysterious toast every
+ * single time. It would also hand the secret to everybody who ever touched
+ * that button, which is the opposite of an easter egg.
+ *
+ * Five taps of one button inside a minute is not something anybody does by
+ * accident. That is the point at which somebody HAS started it, and it is the
+ * first moment where telling them is a reward rather than a spoiler.
+ */
+export const EGG_STEP_ENDS = Object.freeze([5, 10]);
 
 /** Nothing in progress. */
 const IDLE = Object.freeze({ at: 0, startedAt: 0 });
@@ -151,6 +186,16 @@ export function advance(state, token, now) {
  */
 let progress = IDLE;
 const listeners = new Set();
+const stepListeners = new Set();
+
+/** Tell a set of listeners, without letting one broken one eat the rest. A
+ *  copy, so a listener that unsubscribes itself does not change the set being
+ *  walked. */
+function tell(set, arg) {
+  for (const fn of [...set]) {
+    try { fn(arg); } catch { /* an easter egg must not break the screen */ }
+  }
+}
 
 /**
  * Note one tap. Returns true if that tap just completed the sequence.
@@ -163,12 +208,14 @@ export function noteEggStep(token, now = Date.now()) {
   try {
     const { state, done } = advance(progress, token, now);
     progress = state;
-    if (!done) return false;
-    // A copy, so a listener that unsubscribes itself does not change the set
-    // being walked.
-    for (const fn of [...listeners]) {
-      try { fn(); } catch { /* one broken listener must not eat the prize */ }
+    if (!done) {
+      // A step just finished. Told AFTER the state has moved, so a listener
+      // that reads eggProgress() sees the tap it is being told about.
+      const step = EGG_STEP_ENDS.indexOf(state.at);
+      if (state.at > 0 && step >= 0) tell(stepListeners, step + 1);
+      return false;
     }
+    tell(listeners, undefined);
     return true;
   } catch {
     return false;
@@ -179,6 +226,21 @@ export function noteEggStep(token, now = Date.now()) {
 export function subscribeEgg(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+/**
+ * Told when a STEP finishes, with its number (1 or 2). Returns its own
+ * unsubscribe.
+ *
+ * Separate from subscribeEgg rather than one subscription with an event
+ * shape, because the two have different audiences and different lifetimes:
+ * the prize is claimed once ever by a modal on the Shop, and these are
+ * passing toasts on the two screens the steps end on. Folding them together
+ * would mean every listener filtering for the half it does not want.
+ */
+export function subscribeEggStep(fn) {
+  stepListeners.add(fn);
+  return () => stepListeners.delete(fn);
 }
 
 /** How far through a run is, for tests. Not shown anywhere: a progress meter

@@ -108,6 +108,25 @@ describe('step one, on the real Roulette screen', () => {
     expect(eggProgress().at, 'five taps did not advance the sequence to five').toBe(5);
     unmount();
   });
+
+  it('AND TELLS THEM THEY HAVE STARTED SOMETHING, on the real screen', () => {
+    /**
+     * "So they know they started it." The toast has its own cases in
+     * eggStepToast.test.jsx; what this adds is that Roulette actually mounts
+     * it, which a component test cannot see — the same gap that let the shop
+     * bug ship.
+     *
+     * Sabotage: take <EggStepToast /> out of RouletteGame and this fails
+     * while every case in eggStepToast.test.jsx stays green.
+     */
+    const { container } = paint(<RouletteGame />);
+    const btn = container.querySelector('.roulette-voice-btn');
+    for (let i = 0; i < 4; i++) tap(btn);
+    expect(document.querySelector('.egg-toast'), 'it spoke before step one was done').toBeNull();
+    tap(btn);
+    expect(document.querySelector('.egg-toast'), 'nothing told them they had started').toBeTruthy();
+    expect(document.body.textContent).toMatch(/started something/i);
+  });
 });
 
 /**
@@ -129,6 +148,9 @@ describe('step two, on the real Friends screen', () => {
     };
     for (const label of ['Add', 'Stats', 'Requests', 'Friends', 'Add']) tap(byName(label));
     expect(eggProgress().at, 'the Friends tabs did not advance the sequence').toBe(10);
+    // And the second nudge, on the screen step two actually ends on.
+    expect(document.querySelector('.egg-toast'), 'nothing marked the end of step two').toBeTruthy();
+    expect(document.body.textContent).toMatch(/two down/i);
     unmount();
   });
 });

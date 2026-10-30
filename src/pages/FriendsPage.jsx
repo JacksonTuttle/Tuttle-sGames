@@ -19,6 +19,7 @@ import {
   listenFriendUids, fetchUserProfiles, listenUserProfiles, dismissGameInvite, syncFriendUids,
 } from '../utils/social/friends';
 import { noteEggStep } from '../utils/easterEgg';
+import EggStepToast from '../components/EggStepToast';
 import './css/SettingsPage.css';
 import './css/FriendsPage.css';
 
@@ -236,6 +237,9 @@ export default function FriendsPage() {
 
         {actionError && <div className="golf-error">{actionError}</div>}
 
+        {/* Step two ends on this screen. Fixed and pointer-events: none, so
+            it cannot swallow a tap on the sub-tabs right under it. */}
+        <EggStepToast />
         <div className="friends-subtabs">
           {SUB_TABS.map(t => (
             <button

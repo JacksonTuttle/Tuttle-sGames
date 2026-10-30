@@ -11,6 +11,7 @@ import { logCoins } from '../../../utils/economy/coinLog';
 import { setActiveGame, clearActiveGame } from '../../../utils/social/friends';
 import { playCardDrawSound, playBJWinSound, playBJLoseSound } from '../../../utils/sound';
 import { noteEggStep } from '../../../utils/easterEgg';
+import EggStepToast from '../../../components/EggStepToast';
 import { announce, announceSequence } from '../../../utils/announcer';
 import { getAnnouncerEnabled, setAnnouncerEnabled } from '../../../utils/preferences';
 import { BET_DENOMINATIONS } from '../blackjack/utils/gameLogic';
@@ -219,6 +220,9 @@ export default function RouletteGame() {
 
   return (
     <div className="golf-container golf-game-screen roulette-scope">
+      {/* Step one of the easter egg ends on this screen. The toast is fixed
+          and takes no taps, so it cannot touch the table underneath it. */}
+      <EggStepToast />
       <div className="golf-header">
         <button aria-label="Back" className="golf-back-btn" onClick={() => navigate('/home')}>&#8592;</button>
         <h2>Roulette</h2>

@@ -1,0 +1,72 @@
+/*
+ * EggStepToast.css — a nudge that passes over the screen somebody is still
+ * tapping.
+ *
+ * THE LOAD-BEARING LINE IS `pointer-events: none`. This appears in the middle
+ * of a sequence on a one-minute clock, pinned over the top of the screen the
+ * player is working on — Roulette's header, or the Friends sub-tabs. A toast
+ * that swallowed one tap would break the run it had just congratulated, and
+ * there would be nothing on screen to explain it.
+ *
+ * Pinned to the TOP rather than the bottom for the same reason: the bottom of
+ * both screens is the navigation bar, and the Shop/Friends/Games row is how
+ * they get to the next step.
+ */
+
+.egg-toast {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 280;
+  /* NEVER TAKES A TAP. See the header. */
+  pointer-events: none;
+
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* Narrower than the screen at 390px, with a gutter either side, so it never
+     reaches the edges on the smallest phone in the family. */
+  max-width: min(330px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border-radius: 13px;
+  border: 1px solid rgba(240, 207, 140, 0.45);
+  background: rgba(22, 38, 27, 0.96);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  animation: egg-toast-in 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.egg-toast-mark {
+  font-size: 1.3rem;
+  line-height: 1;
+  flex: none;
+}
+
+.egg-toast-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.egg-toast-text b {
+  font-size: 0.86rem;
+  color: #f0cf8c;
+}
+
+.egg-toast-text em {
+  font-style: normal;
+  font-size: 0.74rem;
+  opacity: 0.78;
+  margin-top: 1px;
+}
+
+@keyframes egg-toast-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+  to { opacity: 1; transform: translateX(-50%); }
+}
+
+/* It is a nudge, not an event. Nothing is lost by it simply being there. */
+@media (prefers-reduced-motion: reduce) {
+  .egg-toast { animation: none; }
+}
