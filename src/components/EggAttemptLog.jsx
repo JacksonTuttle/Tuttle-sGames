@@ -9,9 +9,16 @@
  *
  * One row a player: the farthest step, how many times they have reached one,
  * and when the last one was. ADMIN ONLY in two independent places, which is
- * the point — the Settings section is behind isAdminEmail, and so is the read
+ * the point — the Settings section is behind isAdminEmail, and so is the LIST
  * rule on `eggAttempts`. The second one is the control; the first is only
  * tidiness, because a check the app performs is advice.
+ *
+ * It is `list` and not `read` because those are different permissions and the
+ * difference was a shipped bug: with the whole of `read` admin-only, the
+ * player's own client could not fetch its own row, which it does before
+ * writing one, so nobody but the admin was ever logged and this panel showed
+ * exactly one hunter. Enumerating the collection is the log and stays shut;
+ * fetching the row about yourself is not.
  *
  * ── IT IS A SIBLING OF EggRunReadout, NOT A REPLACEMENT ─────────────────────
  *

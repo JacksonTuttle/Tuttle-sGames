@@ -783,7 +783,7 @@ that when the admin is doing it for a good reason."* Until now it could not.
 
 ## the easter egg attempt log
 
-`eggAttempts/{uid}` is one row a player, readable only by an admin: the
+`eggAttempts/{uid}` is one row a player, listable only by an admin: the
 farthest of the three steps of the easter egg they have reached, when they
 last reached one, and how many times. It exists because the egg is otherwise
 completely silent — the only trace a run ever left was the payout on the
@@ -802,6 +802,43 @@ payout, a leaderboard, a badge or a prize consults this collection, a forged
 row becomes money**, and the fix at that point is not a tighter rule here —
 no rule can referee eighteen taps — it is to move the decision to the server
 the way the grand jackpot and the egg itself both had to.
+
+### `get` is self-or-admin; `list` is admin. It shipped admin-only and logged nobody.
+
+The first version was `allow read, delete: if isAdminEmail()` and nothing
+else, which reads as exactly what was asked for — "only for admin to see" —
+and killed the feature for everybody but the admin.
+
+`recordEggStep()` **fetches the row before writing it.** It has to: the rule
+refuses a `best` that falls, so the client needs the stored watermark to avoid
+writing under it. That fetch was refused for every non-admin. The module
+swallows its own failures on purpose — the player is mid-sequence on a
+one-minute clock and a logging failure must not cost them the egg — so the
+refusal was silent, no row was written, and the panel showed one hunter (the
+admin, who could read) while a second person had genuinely reached step one.
+
+Three things made it look verified when it was not:
+
+- Every emulator case tested ONE operation. The feature is two, in order.
+  There is now a case called "what the client actually does, which is read and
+  then write" that performs the sequence as a non-admin.
+- One of those cases **asserted the bug as a requirement** — "a player can
+  read their own row" expecting `denied`. It passed. A test can encode a
+  mistake as confidently as it encodes a rule.
+- The unit tests mock `getDoc`, so the refusal could not exist there.
+
+The fix splits the operation rather than widening it. Firestore judges `get`
+and `list` separately: `get` is now self-or-admin, so a player may fetch the
+single document that is about them and that their own phone wrote, and `list`
+stays admin-only. Enumerating the collection IS the log, and that is the thing
+"only for admin to see" was about; fetching your own row tells you what you
+already did.
+
+The client also no longer treats a failed read as fatal. It falls through with
+no watermark and attempts the write anyway, which is safe because the rule is
+the real watermark — a `best` that would fall is refused by the server. A read
+that failed is not cached, so the next step retries it rather than writing the
+session off.
 
 What the rules *do* bound is the shape, so the log cannot be turned into
 storage or into a lie about somebody else:
@@ -825,3 +862,78 @@ storage or into a lie about somebody else:
 The writes come from `src/utils/eggAttemptLog.js` at a step boundary only —
 at most three a run, and none at all until five deliberate taps of one
 button, so an ordinary player who never goes near the egg never writes here.
+
+## the rules' day and daylight saving
+
+Five daily bounds key on "did the previous claim happen today?" — the daily
+bonus, the challenge claim, and the golf and Word Hunt ledgers — and they ask
+it of a SERVER STAMP rather than a date string, because the 2026-09-14 sweep
+found every one of them comparing a day the writer supplied on both sides.
+Shipping a fresh string with each claim reset the running total to zero and
+the cap bound nothing: the tiger's 75,000 a day became 50 coins a second
+forever, and the AI raid's 12,000 became 3,750 a minute. That is why
+`sameDayAsLastClaim` and `sameCentralDayAsLastClaim` read `request.time` and
+the stored stamp, and why every clause using them also requires
+`request.time == after[stampField]`.
+
+Asking it in **Central** is the part that keeps going wrong, because rules
+have no timezone table. `centralDayStr` subtracts a whole number of hours
+from UTC and `rulesDayKey()` in `src/utils/dayKey.js` mirrors it exactly —
+it has to, or the client computes "my total from today" differently from the
+rule and a legitimate write is refused in whatever hour the two disagree.
+
+### The flat five hours, and the day it cost
+
+It was `dayStr(t - 5h)`, with this written next to it:
+
+> FIVE HOURS, NOT SIX, deliberately: Chicago is UTC-5 in summer, UTC-6 in
+> winter, and rules cannot convert. Five is exact in summer and up to an hour
+> EARLY in winter; six would be up to an hour LATE in summer, and late refuses
+> a legitimate rollover — the bug being fixed. Early only releases the guard
+> sooner.
+
+**Half of that is right.** Early *is* harmless for a running TOTAL: the bucket
+boundary just sits an hour before midnight, and any 24 hours still holds
+exactly one bucket, so nothing leaks.
+
+It is not harmless for a ROLLOVER, which needs the two days to **differ**. At
+UTC-5 in winter the rules' day turns over at 23:00 Central. A daily challenge
+claimed at 23:30 therefore lands in *tomorrow's* bucket, and the next
+morning's rollover compares as the same day and is refused — and stays refused
+until 23:00 that night. Claim in that hour and you lose the whole of the next
+day's challenges. Every night, all winter.
+
+Nothing in the suite could see it. Every case was written and runs in summer,
+where a flat five is exact; the rollover test went red on 2 November 2026, the
+day after the clocks went back, having passed since the day it was written.
+Its failure message mentioned the 1000-expression budget, which is a red
+herring the `attempt()` helper already documents: a denial reports every
+clause's verdict, so a correctly-refused write still names clauses that could
+not be evaluated afterwards.
+
+### What it is now, and where it is still wrong
+
+The offset comes off the UTC month: **five from April to October, six
+otherwise.** A month number cannot say "the second Sunday in March", so there
+are days it is knowingly an hour out, and they are pointed in the harmless
+direction on purpose — **late delays a rollover by an hour; early loses a
+day.**
+
+| | |
+|---|---|
+| Apr–Oct | five, exact |
+| Nov–Feb | six, exact |
+| 9–31 March | six, an hour LATE (the clocks went forward on the 8th) |
+| 1 November | six, an hour LATE (they go back at 2am that morning) |
+
+`dayKey.test.js` walks every midnight hour of the year against the real
+`America/Chicago` zone and asserts two things: that the rules' day is **never
+ahead** of the Central day, which is the property that lost the day, and that
+the days it drifts on are **exactly** the list above. "About a week in March"
+is the kind of claim that quietly becomes five months, which is how the flat
+five survived.
+
+An exact version needs the day of the week, and `timestamp.dayOfWeek()` exists
+— so this is affordable later if those twenty-four March midnights ever matter.
+It costs expressions in a function five clauses reach, which is why it was not
+done as a drive-by on the night the rollover broke.

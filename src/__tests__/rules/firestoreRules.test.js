@@ -33,6 +33,7 @@ import {
 // The real road catalogue, so the receipt case below walks every road the game
 // has rather than the ones somebody remembered to type into the test.
 import { QUEST_TIERS } from '../../utils/turtle/turtleQuests';
+import { rulesDayKey } from '../../utils/dayKey';
 import { FUN_DAILY_COIN_CAP } from '../../pages/games/wordHunt/utils/gameLogic';
 
 let env;
@@ -273,12 +274,17 @@ const TIGER_DAILY = ceilingOf('isValidTigerClaim');
 const gambDay = (d = new Date()) =>
   d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
 const agoSeconds = (n) => new Date(Date.now() - n * 1000);
-/** The Central day THE RULES compute — dayStr(now - 5h) — offset by `o` days.
+/** The Central day THE RULES compute, offset by `o` days.
  *  The daily bonus is pinned to it now, so a test that claims "today" has to
  *  say the same today the rule does; hard-coded dates were how the old tests
- *  passed while the rule accepted any string that differed from the last. */
-const rulesCentralDay = (o = 0) =>
-  new Date(Date.now() - 5 * 3600 * 1000 + o * 86400000).toISOString().slice(0, 10);
+ *  passed while the rule accepted any string that differed from the last.
+ *
+ *  IMPORTED rather than re-derived. It was `now - 5h` written out here, which
+ *  was a third copy of the offset alongside the rule and dayKey.js, and the
+ *  offset is no longer a constant — it follows daylight saving. A test helper
+ *  that computes the boundary itself is a test helper that can agree with the
+ *  rule in July and disagree with it in December. */
+const rulesCentralDay = (o = 0) => rulesDayKey(Date.now() + o * 86400000);
 
 // ── THE CASINO ──────────────────────────────────────────────────────────────
 
@@ -8218,20 +8224,73 @@ describe('the easter egg attempt log', () => {
     expect(await put(as(OTHER), PLAYER, row())).toBe('denied');
   });
 
-  it('ONLY AN ADMIN MAY READ IT, which is the whole "admin only"', async () => {
+  it('WHAT THE CLIENT ACTUALLY DOES, WHICH IS READ AND THEN WRITE', async () => {
     /**
-     * Sabotage: change `allow read` to `request.auth != null` and the second
-     * of these comes back allowed. The panel being behind an admin check in
+     * THE BUG THIS EXISTS FOR, and it shipped. The panel showed exactly one
+     * hunter — the admin — while a player who had genuinely reached step one
+     * left no row at all.
+     *
+     * The cause was `allow read: if isAdminEmail()` and nothing else.
+     * recordEggStep() fetches the row before writing, because the rule refuses
+     * a `best` that falls and the client has to know the stored watermark to
+     * avoid writing under it. That fetch was refused for every non-admin, the
+     * module's catch swallowed it exactly as designed, and nobody was ever
+     * logged. The admin worked because the admin could read.
+     *
+     * EVERY OTHER CASE IN THIS DESCRIBE PASSED THROUGHOUT, including one that
+     * asserted a player may not read their own row — which is the bug, written
+     * down as a requirement and ticked off. They all tested one operation at a
+     * time, and the feature is two.
+     *
+     * So this one is the SEQUENCE, in the order the module performs it.
+     */
+    const asPlayer = as(PLAYER);
+    const ref = doc(asPlayer, 'eggAttempts', PLAYER);
+
+    let read = 'denied';
+    try { await getDoc(ref); read = 'allowed'; } catch { /* stays denied */ }
+    expect(read, 'the client cannot read the watermark it is required to respect')
+      .toBe('allowed');
+
+    expect(await put(asPlayer, PLAYER, row()), 'and then cannot write the row')
+      .toBe('allowed');
+    expect((await readAsAdmin('eggAttempts', PLAYER)).best).toBe(1);
+  });
+
+  it('a player may fetch THEIR OWN row and nobody else\'s', async () => {
+    await seedRow(PLAYER, 2, 3);
+    const get = async (db, id) => {
+      try { await getDoc(doc(db, 'eggAttempts', id)); return 'allowed'; }
+      catch { return 'denied'; }
+    };
+    expect(await get(as(PLAYER), PLAYER), 'a player cannot read the row they wrote')
+      .toBe('allowed');
+    expect(await get(as(OTHER), PLAYER), 'another player can read somebody\'s row')
+      .toBe('denied');
+    expect(await get(as('owner9', ADMIN_EMAIL), PLAYER)).toBe('allowed');
+  });
+
+  it('BUT ONLY AN ADMIN MAY LIST IT, which is the whole "only for admin to see"', async () => {
+    /**
+     * The panel's read is a LIST over the collection, and that is the one that
+     * has to stay shut: fetching the single document about yourself tells you
+     * what your own phone just wrote, while enumerating the collection is the
+     * log. Firestore judges `get` and `list` separately, which is what lets
+     * the client have the first without anybody getting the second.
+     *
+     * Sabotage: widen `allow list` to `request.auth != null` and the second of
+     * these comes back allowed. The panel being behind an admin check in
      * Settings does nothing about a script.
      */
     await seedRow(PLAYER, 2, 3);
-    const get = async (db) => {
-      try { await getDoc(doc(db, 'eggAttempts', PLAYER)); return 'allowed'; }
+    await seedRow(OTHER, 1, 1);
+    const list = async (db) => {
+      try { await getDocs(collection(db, 'eggAttempts')); return 'allowed'; }
       catch { return 'denied'; }
     };
-    expect(await get(as('owner9', ADMIN_EMAIL))).toBe('allowed');
-    expect(await get(as(OTHER)), 'another player can read the log').toBe('denied');
-    expect(await get(as(PLAYER)), 'a player can read their own row').toBe('denied');
+    expect(await list(as('owner9', ADMIN_EMAIL))).toBe('allowed');
+    expect(await list(as(PLAYER)), 'a player can enumerate everybody who has been hunting')
+      .toBe('denied');
   });
 
   it('THE FARTHEST CANNOT BE WALKED BACKWARDS', async () => {

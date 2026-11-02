@@ -8,8 +8,15 @@
  * see."
  *
  * One row per player in `eggAttempts/{uid}`: the farthest of the three steps
- * they have reached, when they last reached one, and how many times. Read only
- * by an admin, in the panel on Settings.
+ * they have reached, when they last reached one, and how many times. LISTED
+ * only by an admin, in the panel on Settings — a player may fetch the single
+ * row that is about them, which is what this module does before writing, and
+ * cannot enumerate the collection.
+ *
+ * THAT DISTINCTION IS NOT PEDANTRY, IT IS THE BUG THIS SHIPPED WITH. The rule
+ * was `allow read: if isAdminEmail()` and the read below was refused for every
+ * non-admin, so the panel showed one hunter while two people had been hunting.
+ * See docs/firestore-rules-notes.md.
  *
  * ── WHY THERE WAS NOTHING TO READ BEFORE ────────────────────────────────────
  *
@@ -77,6 +84,10 @@ export const EGG_FINAL_STEP = EGG_STEP_ENDS.length + 1;
  * read per session gets it, and after that this cache is ahead of or level
  * with the server for every write this device makes. A second device racing
  * the same account would lose a `tries` increment and nothing else.
+ *
+ * Stays null while the read has not SUCCEEDED, which is deliberate — see the
+ * read itself. A failed read is a read to try again, not a watermark of zero
+ * to remember.
  */
 let known = null;
 
@@ -97,13 +108,30 @@ export async function recordEggStep(step) {
 
     const ref = doc(db, 'eggAttempts', user.uid);
     if (known === null) {
-      const snap = await getDoc(ref);
-      known = snap.exists() ? { best: snap.data().best || 0 } : { best: 0 };
+      /**
+       * A FAILED READ MUST NOT ABANDON THE WRITE, and the first version of
+       * this let it. The read was refused for every non-admin — `allow read`
+       * on eggAttempts was admin-only, and the client reads the watermark
+       * before writing — so the catch below swallowed it and NOBODY was ever
+       * logged. The rule is fixed; this is the belt.
+       *
+       * Falling through with a watermark of 0 is safe because the rule is the
+       * real watermark: a `best` that would fall is refused by the server, so
+       * the worst a guessed 0 does is spend one refused write. Not cached, so
+       * a read that failed because the phone was in a tunnel is retried on the
+       * next step rather than written off for the session.
+       */
+      let seen = null;
+      try {
+        const snap = await getDoc(ref);
+        seen = { best: snap.exists() ? (snap.data().best || 0) : 0 };
+      } catch { seen = null; }
+      if (seen) known = seen;
     }
     // Already logged this far. The taps keep working after the prize has been
     // paid — somebody showing a friend how to do it runs the whole sequence
     // again — and that is not a new attempt worth a row.
-    if (step <= known.best) return false;
+    if (known && step <= known.best) return false;
 
     await setDoc(ref, {
       best: step,

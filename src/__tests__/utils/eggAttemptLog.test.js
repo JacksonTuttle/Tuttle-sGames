@@ -119,12 +119,9 @@ describe('recording a step', () => {
     expect(h.writes).toHaveLength(3);
     expect(h.reads, 'the stored row was fetched before every write').toBe(1);
 
-    // With the cache cleared the read happens again — and a failed one must
-    // not be mistaken for "no row", which would let a write fall back below a
-    // watermark somebody earned.
+    // With the cache cleared the read happens again.
     __resetEggAttemptLog();
-    h.failRead = true;
-    expect(await recordEggStep(1)).toBe(false);
+    await recordEggStep(1);
     expect(h.reads).toBe(2);
   });
 });
@@ -162,8 +159,53 @@ describe('it cannot cost anybody the run', () => {
     await expect(recordEggStep(1)).resolves.toBe(false);
   });
 
-  it('and an offline read', async () => {
+  it('STILL WRITES WHEN THE READ FAILS, which is how the log shipped dead', async () => {
+    /**
+     * THE BUG, in the half of it that is this module's fault.
+     *
+     * `allow read` on eggAttempts was admin-only, and this reads the stored
+     * watermark before writing. So every non-admin's read was refused, the
+     * catch swallowed it exactly as designed, and nobody but the admin was
+     * ever logged — a panel that said one person had been hunting when two
+     * had.
+     *
+     * The rule is fixed. This is the belt: a read that fails for ANY reason —
+     * a tunnel, a rule nobody noticed — must cost a watermark and not the row.
+     * It is safe because the rule is the real watermark, so a write that would
+     * fall is refused by the server rather than by a guess here.
+     */
     h.failRead = true;
+    expect(await recordEggStep(1), 'a failed read threw the write away').toBe(true);
+    expect(h.writes).toHaveLength(1);
+    expect(h.writes[0].data.best).toBe(1);
+  });
+
+  it('and does not remember a failed read as a watermark of zero', async () => {
+    /**
+     * The read that fails tells us NOTHING, so nothing may be remembered from
+     * it — otherwise one bad read early in a session would have every later
+     * write claiming the watermark was 0.
+     *
+     * The case that proves it is a failed read AND a refused write, because a
+     * write that SUCCEEDS is itself proof of the watermark: the rule refuses a
+     * `best` that falls, so the server accepting 1 means the stored value was
+     * at most 1 and caching that is sound. It is the refusal that leaves us
+     * knowing nothing, and that is the state the next step must re-read from.
+     */
+    h.failRead = true; h.failWrite = true;
+    expect(await recordEggStep(1)).toBe(false);
+    expect(h.reads).toBe(1);
+
+    h.failRead = false; h.failWrite = false;
+    h.stored = { best: 2, tries: 4 };
+    expect(await recordEggStep(3)).toBe(true);
+    expect(h.reads, 'the failed read was cached instead of retried').toBe(2);
+    expect(await recordEggStep(1), 'it wrote under the watermark it had just read')
+      .toBe(false);
+  });
+
+  it('and an offline write is still swallowed', async () => {
+    h.failWrite = true;
     await expect(recordEggStep(1)).resolves.toBe(false);
   });
 

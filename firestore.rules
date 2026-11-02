@@ -1196,22 +1196,13 @@ service cloud.firestore {
     /**
      * -- IS THE PREVIOUS CLAIM FROM TODAY? ----
      *
-     * Read off the STAMP OF THE LAST CLAIM, never off a day string the writer
-     * supplied. Both daily caps that use this used to compare the client's own
-     * `before` and `after` day fields - which the writer controls on both
-     * sides - so shipping a fresh day string with every claim reset the running
-     * total to zero and the cap never bound anything. The tiger's 75,000 a day
-     * became 50 coins a second forever; the AI raid's 12,000 became 3,750 a
-     * minute.
-     *
-     * The stamp is trustworthy where the string is not: every clause using this
-     * also requires `request.time == after[stampField]`, so the value in
-     * `before` is a time the SERVER put there on the previous write.
-     *
-     * The day is UTC on both sides of the comparison, so it cannot drift the
-     * way a client's local date string does - the client's day is
-     * America/Chicago and would have disagreed with the server's for six hours
-     * out of every twenty-four.
+     * THE CONTRACT: read off the STAMP OF THE LAST CLAIM, never off a day
+     * string the writer supplied, and every clause using this must also
+     * require `request.time == after[stampField]` - that is what makes the
+     * `before` value a time the SERVER put there rather than one the writer
+     * picked. Both sides UTC, so it cannot drift the way a client's local
+     * date can. Which caps this replaced, and what they paid out when the
+     * writer owned both sides, is in the notes doc.
      */
     function sameDayAsLastClaim(prev) {
       return prev.year() == request.time.year()
@@ -1228,15 +1219,20 @@ service cloud.firestore {
      * next morning's rollover was refused ("the daily boxes could not be
      * opened in the morning"); and a 6pm claim vs an 8pm rollover were
      * different UTC days, so three free boxes came five hours early nightly.
-     * FIVE HOURS, NOT SIX, deliberately: Chicago is UTC-5 in summer, UTC-6
-     * in winter, and rules cannot convert. Five is exact in summer and up to
-     * an hour EARLY in winter; six would be up to an hour LATE in summer,
-     * and late refuses a legitimate rollover - the bug being fixed. Early only
-     * releases the guard sooner, and what it releases is still bounded by a
-     * new day string, three claims, a claim cooldown, and MAX_FREE_BOXES.
+     * -- THE OFFSET FOLLOWS DAYLIGHT SAVING, BY MONTH ----
+     *
+     * Chicago is UTC-5 in summer and UTC-6 in winter; rules cannot convert,
+     * so the hours come off the month. It was a FLAT FIVE - exact in summer,
+     * an hour early in winter - and early turns the rule's day over at 23:00
+     * Central, so a challenge claimed at 23:30 sat in tomorrow's bucket and
+     * blocked tomorrow's rollover for the whole day. What error is left is
+     * pointed LATE on purpose: late delays a rollover by an hour, early
+     * loses a day. rulesDayKey() in src/utils/dayKey.js mirrors this and has
+     * to. Notes doc, "the rules' day and daylight saving".
      */
     function centralDayStr(t) {
-      return dayStr(t - duration.value(5, 'h'));
+      return dayStr(t - duration.value(
+        t.month() >= 4 && t.month() <= 10 ? 5 : 6, 'h'));
     }
     function sameCentralDayAsLastClaim(prev) {
       return centralDayStr(prev) == centralDayStr(request.time);
@@ -3450,10 +3446,9 @@ service cloud.firestore {
 
     // -- WHO HAS BEEN HUNTING THE EASTER EGG ----
     //
-    // Admin-read, one row a player: the farthest of the three steps they have
-    // reached, when they last reached one, and how many times. `best` is the
-    // browser's word for it, which is only safe while NOTHING IS PAID ON IT.
-    // See docs/firestore-rules-notes.md, "the easter egg attempt log".
+    // One row a player: the farthest of the three steps, when, and how often.
+    // `best` is the browser's word for it, which is only safe while NOTHING
+    // IS PAID ON IT. Notes doc, "the easter egg attempt log".
     function eggAttemptMine(uid) {
       let d = request.resource.data;
       return request.auth != null && !isGuest() && uid == request.auth.uid
@@ -3463,7 +3458,10 @@ service cloud.firestore {
     }
 
     match /eggAttempts/{uid} {
-      allow read, delete: if isAdminEmail();
+      // GET IS SELF-OR-ADMIN AND LIST IS ADMIN. The client reads its own
+      // watermark before writing; admin-only read shipped and logged nobody.
+      allow get: if isAdminEmail() || (request.auth != null && uid == request.auth.uid);
+      allow list, delete: if isAdminEmail();
       allow create: if eggAttemptMine(uid) && request.resource.data.tries == 1;
       // `best` never falls, so the farthest stays the farthest. `tries` up by
       // exactly one, so it counts runs and not writes.

@@ -91,8 +91,16 @@ export function secondsUntilNextDay() {
 /**
  * The day the FIRESTORE RULES think a server stamp fell on.
  *
- * Not the app's day. Rules have no timezone table, so centralDayStr there is
- * a fixed five hours behind UTC - exact in summer, an hour early in winter.
+ * Not the app's day. Rules have no timezone table, so centralDayStr there
+ * subtracts a whole number of hours chosen by the UTC month: five from April
+ * to October, six otherwise. Exact except in March before daylight saving
+ * starts on a day the month alone cannot name, where it is an hour LATE.
+ *
+ * IT USED TO BE A FLAT FIVE, which is exact in summer and an hour EARLY in
+ * winter — and early turns the rules' day over at 23:00 Central, so a daily
+ * challenge claimed at 23:30 sat in tomorrow's bucket and blocked tomorrow's
+ * rollover for a full day. See the long note in firestore.rules.
+ *
  * The daily coin ledgers (golf holes, Word Hunt rounds, for-fun allowances)
  * are keyed on the day of the LAST AWARD'S SERVER STAMP, on that convention,
  * because a stamp is the one thing in the write the client cannot choose;
@@ -104,7 +112,13 @@ export function secondsUntilNextDay() {
  * award to count. So this mirrors the rule exactly, in UTC arithmetic.
  */
 export function rulesDayKey(ms) {
-  return new Date(ms - 5 * 3600 * 1000).toISOString().slice(0, 10);
+  // getUTCMonth() is 0-based and the rule's t.month() is 1-based, so this
+  // reads 3..9 for the rule's 4..10. They have to pick the same hours from
+  // the same instant or the two disagree about which day a stamp fell on,
+  // which is a refused write the client cannot explain.
+  const m = new Date(ms).getUTCMonth();
+  const hours = m >= 3 && m <= 9 ? 5 : 6;
+  return new Date(ms - hours * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 /**

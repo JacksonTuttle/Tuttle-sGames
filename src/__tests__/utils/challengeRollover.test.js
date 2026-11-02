@@ -19,6 +19,7 @@
  *     midnight and a challenge could be part-finished before it began.
  */
 import { describe, it, expect } from 'vitest';
+import { rulesDayKey } from '../../utils/dayKey';
 import fs from 'fs';
 import { challengeStateFrom } from '../../utils/daily/challengeProgress';
 
@@ -193,19 +194,52 @@ describe('firestore.rules lets the rollover through, and only to clear', () => {
     expect(body).toContain("after.get('chClaimed', []).size() == 0");
   });
 
-  it('measures the Central day in a direction that can only ever be early', () => {
-    // Chicago is UTC-5 in summer and UTC-6 in winter and rules have no timezone
-    // conversion, so one offset has to serve both. Five is the safe one: it is
-    // exact in summer and runs the computed day up to an hour EARLY in winter,
-    // and early only ever releases a guard sooner. Six would be exact in winter
-    // and up to an hour LATE in summer — and a day that arrives late refuses a
-    // legitimate rollover, which is the entire bug being fixed here, returning
-    // every summer night between midnight and 1am.
+  it('measures the Central day in a direction that can only ever be LATE', () => {
+    /**
+     * THIS CASE USED TO ASSERT THE OPPOSITE, and it was wrong, and it shipped.
+     *
+     * Chicago is UTC-5 in summer and UTC-6 in winter and rules have no
+     * timezone conversion, so the offset was a flat five on this reasoning:
+     * five is exact in summer and runs the computed day up to an hour EARLY in
+     * winter, "and early only ever releases a guard sooner".
+     *
+     * Early only releases a guard sooner when the guard is a running TOTAL.
+     * THIS clause is a rollover, and a rollover needs the two days to DIFFER.
+     * At UTC-5 in winter the rules' day turns over at 23:00 Central, so a
+     * challenge claimed at 23:30 lands in tomorrow's bucket and the next
+     * morning's rollover reads as the same day and is refused — until 23:00
+     * that night. Claim in that hour and the whole next day's challenges are
+     * gone. Every night, all winter.
+     *
+     * Nothing caught it until the clocks actually went back: this case and the
+     * emulator's rollover case were both written in summer, where five is
+     * exact. The emulator one went red on 2 November 2026; this one went on
+     * passing, because it was pinned to the number rather than to the
+     * property.
+     *
+     * So it is pinned to the PROPERTY now, and the property is the direction:
+     * never early. dayKey.test.js walks every midnight hour of the year
+     * against the real America/Chicago zone to prove it, and the offset itself
+     * follows daylight saving by month.
+     */
     const from = rules.indexOf('function centralDayStr');
     const body = rules.slice(from, rules.indexOf('\n    }', from))
       .replace(/\/\/.*$/gm, '');
-    expect(body).toContain("duration.value(5, 'h')");
-    expect(body, 'six hours puts the rollover an hour late every summer night')
-      .not.toContain("duration.value(6, 'h')");
+    expect(body, 'the offset is a flat number again, so it is early all winter')
+      .toMatch(/t\.month\(\)[^?]*\?\s*5\s*:\s*6/);
+
+    // And the direction itself, measured rather than described. An offset that
+    // is ever SMALLER than Central's own is an offset that turns the day over
+    // before Central does, which is what loses the day.
+    const central = (ms) => new Date(ms)
+      .toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+    for (let day = 0; day < 365; day++) {
+      for (const h of [4, 5, 6, 7]) {
+        const ms = Date.UTC(2026, 0, 1, h, 30) + day * 86400000;
+        expect(rulesDayKey(ms) <= central(ms),
+          `the rules day is ahead of Central at ${new Date(ms).toISOString()}`)
+          .toBe(true);
+      }
+    }
   });
 });
