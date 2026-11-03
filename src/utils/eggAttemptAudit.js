@@ -64,7 +64,7 @@ export async function readEggCrown() {
 }
 
 /**
- * Admin: put the 25,000,000,000 back on the table.
+ * Admin: put the 150,000,000 first-finder prize back on the table.
  *
  * ── WHAT THIS DOES AND WHAT IT DELIBERATELY CANNOT ──────────────────────────
  *

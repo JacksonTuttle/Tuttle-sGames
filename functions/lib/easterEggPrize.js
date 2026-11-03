@@ -11,7 +11,7 @@
  * So there are three questions and they are all answered here:
  *
  *   1. Has anybody taken the crown yet? If not, this claim is worth
- *      25,000,000,000 and takes it. If so, it is worth 25,000.
+ *      150,000,000 and takes it. If so, it is worth 25,000.
  *   2. Is this account allowed to claim at all? Once ever, except for an
  *      admin, who may run the sequence as often as they like.
  *   3. Who holds the crown, so the prize modal can say so?
@@ -24,7 +24,7 @@
  * which is where the grand jackpot's `randomInt` range bug lived for a day,
  * because nothing could reach it. Everything below is arithmetic on three
  * plain objects, so easterEggPrize.test.js can walk every branch of a
- * twenty-five-billion-coin payout without one.
+ * hundred-and-fifty-million-coin payout without one.
  *
  * index.js does the reads and the writes, and nothing else.
  *
@@ -37,13 +37,31 @@
  * to find it would get 25,000 and a banner naming the person who built it.
  */
 
-/** What the FIRST non-admin finder is paid. One account, once, ever. */
-export const EGG_PRIZE = 25000000000;
+/**
+ * What the FIRST non-admin finder is paid. One account, once, ever.
+ *
+ * IT WAS 25,000,000,000 AND IS NOW 150,000,000, on request. Worth recording
+ * what that changes, because the old figure had an argument attached to it and
+ * the argument does not survive the cut:
+ *
+ * At twenty-five billion the egg was three orders of magnitude past anything
+ * else in the game, and everything about how it is paid was built for that —
+ * the server owning the decision, the once-ever bound, the crown. At
+ * 150,000,000 it is merely LARGE: six times the grand slots jackpot, a hundred
+ * and fifty times the daily gambling cap, and actually below what a maxed
+ * turtle's grand rescue can bring home. None of the machinery is wrong at the
+ * new figure, but none of it is load-bearing in the same way either, so do not
+ * read the comments below as saying this is still the biggest thing anybody
+ * can win. It is not.
+ */
+export const EGG_PRIZE = 150000000;
 
 /**
  * What everybody after them is paid.
  *
- * A millionth of the first prize, and that gap is the point: the egg stops
+ * A six-thousandth of the first prize — it was a millionth when the first
+ * prize was twenty-five billion — and the GAP is what matters rather than the
+ * ratio: the egg stops
  * being a jackpot the moment it stops being a secret. 25,000 is still a real
  * sum — it is a day's play at the non-casino cap — so finding it late is
  * worth doing, and it is small enough that the taps leaking to the whole

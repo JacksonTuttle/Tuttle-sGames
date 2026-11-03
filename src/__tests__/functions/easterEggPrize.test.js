@@ -1,7 +1,7 @@
 /**
  * easterEggPrize.test.js — who the egg pays, how much, and who it refuses.
  *
- * This decides a 25,000,000,000-coin payout and it is NOT a Firestore rule, so
+ * This decides a 150,000,000-coin payout and it is NOT a Firestore rule, so
  * it has to be pinned at least as well as a rule would have been. Same reason
  * slotsJackpot.test.js exists: the grand jackpot's `randomInt` range bug lived
  * in index.js for a day because nothing could reach it without an emulator.
@@ -27,10 +27,10 @@ const fresh = (over = {}) => ({ displayName: 'Casey', ...over });
 const crown = (over = {}) => ({ uid: 'winner1', name: 'Dad', ...over });
 
 describe('the first finder', () => {
-  it('IS PAID 25,000,000,000 AND TAKES THE CROWN', () => {
+  it('IS PAID 150,000,000 AND TAKES THE CROWN', () => {
     const out = planEggClaim({ user: fresh(), first: null });
     expect(out.paid).toBe(true);
-    expect(out.amount).toBe(25000000000);
+    expect(out.amount).toBe(150000000);
     expect(out.youAreFirst, 'the claim did not take the crown').toBe(true);
     expect(out.recordFirst, 'the caller is not told to write the crown').toBe(true);
     expect(out.firstName, 'somebody is named as first before anybody is').toBeNull();
@@ -155,7 +155,7 @@ describe('an admin', () => {
   });
 
   it('is paid whatever tier is live, not always the big one', () => {
-    // Repeat claims at 25,000,000,000 would be a faucet with no bottom. The
+    // Repeat claims at 150,000,000 would be a faucet with no bottom. The
     // exemption is from the once-ever bound, not from the tiers.
     expect(planEggClaim({ user: fresh(), first: null, admin: true }).amount).toBe(EGG_PRIZE);
     expect(planEggClaim({ user: fresh(), first: crown(), admin: true }).amount)
@@ -172,10 +172,36 @@ describe('an admin', () => {
 });
 
 describe('the numbers, and where else they live', () => {
-  it('ARE A MILLION APART, which is what makes the taps leaking survivable', () => {
-    expect(EGG_PRIZE).toBe(25000000000);
+  it('ARE FAR ENOUGH APART THAT THE TAPS LEAKING IS SURVIVABLE', () => {
+    /**
+     * This asserted the ratio was exactly A MILLION, back when the first
+     * prize was 25,000,000,000. It is 150,000,000 now, on request, so the
+     * ratio is six thousand.
+     *
+     * The ratio was never the property worth pinning, and pinning it exactly
+     * is what made this fail on a change that did not touch the thing it
+     * cares about. WHAT MATTERS IS THAT THE LATE PRIZE IS SMALL ENOUGH THAT
+     * THE SECRET GETTING OUT COSTS NOTHING. Eighteen taps are in the bundle
+     * on every phone; the whole family learning them has to be an outcome the
+     * economy shrugs off, and 25,000 — a day's play at the non-casino cap —
+     * is that whether the first prize is a hundred and fifty million or
+     * twenty-five billion.
+     *
+     * So the numbers are still pinned, because a silent change to either is
+     * worth knowing about, and the RELATIONSHIP is asserted as the bound it
+     * actually is rather than as an exact ratio.
+     */
+    expect(EGG_PRIZE).toBe(150000000);
     expect(EGG_LATE_PRIZE).toBe(25000);
-    expect(EGG_PRIZE / EGG_LATE_PRIZE).toBe(1000000);
+    // The late prize is a rounding error against the first one, and it is
+    // also small against the daily non-casino cap rather than against the
+    // first prize — that is the half that makes the leak survivable.
+    expect(EGG_PRIZE / EGG_LATE_PRIZE,
+      'the two prizes have converged — finding it late is now nearly as good '
+      + 'as finding it first, so there is no race and no secret worth keeping')
+      .toBeGreaterThan(1000);
+    expect(EGG_LATE_PRIZE, 'the consolation prize is now big enough that the '
+      + 'taps leaking to everybody costs real money').toBeLessThanOrEqual(25000);
   });
 
   it('are what index.js actually pays with', () => {

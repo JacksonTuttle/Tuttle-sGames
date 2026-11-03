@@ -8716,7 +8716,7 @@ describe('the easter egg attempt log', () => {
  * ── THE EASTER EGG'S CROWN ──────────────────────────────────────────────────
  *
  * `eggFirstFinder/state` is the document that decides whether a claim is worth
- * 25,000,000,000 or 25,000. Whoever holds it has taken the only first-finder
+ * 150,000,000 or 25,000. Whoever holds it has taken the only first-finder
  * prize the game will ever pay.
  *
  * So the rule on it is the strictest in this file: NOBODY WRITES IT. The
@@ -8839,7 +8839,7 @@ describe('the easter egg crown', () => {
     // it matched the plain profile edit and came back allowed. The case was
     // passing judgement on nothing.
     await seed('users', PLAYER, { coins: 500, eggFoundAt: new Date() });
-    expect(await attempt(as(PLAYER), 'users', PLAYER, { coins: 25000000000 }))
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { coins: 150000000 }))
       .toBe('denied');
     expect(await attempt(as(PLAYER), 'users', PLAYER, { eggFoundAt: deleteField() }))
       .toBe('denied');

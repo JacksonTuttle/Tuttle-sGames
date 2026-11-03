@@ -65,8 +65,8 @@ describe('the sequence itself', () => {
       'the Shop no longer renders the prize').toContain('<EasterEggPrize />');
   });
 
-  it('pays twenty-five billion once and 25,000 after', () => {
-    expect(EGG_PRIZE).toBe(25000000000);
+  it('pays a hundred and fifty million once and 25,000 after', () => {
+    expect(EGG_PRIZE).toBe(150000000);
     expect(EGG_LATE_PRIZE).toBe(25000);
   });
 });

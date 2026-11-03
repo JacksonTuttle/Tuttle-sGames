@@ -10,7 +10,7 @@
  *   3. Shop     — the coin balance five times, Expand all, Inventory,
  *                 Collapse all
  *
- * Find it FIRST and the account is paid 25,000,000,000 coins. Find it after
+ * Find it FIRST and the account is paid 150,000,000 coins. Find it after
  * somebody else already has and it is 25,000. Either way, once per account —
  * except for an admin, who may run it as often as they like. An admin can also
  * give somebody else the chance again from Settings.
@@ -68,7 +68,7 @@
  * cannot import from src, and easterEgg.test.js reads BOTH numbers back out
  * of functions/lib/easterEggPrize.js and fails the build if they drift.
  */
-export const EGG_PRIZE = 25000000000;
+export const EGG_PRIZE = 150000000;
 export const EGG_LATE_PRIZE = 25000;
 
 /*

@@ -955,7 +955,9 @@ done as a drive-by on the night the rollover broke.
 
 `eggFirstFinder/state` records who found the easter egg first. Its *existence*
 is the switch: the first claim made while it is absent is worth
-**25,000,000,000** and creates it; every claim after is worth **25,000**.
+**150,000,000** and creates it; every claim after is worth **25,000**.
+(It was 25,000,000,000 until it was lowered on request — the machinery below was
+built for that figure and none of it was loosened to match the smaller one.)
 
 **Nobody writes it.** `allow write: if false`, with no shape check to fall
 back on, because there is no shape worth checking — a client that can write
@@ -987,7 +989,7 @@ is what it does, and it is what was asked for — but the reasoning behind
 
 | | names a winner | moves coins | leaves a trace |
 |---|---|---|---|
-| **writing** the crown | yes, whoever you choose | 25,000,000,000 on their next claim | no coin line, no record of the grant |
+| **writing** the crown | yes, whoever you choose | 150,000,000 on their next claim | no coin line, no record of the grant |
 | **deleting** it | no | none, by itself | the next claim's own coinLog line |
 
 A delete puts the prize back on the table for **whoever earns it next**. That
@@ -1005,7 +1007,7 @@ before the tier is even looked at. To hand it back to a particular person,
 clear the crown and reset that player's egg on their row.
 
 One consequence worth naming: an admin is exempt from the once-ever bound and
-never takes the crown, so clear-and-run pays them 25,000,000,000 as often as
+never takes the crown, so clear-and-run pays them 150,000,000 as often as
 they like. That adds no power — the grant button writes any number to any
 balance already — and every run of it lands in the coin log.
 

@@ -10,6 +10,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import fs from 'node:fs';
+import { EGG_PRIZE } from '../../utils/easterEgg';
 
 const h = vi.hoisted(() => ({
   result: null, throws: false, calls: 0, crown: null, crownThrows: false,
@@ -38,7 +39,7 @@ const { default: EggAttemptLog } = await import('../../components/EggAttemptLog'
 
 const rows = (...r) => ({ rows: r, total: r.length, capped: false });
 
-/** What window.confirm answers. The reset is worth 25,000,000,000. */
+/** What window.confirm answers. The reset is worth EGG_PRIZE. */
 let confirmed = true;
 
 beforeEach(() => {
@@ -228,9 +229,15 @@ describe('putting the big prize back', () => {
 
   it('ASKS FIRST, IN FIGURES, and does nothing when the answer is no', async () => {
     /**
-     * The only button in the app worth twenty-five billion coins. "Are you
-     * sure" is a thing people tap through, so the confirmation names the
-     * number — the same call the per-player egg reset makes.
+     * The dearest button in the app. "Are you sure" is a thing people tap
+     * through, so the confirmation names the number — the same call the
+     * per-player egg reset makes.
+     *
+     * READ OUT OF THE CONSTANT, not typed here. This had 25000000000 written
+     * into it, so lowering the prize to 150,000,000 failed it with "the
+     * confirmation does not say what it is worth" — which is the right
+     * failure for a drift but the wrong one for a deliberate change, and it
+     * says nothing about whether the BUTTON and the PRIZE agree. Now it does.
      *
      * Sabotage: drop the confirm and this fails on the count.
      */
@@ -243,7 +250,7 @@ describe('putting the big prize back', () => {
     expect(window.confirm).toHaveBeenCalled();
     const asked = window.confirm.mock.calls[0][0];
     expect(asked, 'the confirmation does not say what it is worth')
-      .toContain((25000000000).toLocaleString());
+      .toContain(EGG_PRIZE.toLocaleString());
     expect(asked, 'it does not say the once-per-account bound still applies')
       .toMatch(/has NOT claimed|not claimed/i);
   });

@@ -393,12 +393,18 @@ export const rollSlotsJackpot = onCall(
  *
  * ── WHY THE SERVER OWNS THIS ────────────────────────────────────────────────
  *
- * Eighteen taps across three screens inside a minute (see
- * src/utils/easterEgg.js) pay 25,000,000,000 coins to the FIRST person who
- * finds them, and 25,000 to everybody after. That first figure is a thousand
- * times the grand jackpot and twenty-five thousand times the daily gambling
- * cap — not merely the largest payout in the game but three orders of
- * magnitude past anything else that can be won.
+ * Eighteen taps across three screens (see src/utils/easterEgg.js) pay
+ * 150,000,000 coins to the FIRST person who finds them, and 25,000 to
+ * everybody after. That is six times the grand slots jackpot and a hundred
+ * and fifty times the daily gambling cap.
+ *
+ * IT WAS 25,000,000,000 WHEN THIS WAS WRITTEN, which was three orders of
+ * magnitude past anything else that could be won, and that is why the server
+ * owns the decision at all. The figure came down on request; the reasoning
+ * did not stop applying, it stopped being URGENT. A one-off payout decided by
+ * a browser is a bad idea at a hundred and fifty million too — it is just no
+ * longer the kind of bad idea that ends the economy in an afternoon. Nothing
+ * here was loosened to match the smaller number, and nothing should be.
  *
  * Which tier a claim lands in is decided by a document, `eggFirstFinder/state`,
  * read and written INSIDE the transaction below. Two people finishing the

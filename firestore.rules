@@ -3451,7 +3451,7 @@ service cloud.firestore {
 
     // -- WHO GOT THERE FIRST, AND THEREFORE WHAT THE EGG IS WORTH ----
     //
-    // Existing is worth 25,000,000,000; the next claim is worth 25,000.
+    // Existing is worth 150,000,000; the next claim is worth 25,000.
     // SETTING it is nobody's, not even an admin's - claimEasterEgg writes it
     // with the Admin SDK in the transaction that pays. CLEARING it is an
     // admin's: it names nobody and moves nothing. Notes doc.
