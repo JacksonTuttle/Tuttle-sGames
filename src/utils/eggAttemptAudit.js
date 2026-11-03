@@ -13,7 +13,7 @@
  * browser wrote (see eggAttemptLog.js), and no payout reads it. This is a
  * curiosity list.
  */
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 
 /**
@@ -61,6 +61,36 @@ export async function readEggCrown() {
   } catch {
     return null;
   }
+}
+
+/**
+ * Admin: put the 25,000,000,000 back on the table.
+ *
+ * ── WHAT THIS DOES AND WHAT IT DELIBERATELY CANNOT ──────────────────────────
+ *
+ * Deleting `eggFirstFinder/state` makes the next claim the first one again, so
+ * whoever does the eighteen taps next is paid the big prize and takes the
+ * crown. It does NOT name a winner, move a coin, or touch anybody's balance.
+ *
+ * That distinction is the whole reason an admin is allowed to do this when
+ * they are not allowed to WRITE the crown. Setting it would hand a named
+ * account twenty-five billion by fiat with no coin line anywhere to show it.
+ * Clearing it names nobody: the next payout still goes through
+ * claimEasterEgg, which still writes its own coinLog line under `easterEgg`,
+ * and the Coin Tracker shows a second first-finder prize against whoever
+ * earned it — which is exactly the shape an admin reading that page should be
+ * made to look at twice. Same argument adminResetEasterEgg makes.
+ *
+ * ── IT IS NOT ENOUGH ON ITS OWN, AND THE BUTTON SAYS SO ─────────────────────
+ *
+ * `eggFoundAt` is still per account. Clearing the crown lets SOMEBODY win the
+ * big one again, but only somebody who has not already claimed — everybody
+ * else is refused by the once-ever bound before the tier is even looked at.
+ * To hand it back to a particular person, reset their egg as well, on their
+ * own row above.
+ */
+export async function adminClearEggCrown() {
+  await deleteDoc(doc(db, 'eggFirstFinder', 'state'));
 }
 
 /**

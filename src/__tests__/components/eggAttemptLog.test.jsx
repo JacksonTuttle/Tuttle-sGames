@@ -11,7 +11,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import fs from 'node:fs';
 
-const h = vi.hoisted(() => ({ result: null, throws: false, calls: 0, crown: null, crownThrows: false }));
+const h = vi.hoisted(() => ({
+  result: null, throws: false, calls: 0, crown: null, crownThrows: false,
+  cleared: 0, clearThrows: false,
+}));
 
 vi.mock('../../utils/eggAttemptAudit', () => ({
   EGG_ATTEMPT_CAP: 60,
@@ -25,14 +28,25 @@ vi.mock('../../utils/eggAttemptAudit', () => ({
     if (h.crownThrows) throw new Error('permission-denied');
     return h.crown;
   },
+  adminClearEggCrown: async () => {
+    h.cleared += 1;
+    if (h.clearThrows) throw new Error('permission-denied');
+  },
 }));
 
 const { default: EggAttemptLog } = await import('../../components/EggAttemptLog');
 
 const rows = (...r) => ({ rows: r, total: r.length, capped: false });
 
+/** What window.confirm answers. The reset is worth 25,000,000,000. */
+let confirmed = true;
+
 beforeEach(() => {
   h.calls = 0; h.throws = false; h.crown = null; h.crownThrows = false;
+  h.cleared = 0; h.clearThrows = false;
+  confirmed = true;
+  vi.spyOn(window, 'confirm').mockImplementation(() => confirmed);
+  vi.spyOn(window, 'alert').mockImplementation(() => {});
   h.result = rows(
     { uid: 'aaaaaaaa1', name: 'Dad', best: 3, tries: 2, at: Date.parse('2026-10-20T18:00:00Z') },
     { uid: 'bbbbbbbb2', name: 'Casey', best: 2, tries: 1, at: Date.parse('2026-10-19T18:00:00Z') },
@@ -156,6 +170,67 @@ describe('who holds the crown', () => {
     render(<EggAttemptLog />);
     await load();
     expect(screen.getByText('Dad')).toBeTruthy();
+  });
+});
+
+describe('putting the big prize back', () => {
+  const crowned = () => { h.crown = { uid: 'a1', name: 'Charlotte', at: Date.now() }; };
+  const resetBtn = () => screen.queryByRole('button', { name: /put the big prize back/i });
+
+  it('IS OFFERED ONLY WHILE SOMEBODY HOLDS THE CROWN', async () => {
+    // "As an admin, I should be able to reset the main Easter egg prize to 25
+    // billion whenever." Whenever there is one to reset: with the prize
+    // already on the table the button would do nothing and say nothing.
+    h.crown = null;
+    render(<EggAttemptLog />);
+    await load();
+    expect(resetBtn(), 'offered a reset with nothing to reset').toBeNull();
+  });
+
+  it('CLEARS IT, and the panel stops naming a first finder', async () => {
+    crowned();
+    render(<EggAttemptLog />);
+    await load();
+    expect(screen.getByText(/Charlotte found it first/i)).toBeTruthy();
+    await press(/put the big prize back/i);
+    expect(h.cleared, 'the button did not clear anything').toBe(1);
+    await waitFor(() => expect(document.body.textContent).not.toMatch(/found it first/i));
+  });
+
+  it('ASKS FIRST, IN FIGURES, and does nothing when the answer is no', async () => {
+    /**
+     * The only button in the app worth twenty-five billion coins. "Are you
+     * sure" is a thing people tap through, so the confirmation names the
+     * number — the same call the per-player egg reset makes.
+     *
+     * Sabotage: drop the confirm and this fails on the count.
+     */
+    crowned();
+    confirmed = false;
+    render(<EggAttemptLog />);
+    await load();
+    await press(/put the big prize back/i);
+    expect(h.cleared, 'it cleared the crown after being told not to').toBe(0);
+    expect(window.confirm).toHaveBeenCalled();
+    const asked = window.confirm.mock.calls[0][0];
+    expect(asked, 'the confirmation does not say what it is worth')
+      .toContain((25000000000).toLocaleString());
+    expect(asked, 'it does not say the once-per-account bound still applies')
+      .toMatch(/has NOT claimed|not claimed/i);
+  });
+
+  it('SAYS SO WHEN THE RULES REFUSE IT, rather than looking like it worked', async () => {
+    // The read is admin-only and so is the delete, so a non-admin who somehow
+    // reached this panel gets a permission error. Clearing the name on screen
+    // anyway would tell them the prize was back when it was not.
+    crowned();
+    h.clearThrows = true;
+    render(<EggAttemptLog />);
+    await load();
+    await press(/put the big prize back/i);
+    await waitFor(() => expect(window.alert).toHaveBeenCalled());
+    expect(screen.getByText(/Charlotte found it first/i),
+      'the crown was cleared on screen after the write was refused').toBeTruthy();
   });
 });
 

@@ -954,14 +954,47 @@ can still be paid it too. Two people finishing in the same second cannot both
 win: Firestore aborts the loser, which retries and reads the winner's
 document.
 
-**Not even an admin**, which is the one place this file withholds a power from
-them. Every other admin ability here is a write to a setting; this is not a
-setting, it is the record of something that happened, and an admin who could
-edit it could move twenty-five billion coins between accounts with no coin
-line anywhere to show it. They lose nothing: the grant button already writes
-any number to any balance, and it logs. Deleting it would be worse than
-writing it — the next eighteen taps would be worth the big prize again, and
-again after that.
+**Not even an admin may SET it**, which is the one place this file withholds a
+power from them. Every other admin ability here is a write to a setting; this
+is not a setting, it is the record of something that happened, and an admin
+who could write it could hand a named account twenty-five billion by fiat with
+no coin line anywhere to show it. They lose nothing: the grant button already
+writes any number to any balance, and it logs.
+
+### Clearing it is an admin's, and setting it is still nobody's
+
+> "As an admin, I should be able to reset the main Easter egg prize to 25
+> billion whenever."
+
+`allow delete: if isAdminEmail()`, with `create` and `update` still `if false`.
+This note previously said deleting would be *worse* than writing, on the
+grounds that the next eighteen taps would be worth the big prize again. That
+is what it does, and it is what was asked for — but the reasoning behind
+"worse" was wrong, and the two halves are not the same act:
+
+| | names a winner | moves coins | leaves a trace |
+|---|---|---|---|
+| **writing** the crown | yes, whoever you choose | 25,000,000,000 on their next claim | no coin line, no record of the grant |
+| **deleting** it | no | none, by itself | the next claim's own coinLog line |
+
+A delete puts the prize back on the table for **whoever earns it next**. That
+claim still goes through `claimEasterEgg`, is still bounded once per account
+by `eggFoundAt`, and still writes its own line under `easterEgg` — so the Coin
+Tracker shows a second first-finder prize against whoever actually did the
+taps. An admin can free the prize; they cannot decide who gets it. There is an
+emulator case for exactly the two-step version of that (delete, then create
+one naming yourself), because that is the shape that would undo the argument.
+
+**It is not enough on its own, and the button says so.** `eggFoundAt` is still
+per account, so clearing the crown only lets somebody who has *not already
+claimed* win the big one — everybody else is refused by the once-ever bound
+before the tier is even looked at. To hand it back to a particular person,
+clear the crown and reset that player's egg on their row.
+
+One consequence worth naming: an admin is exempt from the once-ever bound and
+never takes the crown, so clear-and-run pays them 25,000,000,000 as often as
+they like. That adds no power — the grant button writes any number to any
+balance already — and every run of it lands in the coin log.
 
 **An admin never takes the crown either**, and that is in the Cloud Function
 rather than here: `planEggClaim()` takes an `admin` flag and refuses to set

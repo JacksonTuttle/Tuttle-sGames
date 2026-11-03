@@ -8443,29 +8443,59 @@ describe('the easter egg crown', () => {
     expect(await write(env.unauthenticatedContext().firestore(), mine)).toBe('denied');
   });
 
-  it('AND AN ADMIN MAY NOT EITHER, which is deliberate', async () => {
+  it('AND AN ADMIN MAY NOT SET IT EITHER, which is deliberate', async () => {
     /**
-     * Every other admin power in this file is a write. This one is not, and
-     * the reason is that the crown is not a setting — it is the record of
-     * something that happened, written by the transaction that paid for it.
-     * An admin who could edit it could move a twenty-five-billion-coin prize
-     * between accounts with no coin line anywhere to show it.
+     * SETTING the crown stays nobody's, admin included, and the reason is
+     * that it is not a setting — it is the record of something that happened,
+     * written by the transaction that paid for it. An admin who could write
+     * it could hand a named account twenty-five billion by fiat, with no coin
+     * line anywhere to show it.
      *
      * They are not locked out of anything: the grant button already writes
      * any number to any balance, and it logs.
      */
     expect(await write(as('owner9', ADMIN_EMAIL), { uid: 'owner9', name: 'Me' }))
       .toBe('denied');
+    // And not by editing one that exists, which is the same write with the
+    // crown moved off somebody who earned it.
+    await seedCrown();
+    expect(await write(as('owner9', ADMIN_EMAIL), { name: 'Me' })).toBe('denied');
   });
 
-  it('AND NOBODY MAY DELETE IT — that would put the big prize back', async () => {
-    // The most valuable write in the app is the one that makes this document
-    // go away: the next eighteen taps would be worth twenty-five billion
-    // again, and again after that.
+  it('BUT AN ADMIN MAY CLEAR IT, which puts the big prize back', async () => {
+    /**
+     * "As an admin, I should be able to reset the main Easter egg prize to 25
+     * billion whenever."
+     *
+     * Deleting is allowed where writing is not, and the difference is the
+     * whole argument: a delete NAMES NOBODY and moves nothing. It only makes
+     * the next claim the first one again, and that claim still goes through
+     * claimEasterEgg, is still bounded once per account by `eggFoundAt`, and
+     * still writes its own coinLog line — so the Coin Tracker shows a second
+     * first-finder prize against whoever actually earned it.
+     *
+     * Sabotage: take `allow delete` back out and the admin case fails; widen
+     * it past isAdminEmail and the player case does.
+     */
     await seedCrown();
-    expect(await attemptDelete(as(PLAYER), 'eggFirstFinder', 'state')).toBe('denied');
+    expect(await attemptDelete(as(PLAYER), 'eggFirstFinder', 'state'),
+      'a player can put the big prize back for themselves').toBe('denied');
+    expect(await attemptDelete(asGuest('ghost2'), 'eggFirstFinder', 'state')).toBe('denied');
     expect(await attemptDelete(as('owner9', ADMIN_EMAIL), 'eggFirstFinder', 'state'))
-      .toBe('denied');
+      .toBe('allowed');
+    expect(await readAsAdmin('eggFirstFinder', 'state'),
+      'the crown survived the admin clearing it').toEqual({});
+  });
+
+  it('and clearing it is not a way to GRANT it, only to free it', async () => {
+    // The shape that would undo the whole argument: delete, then create one
+    // naming yourself. The create half stays shut, so an admin can free the
+    // prize and cannot decide who gets it.
+    await seedCrown();
+    expect(await attemptDelete(as('owner9', ADMIN_EMAIL), 'eggFirstFinder', 'state'))
+      .toBe('allowed');
+    expect(await write(as('owner9', ADMIN_EMAIL), { uid: 'owner9', name: 'Me' }),
+      'an admin wrote themselves the crown in two steps').toBe('denied');
   });
 
   it('and overwriting an existing crown is refused too', async () => {

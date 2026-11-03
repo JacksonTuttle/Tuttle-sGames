@@ -41,8 +41,9 @@
  */
 import { useState } from 'react';
 import {
-  listEggAttempts, readEggCrown, EGG_ATTEMPT_CAP, EGG_STEP_LABEL,
+  listEggAttempts, readEggCrown, adminClearEggCrown, EGG_ATTEMPT_CAP, EGG_STEP_LABEL,
 } from '../utils/eggAttemptAudit';
+import { EGG_PRIZE, EGG_LATE_PRIZE } from '../utils/easterEgg';
 import LoadingDots from './LoadingDots';
 
 const when = (ms) => {
@@ -54,6 +55,37 @@ export default function EggAttemptLog() {
   const [state, setState] = useState(null);   // null | 'loading' | result | 'failed'
   /** Who holds the first-finder crown, once it has been read. */
   const [crown, setCrown] = useState(null);
+  const [clearing, setClearing] = useState(false);
+
+  /**
+   * Put the big prize back on the table.
+   *
+   * CONFIRMS IN FIGURES rather than asking "are you sure", for the same reason
+   * the per-player egg reset does: this is the only button in the app worth
+   * twenty-five billion coins, and "are you sure" is a thing people tap
+   * through. It also has to say the part that is easy to get wrong — clearing
+   * the crown lets SOMEBODY win it again, but only somebody who has not
+   * already claimed, because `eggFoundAt` is still per account.
+   */
+  const clearCrown = async () => {
+    if (!window.confirm(
+      `Put the ${EGG_PRIZE.toLocaleString()} first-finder prize back on the table?\n\n`
+      + `${crown?.name || 'Whoever holds it'} keeps the coins they were already `
+      + 'paid — nothing is taken back. The next person to do the eighteen taps '
+      + `wins ${EGG_PRIZE.toLocaleString()} instead of ${EGG_LATE_PRIZE.toLocaleString()}, `
+      + 'and takes the crown.\n\nOnly somebody who has NOT claimed before can win '
+      + 'it, so reset that player\'s egg on their row as well if you have '
+      + 'somebody in mind.')) return;
+    setClearing(true);
+    try {
+      await adminClearEggCrown();
+      setCrown(null);
+    } catch (e) {
+      console.error('Clearing the easter egg crown failed:', e);
+      alert(`Could not clear it${e?.code ? ` (${e.code})` : ''} — check the admin rules.`);
+    }
+    setClearing(false);
+  };
 
   const load = async () => {
     setState('loading');
@@ -81,10 +113,20 @@ export default function EggAttemptLog() {
       </span>
 
       {crown && (
-        <span className="settings-toggle-hint" style={{ color: '#8fd6a0', fontWeight: 700 }}>
-          {crown.name} found it first{crown.at ? ` on ${when(crown.at)}` : ''} — the
-          twenty-five billion is gone and everybody after them gets the small one.
-        </span>
+        <>
+          <span className="settings-toggle-hint" style={{ color: '#8fd6a0', fontWeight: 700 }}>
+            {crown.name} found it first{crown.at ? ` on ${when(crown.at)}` : ''} — the
+            big prize is gone and everybody after them gets the small one.
+          </span>
+          <button
+            className="admin-status-btn"
+            disabled={clearing}
+            title={`Make the next finder worth ${EGG_PRIZE.toLocaleString()} again`}
+            onClick={clearCrown}
+          >
+            {clearing ? 'Putting it back…' : 'Put The Big Prize Back'}
+          </button>
+        </>
       )}
 
       {state === null && (

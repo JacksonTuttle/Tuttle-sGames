@@ -2195,14 +2195,12 @@ service cloud.firestore {
              .hasOnly(['coins', 'bjBustRound', 'bjBustPaid', 'gambDay', 'gambNet'])
         && isValidBustSettlement(uid, resource.data, request.resource.data);
 
-      // The grand Slots jackpot (5 diamonds) USED TO HAVE AN allow update
-      // clause here - the client wrote itself the pot. It is drawn and paid by
-      // the rollSlotsJackpot Cloud Function now (Admin SDK, bypasses rules),
-      // because a rule cannot tell a forged five-diamond claim from a real one.
-      // slotsGrandWins/slotsGrandAt have no self-update clause, so a client
-      // write of them falls through to denied. See isValidSlotsBet above.
-      // Mini/Minor/Major stay client-paid through isValidUsersSelfUpdate -
-      // they are fixed amounts under the daily gambling ledger.
+      // THE GRAND SLOTS JACKPOT HAS NO CLAUSE HERE ON PURPOSE, which is the
+      // kind of absence worth a note: slotsGrandWins/slotsGrandAt have no
+      // self-update clause, so a client write of them falls through to
+      // denied. rollSlotsJackpot pays it with the Admin SDK. Mini/Minor/Major
+      // stay client-paid through isValidUsersSelfUpdate, being fixed amounts
+      // under the daily gambling ledger. Why, in the notes doc.
 
       // -- FRIENDS: ADD OR REMOVE YOURSELF, AND NOBODY ELSE ----
       //
@@ -3459,13 +3457,14 @@ service cloud.firestore {
 
     // -- WHO GOT THERE FIRST, AND THEREFORE WHAT THE EGG IS WORTH ----
     //
-    // Existing is worth 25,000,000,000; the next claim after it is worth
-    // 25,000. So NOTHING WRITES IT BUT THE SERVER, not even an admin -
-    // claimEasterEgg sets it with the Admin SDK in the transaction that pays
-    // for it. Notes doc, "the easter egg crown".
+    // Existing is worth 25,000,000,000; the next claim is worth 25,000.
+    // SETTING it is nobody's, not even an admin's - claimEasterEgg writes it
+    // with the Admin SDK in the transaction that pays. CLEARING it is an
+    // admin's: it names nobody and moves nothing. Notes doc.
     match /eggFirstFinder/state {
       allow read: if isAdminEmail();
-      allow write: if false;
+      allow create, update: if false;
+      allow delete: if isAdminEmail();
     }
 
     match /eggAttempts/{uid} {
