@@ -1,0 +1,1 @@
+import{h as n,g as s}from"./index.esm-BASdcXIG.js";import{C as o}from"./index-DF8Vyng7.js";const r="us-central1";async function l(){const a=n(s(o,r),"claimEasterEgg"),{data:t}=await a({});return t||{paid:!1,reason:"unknown"}}export{l as claimEasterEgg};
