@@ -24,7 +24,14 @@ import { LOOT_TIERS, lootItemPool } from '../../utils/economy/lootBox';
 const scene = fs.readFileSync('src/pages/games/dailyRacer/DailyRacerScene.jsx', 'utf8');
 const ballTex = fs.readFileSync('src/pages/games/dailyGolf/scene/ballTexture.js', 'utf8');
 const trails = fs.readFileSync('src/pages/games/dailyGolf/scene/trailColors.js', 'utf8');
-const css = fs.readFileSync('src/index.css', 'utf8');
+// index.css AND cosmetics.css. The sixty frame and banner rules moved out of
+// the entry stylesheet — they were 12.9kB of what every phone downloads for
+// the home screen, which wears none of them — so a check that reads only
+// index.css now reports every cosmetic in the game as undrawn. Reading both
+// keeps this honest about where the rule lives rather than about which file
+// it is in.
+const css = fs.readFileSync('src/index.css', 'utf8')
+  + fs.readFileSync('src/components/cosmetics.css', 'utf8');
 const rules = fs.readFileSync('firestore.rules', 'utf8');
 
 const byRarity = (r) => LOOT_ITEMS.filter(i => i.rarity === r);

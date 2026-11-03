@@ -13,6 +13,7 @@ import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../
 import { setDailyRacerComment } from '../../../../utils/daily/dailyRacer';
 import { tagBadgeLabel } from '../../../../utils/economy/customTag';
 import { formatRaceTime } from '../utils/physics';
+import '../../../../components/cosmetics.css';
 
 const MAX_COMMENT = 120;
 

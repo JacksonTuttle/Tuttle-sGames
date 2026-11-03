@@ -30,7 +30,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const {
-  LOOT_TIERS, GOD_CHANCE, GOD_TIER_ID, GOD_IDS, GOD_VALUE,
+  LOOT_TIERS, GOD_CHANCE, GOD_TIER_ID, GOD_IDS, GOD_VALUE, LOOT_MAX_PRICE,
   DARK_MATTER_IDS,
   rollsGod, rollLootBox, lootItemPool, rollLuckyDrop, tierById,
 } = await import('../../utils/economy/lootBox');
@@ -41,7 +41,14 @@ const {
 const { SHOP_ITEMS, RARITY_TIERS, itemRarity } = await import('../../utils/economy/shop');
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');
-const css = fs.readFileSync('src/index.css', 'utf8');
+// index.css AND cosmetics.css. The sixty frame and banner rules moved out of
+// the entry stylesheet — they were 12.9kB of what every phone downloads for
+// the home screen, which wears none of them — so a check that reads only
+// index.css now reports every cosmetic in the game as undrawn. Reading both
+// keeps this honest about where the rule lives rather than about which file
+// it is in.
+const css = fs.readFileSync('src/index.css', 'utf8')
+  + fs.readFileSync('src/components/cosmetics.css', 'utf8');
 const shopCss = fs.readFileSync('src/pages/ShopPage.css', 'utf8');
 
 /** Does any rule naming this exact selector actually paint something? A rule
@@ -94,14 +101,60 @@ describe('the set', () => {
     expect(upThere).toEqual(GOD_IDS);
   });
 
-  it('is worth more than anything else in the game', () => {
-    const others = SHOP_ITEMS
-      .filter(i => !GOD_IDS.includes(i.id))
+  it('IS WORTH MORE THAN ANYTHING A BOX CAN PAY — which is now the claim', () => {
+    /**
+     * ── THIS CASE USED TO SAY "worth more than anything else in the game" ──
+     *
+     * It was true for as long as the dearest thing anywhere was 3,000,000. The
+     * Sovereign deep end runs to 1,500,000,000, so it is now false, and the
+     * interesting question is which half of it was ever the point.
+     *
+     * Price was never what puts this pair on top, and the case two above says
+     * so already: what makes it the rarest thing in the game is that NOTHING
+     * SHARES ITS RUNG and it cannot be bought at any price. A 1.5-billion
+     * banner is dearer and not rarer — anybody with the coins can have one,
+     * and the coins are a grind rather than a 1-in-10 draw.
+     *
+     * What it IS still worth asserting, because it is the thing the set has to
+     * stay on the right side of, is the boundary with the boxes. The pair is
+     * dearer than any item a loot box may hand over, so an Eternal box's
+     * ordinary reward can never approach what its jackpot pays — the day a
+     * box's ordinary item outvalues its own jackpot, the jackpot is garnish.
+     *
+     * Sabotage: raise LOOT_MAX_PRICE above 5,000,000 and this fails. Lower a
+     * God price under it and this fails. Neither is caught anywhere else.
+     */
+    const payable = SHOP_ITEMS
+      .filter(i => !GOD_IDS.includes(i.id) && i.price <= LOOT_MAX_PRICE)
       .map(i => i.price);
+    expect(payable.length, 'no box-payable items to compare against')
+      .toBeGreaterThan(50);
     for (const item of GOD_ITEMS) {
-      expect(item.price, `${item.id}`).toBeGreaterThan(Math.max(...others));
+      expect(item.price, `${item.id}`).toBeGreaterThan(Math.max(...payable));
     }
     expect(GOD_VALUE).toBe(10000000);
+  });
+
+  it('and the deep end outprices it ON PURPOSE, without joining it', () => {
+    /**
+     * The other half of the same fact, pinned so that nobody "fixes" the case
+     * above by re-pricing the God set to 2,000,000,000. That would be a lie
+     * about how it is obtained: it comes out of a 1,500,000 box, and valuing
+     * it at a thousand boxes would print that number on the reveal.
+     *
+     * What must not happen is the deep end reading as GOD rarity, which is
+     * exactly what did happen while the price fallback ran off the end of the
+     * ladder. Dearer, cheaper, whatever — a different rung.
+     */
+    const dearer = SHOP_ITEMS.filter(i => i.price > GOD_ITEMS[0].price);
+    expect(dearer.length, 'nothing in the shop is dearer than the God set, so '
+      + 'this case is asserting nothing — check it is still wanted')
+      .toBeGreaterThan(0);
+    for (const item of dearer) {
+      expect(itemRarity(item).id, `${item.id} reads as God rarity`).not.toBe('god');
+      expect(item.lootOnly, `${item.id} is dearer than the God set AND loot-only`)
+        .toBeFalsy();
+    }
   });
 });
 

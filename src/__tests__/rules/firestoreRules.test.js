@@ -7058,6 +7058,102 @@ describe('opening a big free box', () => {
  * against, so the two can never disagree. What can go wrong is all about the
  * ARITHMETIC and about what a resell is allowed to touch on the way past.
  */
+/**
+ * ── SMUGGLING ITEMS INTO A PURCHASE ─────────────────────────────────────────
+ *
+ * `isValidShopPurchase` was missing `newInv.hasAll(oldInv)`, which all nine of
+ * its sibling inventory clauses have. It checked that the array GREW BY ONE
+ * and that the LAST entry was a real priced item that had been paid for, and
+ * said nothing whatever about the other entries — so a perfectly legal
+ * 250-coin purchase could rewrite the array on the way past and carry any id
+ * in the game with it. No cooldown, no counter, no forged shape.
+ *
+ * It minted 4,973,750 coins in twenty writes against this emulator, and the
+ * coins were not the worst of it: the same write granted a 1-of-1 tag with no
+ * claim doc in `shopTags`, which is two players wearing one name.
+ *
+ * It is older than the deep end and the deep end did not cause it. It was
+ * found by handing the deep end's threat model to a review pass, which replied
+ * that the forged loot open the whole model was built on is not even needed.
+ *
+ * docs/firestore-rules-notes.md#smuggling-items-into-a-purchase.
+ */
+describe('buying an item from the shop', () => {
+  const put = async (db, data) => {
+    try { await updateDoc(doc(db, 'users', PLAYER), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+  // 250 and 5,000. Two cheap items, so "bought one, kept the rest" can be
+  // asked without the price doing any of the work.
+  const CHEAP = ['cards_turtle', 250];
+
+  it('BUYS ONE THING AND KEEPS WHAT WAS ALREADY THERE', async () => {
+    // The control. Everything below is a refusal, and a refusal proves nothing
+    // if the honest write is refused too.
+    await seed('users', PLAYER, {
+      coins: 100000, inventory: ['cards_shark'], equipped: {} });
+    expect(await put(as(PLAYER), {
+      coins: 100000 - CHEAP[1], inventory: ['cards_shark', CHEAP[0]],
+    }), 'an ordinary purchase is refused').toBe('allowed');
+  });
+
+  it('REFUSES A PURCHASE THAT REWRITES THE REST OF THE INVENTORY', async () => {
+    /**
+     * The hole itself, in the exact shape that worked: pay for the 250-coin
+     * item, and replace the entry that was already there with something else.
+     * The array still grows by one and the last entry is still honestly paid
+     * for, which is all the clause used to ask.
+     *
+     * Sabotage: delete `newInv.hasAll(oldInv)` and every one of these flips to
+     * 'allowed'.
+     */
+    for (const smuggled of [
+      'frame_millionaire',  // 1,000,000, and sellable — this is the faucet
+      'frame_infinity',     // 1,500,000,000, the deep end
+      'frame_eternal',      // the God set, which no price table sells at all
+      'tag_goat',           // a 1-of-1 tag, with no claim doc in shopTags
+      'retry_daily_golf',   // a free retry token
+    ]) {
+      await seed('users', PLAYER, {
+        coins: 100000, inventory: ['cards_shark'], equipped: {} });
+      expect(await put(as(PLAYER), {
+        coins: 100000 - CHEAP[1], inventory: [smuggled, CHEAP[0]],
+      }), `${smuggled} was smuggled in on a ${CHEAP[1]}-coin purchase`)
+        .toBe('denied');
+    }
+  });
+
+  it('AND REFUSES ONE THAT SIMPLY DROPS SOMETHING, which is the same clause', async () => {
+    // The other direction. Two held, two after, one of them new — it grows by
+    // the arithmetic the old clause used and loses an item.
+    await seed('users', PLAYER, {
+      coins: 100000, inventory: ['cards_shark', 'frame_gold'], equipped: {} });
+    expect(await put(as(PLAYER), {
+      coins: 100000 - CHEAP[1], inventory: ['cards_shark', 'frame_silver', CHEAP[0]],
+    }), 'a purchase swapped one owned item for another').toBe('denied');
+  });
+
+  it('and the smuggled item cannot be laundered through a sell-back either', async () => {
+    /**
+     * The second half of the faucet, kept as its own case because the two
+     * clauses are independent: even if a smuggle got through, the resell is
+     * what turns it into money. Seeded directly rather than smuggled, so this
+     * still asks its question if the clause above ever regresses.
+     */
+    await seed('users', PLAYER, {
+      coins: 0, inventory: ['frame_millionaire'], equipped: {} });
+    expect(await put(as(PLAYER), { coins: 500000, inventory: [] }),
+      'the sell-back path itself is broken, so this proves nothing')
+      .toBe('allowed');
+    // ...which is exactly why the deep end is capped: the same write with the
+    // 1,500,000,000 ring pays 750,000,000.
+    await seed('users', PLAYER, {
+      coins: 0, inventory: ['frame_infinity'], equipped: {} });
+    expect(await put(as(PLAYER), { coins: 750000000, inventory: [] }))
+      .toBe('denied');
+  });
+});
+
 describe('selling an item back to the shop', () => {
   const put = async (db, data) => {
     try { await updateDoc(doc(db, 'users', PLAYER), data); return 'allowed'; }
@@ -7201,6 +7297,94 @@ describe('selling an item back to the shop', () => {
     await seed('users', PLAYER, {
       coins: 90000, inventory: ['frame_darkmatter'], equipped: {} });
     expect(await put(as(PLAYER), { coins: 95000, inventory: [] })).toBe('denied');
+  });
+
+  /**
+   * ── THE DEEP END IS FINAL SALE ────────────────────────────────────────────
+   *
+   * Sixteen cosmetics now run from 5,000,000 to 1,500,000,000, and they are
+   * the first items in the game that cannot be sold back. The reason is not
+   * tidiness, and it is not a product decision either:
+   *
+   *   isValidLootBoxOpen DOES NOT PRICE THE ITEM A BOX HANDS OVER. It cannot —
+   *   that means reading a 199-entry map inside these rules, which has taken
+   *   this path past Firestore's 1000-expression ceiling before and broke
+   *   every item grant in the game. So it checks one new id, not-God, and a
+   *   box price paid; any other item, for 2,000 coins, every three seconds.
+   *
+   * Half of 1,000,000 out of a forged open is survivable (+498,000). Half of
+   * 1,500,000,000 is +749,998,000 every three seconds. So `prices[sold] <=
+   * 1000000` bounds the refund rather than listing ids, because a list is a
+   * thing somebody has to remember to add to and the next deep-end item would
+   * be exploitable the day it shipped.
+   *
+   * docs/firestore-rules-notes.md#final-sale.
+   */
+  describe('the deep end', () => {
+    // The dearest and the cheapest of the sixteen, so the clause is exercised
+    // at both ends of the range rather than on one convenient number.
+    const DEAREST = ['frame_infinity', 1500000000];
+    const CHEAPEST = ['banner_obsidian', 5000000];
+
+    it('CAN BE BOUGHT — otherwise the shelf is decoration', async () => {
+      /**
+       * The control, and it has to come first: every refusal below would also
+       * pass if these items were simply absent from the price table, which is
+       * the most likely way this ships broken. A purchase is the one direction
+       * that proves the entry exists and the enlarged map still evaluates
+       * inside the expression budget.
+       */
+      for (const [item, price] of [DEAREST, CHEAPEST]) {
+        await seed('users', PLAYER, { coins: 2000000000, inventory: [], equipped: {} });
+        expect(await put(as(PLAYER), {
+          coins: 2000000000 - price, inventory: arrayUnion(item),
+        }), `${item} cannot be bought, so its rule price is missing`)
+          .toBe('allowed');
+        // And not for a coin less, which pins the price rather than reporting
+        // that any purchase at all gets through.
+        await seed('users', PLAYER, { coins: 2000000000, inventory: [], equipped: {} });
+        expect(await put(as(PLAYER), {
+          coins: 2000000000 - price + 2, inventory: arrayUnion(item),
+        }), `${item} was bought for less than it costs`).toBe('denied');
+      }
+    });
+
+    it('CANNOT BE SOLD BACK, at half or at any other number', async () => {
+      /**
+       * Sabotage: delete `prices[sold] <= 1000000` from isValidShopResell and
+       * the first assertion flips to 'allowed' — a 750-million-coin refund on
+       * an item a forged loot open hands over for 2,000.
+       */
+      for (const [item, price] of [DEAREST, CHEAPEST]) {
+        for (const paid of [price / 2, price, price / 4, 1, 0]) {
+          await seed('users', PLAYER, { coins: 1000, inventory: [item], equipped: {} });
+          expect(await put(as(PLAYER), { coins: 1000 + paid, inventory: [] }),
+            `${item} was sold back for ${paid}`).toBe('denied');
+        }
+      }
+    });
+
+    it('AND THE CEILING LETS THE DEAREST SELLABLE ITEM THROUGH', async () => {
+      /**
+       * The half that makes the bound honest rather than a feature removal.
+       * 1,000,000 is the Millionaire pair's own price, so nothing a player can
+       * sell today lost its sell-back — and this is the assertion that fails
+       * if somebody lowers the number to be safe.
+       */
+      await seed('users', PLAYER, {
+        coins: 1000, inventory: ['frame_millionaire'], equipped: {} });
+      expect(await put(as(PLAYER), { coins: 501000, inventory: [] }),
+        'the ceiling has dropped below the dearest sellable item, so the '
+        + 'Millionaire frame can no longer be sold back').toBe('allowed');
+    });
+
+    it('and a sale is still refused when the item was never owned', async () => {
+      // The ceiling is an extra clause, not a replacement for the rest of
+      // them: a deep-end id nobody holds must not become a way in.
+      await seed('users', PLAYER, { coins: 1000, inventory: [], equipped: {} });
+      expect(await put(as(PLAYER), { coins: 751000000, inventory: [] }))
+        .toBe('denied');
+    });
   });
 });
 

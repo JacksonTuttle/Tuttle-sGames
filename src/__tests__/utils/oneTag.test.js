@@ -109,8 +109,19 @@ describe('requesting a custom tag', () => {
 
 describe('the rule enforces the half it can reach', () => {
   it('refuses a catalogue tag purchase to anyone already holding one', () => {
-    const fn = rules.slice(rules.indexOf('function isValidShopPurchase'),
-      rules.indexOf('function isValidShopPurchase') + 1200);
+    /**
+     * Sliced to the function's own closing brace, not to a fixed 1,200
+     * characters. The fixed window was how this was written and it broke the
+     * day a comment was added to the clause above the one it looks for: the
+     * tag check is the LAST line of the function, so every character added
+     * anywhere earlier pushes it nearer the edge, and when it falls off, the
+     * failure reads as "the tag rule is gone" rather than "the window is too
+     * small". A window that shrinks as the thing it measures grows is the
+     * wrong tool whatever number is in it.
+     */
+    const at = rules.indexOf('function isValidShopPurchase');
+    const fn = rules.slice(at, rules.indexOf('\n    }', at));
+    expect(fn, 'isValidShopPurchase is not in the ruleset').toBeTruthy();
     expect(fn).toContain('!(bought in tagIds()) || !oldInv.hasAny(tagIds())');
   });
 

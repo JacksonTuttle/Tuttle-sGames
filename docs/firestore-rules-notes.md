@@ -200,6 +200,19 @@ somebody else's account either.
 
 ## loot boxes — a paid box can never leave you with more coins than you started
 
+> The clause's own comment is now a pointer here. What it said, kept in full:
+>
+> `dCoins <= 0` bounds what an open can PAY and says nothing about what it must
+> COST — and zero is inside it. So a write that granted `frame_seraphim`, a
+> 3,000,000-coin cosmetic, and moved no coins at all was legal, once every
+> three seconds. That is the whole catalogue — Eternal, Mythic and Dark Matter,
+> which `shopItemPrices()` deliberately omits precisely so it can never be
+> bought — for free. The answer is six comparisons and not a price table:
+> naming the item's own price would need `shopItemPrices()`, 199 entries, which
+> has already taken this path past Firestore's 1000-expression ceiling once and
+> broke every item grant in the game. The BOX prices are six numbers, and an
+> open is one of six things or it is not an open.
+
 `isValidLootBoxOpen` used to read `dCoins >= -1500000 && dCoins <= 3000000` -
 the dearest box's price at one end and the dearest box's reward CEILING at
 the other. Nothing anywhere required the two to be related, and nothing
@@ -1007,3 +1020,129 @@ Admins **read** it, for the line at the top of the hunters panel. Players
 never do: their half of the same fact (who beat them to it) comes back in the
 claim response, because a phone has no business knowing whether the big prize
 is still on the table before it tries.
+
+## selling an item back
+
+> `isValidShopResell`, in `match /users/{uid}`.
+
+"Make it so that you can sell items back to the shop for 50%."
+
+The refund comes out of the **same price table a purchase is checked against**
+(`priceTableFor`), so there is exactly one place a price lives and a re-priced
+item cannot be bought at one number and sold at another. Every price in the
+catalogue is even — asserted by a test, because the day one is not is the day
+this rule starts refusing an honest sale and nothing on screen explains why —
+so half is always a whole number.
+
+**Tags are excluded and that is not tidiness.** A unique tag is 1-of-1 and its
+ownership lives in a claim document that the tag-resell path releases on the
+way out. Selling one through here would take the coins, drop the item and leave
+the claim standing, so nobody could ever buy that tag again. Custom tags are
+excluded for free: the text somebody typed is not in the catalogue, so it is
+not in the price table.
+
+**Nothing new can be minted here** — as long as the item was paid for. The
+refund is half of a number the buyer already paid in full and the item is gone,
+so a loop of buy-and-sell drains a balance rather than growing it.
+
+### final sale
+
+> `prices[sold] <= 1000000`. `SELL_BACK_MAX_PRICE` in `src/utils/economy/shop.js`
+> is the client saying the same number; `deepEnd.test.js` reads it back out of
+> the rule.
+
+"As long as the item was paid for" is the whole of it, and there is a path
+where it was not. **`isValidLootBoxOpen` does not price the item a box hands
+over.** It cannot: naming the price means reading the ~199-entry catalogue map
+inside the `users/{uid}` rules, which has already taken that path past
+Firestore's 1000-expression ceiling once and broke every item grant in the
+game. So it checks that exactly one new id was appended, that it is not half
+the God set, and that a box price was paid — and any other item, for 2,000
+coins, every three seconds, is accepted.
+
+That is survivable while the dearest **sellable** item is the Millionaire pair
+at 1,000,000: a forged open plus a sale nets 498,000. It stops being survivable
+against the deep end. A 2,000-coin Common box granting `frame_infinity`, sold
+back, is **+749,998,000 coins every three seconds** — a faucet 1,500 times the
+size of the one that already exists, opened by a change that was only meant to
+put expensive cosmetics on a shelf.
+
+The bound is a **ceiling rather than a list of excluded ids**, because a list
+is a thing somebody has to remember to add to and the next deep-end item would
+be exploitable the day it shipped. 1,000,000 is exactly the dearest sellable
+item in the catalogue, so nothing a player can sell today is affected.
+
+The faucet that *remains* is the one that was already here: a forged open can
+still grant any item under a million and sell it for half. Closing that needs
+the loot clause to price what it grants, which is the expression-budget problem
+above. It is named here so it is a known number rather than a surprise.
+
+The matching client-side bound is **`LOOT_MAX_PRICE`** in `lootBox.js`: no box
+draws from above 3,000,000 at all, because the lucky drop ignores the value
+roll by design and would otherwise hand a billion-coin ring out of a 2,000-coin
+box. That one is not a rule — it cannot be, for the same budget reason — so it
+is a fairness bound on the honest client, and the final-sale ceiling is what
+makes a dishonest one not worth running.
+
+
+## smuggling items into a purchase
+
+> `newInv.hasAll(oldInv)` in `isValidShopPurchase`.
+
+**This clause was missing for the whole life of the shop, and all nine of its
+sibling inventory clauses had it.** `isValidShopResell`, `isValidTagResell`,
+`isValidCustomTagResell` and `isValidRetryUse` pin the set with
+`oldInv.hasAll(newInv)`; `isValidLootBoxShape`, `isValidDarkMatterDrop`,
+`isValidGodDrop`, `isValidMarketGrant` and `isValidMarketBuy` pin it with
+`newInv.hasAll(oldInv)`. The purchase clause checked only that the array GREW
+BY ONE and that the LAST entry was a real priced item that had been paid for.
+
+It said nothing about the other entries. So a perfectly legal purchase could
+rewrite the array on the way past:
+
+```js
+// holding ['cards_shark'], 100,000 coins. One write, and it is not forged -
+// it is a 250-coin purchase of cards_turtle with a passenger.
+await updateDoc(userRef, {
+  coins: 99750,
+  inventory: ['frame_millionaire', 'cards_turtle'],
+});
+```
+
+No cooldown, no counter, no box price, no shape the client could not produce.
+Then sell the passenger back for half. Against the emulator that minted
+**4,973,750 coins in twenty writes** from a standing start, alternating
+`cards_turtle` (250) and `cards_shark` (5,000) so `!(bought in oldInv)` kept
+holding.
+
+**Coins were not the worst payload.** The same write granted:
+
+| smuggled | why it matters |
+|---|---|
+| `frame_eternal` + `banner_eternal` | the God set, which `shopItemPrices()` omits *precisely* so it can never be bought at any price |
+| `tag_goat` | a 1-of-1 tag with **no claim doc in `shopTags`** — `equipSlotOk` asks only whether the id is in `inventory`, so two players could wear one name |
+| `retry_daily_golf` | free retry tokens |
+| `frame_infinity` | the 1,500,000,000 deep-end ring, for 250 coins |
+
+The tag is the one that matters most on a family site. A name arriving on a
+second player without the document that makes it unique is the same shape as
+the room-chat forgery — the most player-harmful hole this app has had, and
+again not a coin exploit.
+
+**Why it was found now.** It is older than the deep end and the deep end did
+not cause it (`git show` on the previous ruleset is byte-identical through
+those lines). It surfaced because the deep end's own threat model — "a forged
+loot open grants any id, so nothing dear may be sellable" — was handed to a
+review pass, which replied that the forged loot open is not even necessary.
+The final-sale ceiling is what kept the figure at ~500,000 a cycle rather than
+750,000,000, so the cosmetics were safe on their own terms; they were just
+sitting on top of this.
+
+**Budget.** `users/{uid}` sits at Firestore's 1000-expression ceiling, so one
+more clause is never free. Measured by padding `framePrices()` with dummy
+entries: the shop branch has roughly **150 more price entries of headroom**
+with this clause in place, and when it does break it breaks *inside the shop
+branch* — the golf-tournament payout, the plain profile edit, the marketplace
+collect and buy, and the animal-gear resell all still evaluate. That
+containment is what the two-map `priceTableFor` split at the top of the file
+was for.

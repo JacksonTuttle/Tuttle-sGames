@@ -1,0 +1,586 @@
+/*
+ * cosmetics.css — every profile frame and banner anybody can equip.
+ *
+ * ── WHY THIS IS NOT IN index.css ANY MORE ───────────────────────────────────
+ *
+ * It was, and it was 12.9kB of it — the single biggest thing in the stylesheet
+ * EVERY PHONE DOWNLOADS TO LOOK AT THE HOME SCREEN, for a set of rules that
+ * only matter once somebody on screen is actually wearing one. The home screen
+ * wears none of them.
+ *
+ * That is the same shape as the two the perf budget was built for: a course
+ * catalogue pulled in as a default argument nothing ever took, and a loot-box
+ * opener statically imported by the home screen's daily challenges. Nothing
+ * failed; the first load just grew.
+ *
+ * ── WHO HAS TO IMPORT IT ────────────────────────────────────────────────────
+ *
+ * Everything that renders a `pa-frame`/`pb-banner` class, and all five are on
+ * lazy screens: PlayerAvatar (every avatar in the app), ItemPreview (the shop),
+ * and the three daily leaderboards. A SIXTH PLACE RENDERING ONE WITHOUT
+ * IMPORTING THIS WOULD SHOW A PLAIN GREY RING and nothing would fail — which
+ * is what cosmeticsCss.test.js is for: it reads the class names back out of
+ * the JSX and fails if a file uses one without the import.
+ *
+ * Keyframes come with it. They are used by nothing else, and leaving them
+ * behind is how an animated frame ends up static on a screen that imports the
+ * rule but not the animation.
+ */
+
+.pa-frame_bronze  { background: linear-gradient(135deg, #c87a3a, #7a4519); }
+.pa-frame_silver  { background: linear-gradient(135deg, #e8ecf0, #9aa6b2); }
+.pa-frame_gold    { background: linear-gradient(135deg, #f7e08a, #c79a2e); }
+.pa-frame_emerald { background: linear-gradient(135deg, #6ee7a8, #127a4a); }
+.pa-frame_inferno {
+  background: linear-gradient(135deg, #ffd166, #ff6b35 45%, #c1121f);
+  animation: pa-frame-pulse 2.4s ease-in-out infinite;
+}
+.pa-frame_glacier {
+  background: linear-gradient(135deg, #eaf6ff, #7fd4ff 50%, #2b8fc7);
+  animation: pa-frame-pulse 3.6s ease-in-out infinite;
+}
+.pa-frame_galaxy {
+  background: conic-gradient(from 0deg, #2b1a55, #7b3fe4, #2ec5ff, #7b3fe4, #2b1a55);
+  animation: pa-frame-spin 9s linear infinite;
+}
+.pa-frame_rainbow {
+  background: conic-gradient(from 0deg,
+    #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff3b30);
+  animation: pa-frame-spin 6s linear infinite;
+}
+.pa-frame_galaxy,
+.pa-frame_rainbow {
+  position: relative;
+  background: none;
+  isolation: isolate;
+}
+.pa-frame_galaxy::before,
+.pa-frame_rainbow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  z-index: -1;
+  animation: pa-frame-spin 8s linear infinite;
+}
+.pa-frame_galaxy::before {
+  background: conic-gradient(from 0deg, #2b1a55, #7b3fe4, #2ec5ff, #7b3fe4, #2b1a55);
+}
+.pa-frame_rainbow::before {
+  background: conic-gradient(from 0deg,
+    #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff3b30);
+  animation-duration: 6s;
+}
+.pa-frame_millionaire {
+  position: relative;
+  background: none;
+  padding: 3px;                 /* heavier than the 2px rings — it should look thicker */
+  isolation: isolate;
+  filter: drop-shadow(0 0 5px rgba(255, 205, 100, 0.55));
+}
+.pa-frame_millionaire::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  z-index: -1;
+  background: conic-gradient(from 0deg,
+    #6d4f0c, #d9a72c, #ffe9a8, #fff8dd, #ffe9a8, #d9a72c, #8a6412, #ffd76a, #6d4f0c);
+  animation: pa-frame-spin 5s linear infinite;
+}
+.pa-frame_millionaire::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  z-index: -2;
+  background: conic-gradient(from 90deg,
+    rgba(255, 255, 255, 0) 0deg,
+    rgba(255, 255, 255, 0.85) 24deg,
+    rgba(255, 255, 255, 0) 60deg,
+    rgba(255, 255, 255, 0) 360deg);
+  animation: pa-frame-spin 2.6s linear infinite reverse;
+}
+.pb-banner_forest::before  { background: linear-gradient(100deg, #0d3d1c, #061b0d 70%); opacity: 0.8; }
+.pb-banner_sunset::before  { background: linear-gradient(100deg, #f97316, #7c3aed 75%); }
+.pb-banner_ocean::before   { background: linear-gradient(100deg, #0e7490, #082f49 75%); opacity: 0.75; }
+.pb-banner_ember::before   { background: linear-gradient(100deg, #b91c1c, #431407 70%); opacity: 0.7; }
+.pb-banner_carbon::before  {
+  background:
+    repeating-linear-gradient(45deg, #1c1c1c 0 6px, #262626 6px 12px);
+  opacity: 0.85;
+}
+.pb-banner_aurora::before {
+  background: linear-gradient(100deg, #064e3b, #7b3fe4 45%, #0f766e 85%);
+  opacity: 0.6;
+  animation: pb-drift 9s ease-in-out infinite alternate;
+}
+.pb-banner_prismatic::before {
+  background: linear-gradient(100deg, #ff3b30, #ffcc00 20%, #34c759 40%, #007aff 60%, #af52de 80%, #ff3b30);
+  background-size: 300% 100%;
+  opacity: 0.45;
+  animation: pb-sweep 12s linear infinite;
+}
+.pb-banner_millionaire::before {
+  background: linear-gradient(100deg, #6d4f0c, #d9a72c 25%, #fff8dd 45%, #d9a72c 65%, #7a5c10 95%);
+  background-size: 220% 100%;
+  opacity: 0.42;
+  animation: pb-gold-sweep 7s linear infinite;
+}
+.pb-banner_millionaire::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(100deg,
+    rgba(255,255,255,0) 40%, rgba(255,255,255,0.5) 50%, rgba(255,255,255,0) 60%);
+  background-size: 260% 100%;
+  mask-image: linear-gradient(90deg, #000 0%, #000 45%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 45%, transparent 100%);
+  animation: pb-gold-shine 4.5s linear infinite;
+}
+.pa-frame_copper {
+  background: linear-gradient(135deg, #fcd34d, #b87333 45%, #6b3f16);
+}
+.pa-frame_amethyst {
+  background: linear-gradient(135deg, #d8b4fe, #7e22ce 50%, #3b0764);
+  filter: drop-shadow(0 0 4px rgba(168,85,247,0.55));
+}
+.pa-frame_storm {
+  background: linear-gradient(135deg, #cbd5e1, #64748b 40%, #1e293b 75%, #93c5fd);
+  filter: drop-shadow(0 0 5px rgba(147,197,253,0.5));
+}
+.pa-frame_eclipse,
+.pa-frame_ouroboros {
+  position: relative;
+  background: none;
+  isolation: isolate;
+}
+.pa-frame_eclipse::before,
+.pa-frame_ouroboros::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  z-index: -1;
+}
+.pa-frame_eclipse {
+  padding: 3px;
+  filter: drop-shadow(0 0 6px rgba(251,191,36,0.6));
+}
+.pa-frame_eclipse::before {
+  background: conic-gradient(from 0deg,
+    #050505 0deg, #050505 235deg, #b45309 285deg, #fbbf24 310deg,
+    #fff7ed 325deg, #fbbf24 340deg, #050505 360deg);
+  animation: pa-frame-spin 6s linear infinite;
+}
+.pa-frame_ouroboros {
+  padding: 3px;
+  filter: drop-shadow(0 0 7px rgba(250,204,21,0.6));
+}
+.pa-frame_ouroboros::before {
+  background: conic-gradient(from 0deg,
+    #052e16, #16a34a, #86efac, #fde047, #ca8a04, #16a34a, #052e16);
+  animation: pa-frame-spin 3.4s linear infinite reverse;
+}
+.pb-banner_slate::before { background: linear-gradient(100deg, #475569, #1e293b 70%); opacity: 0.8; }
+.pb-banner_moss::before  { background: linear-gradient(100deg, #365314, #14210a 70%); opacity: 0.85; }
+.pb-banner_clay::before  { background: linear-gradient(100deg, #9a3412, #431407 70%); opacity: 0.75; }
+.pb-banner_dusk::before  { background: linear-gradient(100deg, #b45309, #4c1d95 75%); opacity: 0.7; }
+.pb-banner_tide::before  { background: linear-gradient(100deg, #0e7490, #082f49 70%); opacity: 0.8; }
+.pb-banner_nebula::before {
+  background: radial-gradient(ellipse at 20% 40%, rgba(168,85,247,0.75), transparent 60%),
+              linear-gradient(100deg, #1e1b4b, #030712 75%);
+  opacity: 0.9;
+}
+.pb-banner_magma::before {
+  background: radial-gradient(ellipse at 15% 60%, rgba(249,115,22,0.8), transparent 55%),
+              linear-gradient(100deg, #1c1917, #0c0a09 70%);
+  opacity: 0.9;
+}
+.pb-banner_circuit::before {
+  background:
+    repeating-linear-gradient(90deg, rgba(34,211,238,0.35) 0 2px, transparent 2px 16px),
+    repeating-linear-gradient(0deg, rgba(34,211,238,0.22) 0 2px, transparent 2px 12px),
+    linear-gradient(100deg, #083344, #030712 75%);
+  opacity: 0.85;
+}
+.pb-banner_voidfire::before {
+  background:
+    radial-gradient(ellipse at 10% 50%, rgba(192,132,252,0.85), transparent 55%),
+    radial-gradient(ellipse at 40% 60%, rgba(56,189,248,0.6), transparent 50%),
+    linear-gradient(100deg, #1e1b4b, #020617 78%);
+  background-size: 220% 100%, 220% 100%, 100% 100%;
+  opacity: 0.95;
+  animation: pb-voidfire-crawl 7s ease-in-out infinite alternate;
+}
+.pa-frame_darkmatter {
+  position: relative;
+  background: none;
+  padding: 4px;                  /* thickest ring in the game — it should read as heavy */
+  isolation: isolate;
+  animation: dm-glow 4.2s ease-in-out infinite;
+}
+.pa-frame_darkmatter::before,
+.pa-frame_darkmatter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  z-index: -1;
+}
+.pa-frame_darkmatter::before {
+  background:
+    radial-gradient(ellipse 70% 55% at 25% 30%, #7c3aed 0%, transparent 60%),
+    radial-gradient(ellipse 60% 70% at 78% 68%, #4c1d95 0%, transparent 62%),
+    conic-gradient(from 0deg, #1a0b33, #7c3aed, #c4b5fd, #a855f7, #4c1d95, #1a0b33);
+  background-size: 180% 180%, 200% 200%, 100% 100%;
+  animation: dm-drift-a 11s ease-in-out infinite, dm-spin 7s linear infinite;
+}
+.pa-frame_darkmatter::after {
+  background:
+    conic-gradient(from 40deg, transparent 0deg, rgba(233,213,255,0.75) 40deg, transparent 90deg,
+                   transparent 180deg, rgba(251,146,60,0.85) 214deg, transparent 250deg),
+    conic-gradient(from 200deg, transparent 0deg, rgba(196,181,253,0.6) 55deg, transparent 110deg);
+  mix-blend-mode: screen;
+  animation: dm-spin-back 4.5s linear infinite;
+}
+.pb-banner_darkmatter::before {
+  background:
+    radial-gradient(circle 2.5px at 10% 60%, #fb923c 0%, rgba(251,146,60,0) 100%),
+    radial-gradient(circle 2px   at 34% 40%, #fdba74 0%, rgba(253,186,116,0) 100%),
+    radial-gradient(circle 3px   at 58% 72%, #f97316 0%, rgba(249,115,22,0) 100%),
+    linear-gradient(118deg, transparent 30%, rgba(233,213,255,0.5) 44%, transparent 58%),
+    radial-gradient(ellipse 70% 55% at 25% 30%, #7c3aed 0%, transparent 60%),
+    radial-gradient(ellipse 60% 70% at 78% 68%, #4c1d95 0%, transparent 62%),
+    radial-gradient(ellipse 90% 60% at 55% 50%, #a855f7 0%, transparent 70%),
+    #1a0b33;
+  background-repeat: no-repeat;
+  background-size:
+    100% 100%, 100% 100%, 100% 100%,
+    240% 240%,
+    180% 180%, 200% 200%, 160% 160%, 100% 100%;
+  opacity: 1;
+  animation: dm-banner-churn 13s ease-in-out infinite;
+}
+.pa-frame_eternal {
+  position: relative;
+  background: none;
+  padding: 4px;
+  isolation: isolate;
+  animation: et-charge 3.1s ease-in-out infinite;
+}
+.pa-frame_eternal::before,
+.pa-frame_eternal::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  z-index: -1;
+}
+.pa-frame_eternal::before {
+  background:
+    radial-gradient(ellipse 65% 50% at 30% 28%, #64748b 0%, transparent 62%),
+    radial-gradient(ellipse 55% 65% at 74% 70%, #1e293b 0%, transparent 60%),
+    conic-gradient(from 0deg, #0b1120, #334155, #cbd5e1, #fbbf24, #475569, #0b1120);
+  background-size: 175% 175%, 190% 190%, 100% 100%;
+  animation: et-drift 9s ease-in-out infinite, et-spin 6s linear infinite;
+}
+.pa-frame_eternal::after {
+  background:
+    conic-gradient(from 20deg, transparent 0deg, #fef9c3 6deg, #fde047 11deg, transparent 17deg,
+                   transparent 120deg, #ffffff 126deg, #bae6fd 130deg, transparent 137deg,
+                   transparent 250deg, #fde047 255deg, transparent 262deg),
+    conic-gradient(from 190deg, transparent 0deg, rgba(186,230,253,0.85) 8deg, transparent 15deg);
+  mix-blend-mode: screen;
+  animation: et-spin-back 3.7s linear infinite, et-strike 2.3s steps(1, end) infinite;
+}
+.pb-banner_eternal::before {
+  background:
+    linear-gradient(96deg, transparent 42%, #fef9c3 44.2%, #ffffff 45%, #fde047 45.8%, transparent 48%),
+    linear-gradient(72deg, transparent 66%, rgba(186,230,253,0.95) 67.4%, transparent 69%),
+    linear-gradient(112deg, transparent 20%, rgba(253,224,71,0.8) 21.6%, transparent 23%),
+    radial-gradient(ellipse 60% 70% at 22% 40%, rgba(251,191,36,0.5) 0%, transparent 65%),
+    radial-gradient(ellipse 65% 50% at 30% 28%, #64748b 0%, transparent 62%),
+    radial-gradient(ellipse 55% 65% at 74% 70%, #1e293b 0%, transparent 60%),
+    radial-gradient(ellipse 90% 60% at 55% 50%, #475569 0%, transparent 70%),
+    #0b1120;
+  background-repeat: no-repeat;
+  background-size:
+    260% 100%, 300% 100%, 280% 100%,
+    170% 170%, 175% 175%, 190% 190%, 160% 160%, 100% 100%;
+  opacity: 1;
+  animation: et-banner-roll 11s ease-in-out infinite, et-banner-strike 2.9s steps(1, end) infinite;
+}
+.pa-frame_halo {
+  background: conic-gradient(from 0deg,
+    #7c2d12, #f97316, #fde047, #fff7ed, #fde047, #f97316, #7c2d12);
+  animation: pa-frame-spin 7s linear infinite;
+}
+.pa-frame_orbit {
+  background: conic-gradient(from 0deg,
+    #0b0b12, #4c1d95, #a78bfa, #0b0b12, #7c3aed, #c4b5fd, #0b0b12);
+  animation: pa-frame-spin 11s linear infinite;
+}
+.pa-frame_laurel {
+  background: conic-gradient(from 0deg,
+    #3f2d0b, #a67c00, #d4af37, #fff3c4, #d4af37, #a67c00, #3f2d0b);
+  animation: pa-frame-spin 14s linear infinite;
+}
+.pa-frame_seraphim {
+  background: conic-gradient(from 0deg,
+    #fffbeb, #fde68a, #ffffff, #fcd34d, #ffffff, #fde68a, #fffbeb);
+  animation: pa-frame-spin 5s linear infinite;
+  box-shadow: 0 0 14px rgba(253,230,138,0.85);
+}
+.pb-banner_horizon::before {
+  background: radial-gradient(ellipse at 50% 120%, rgba(251,191,36,0.55), transparent 55%),
+              radial-gradient(ellipse at 50% 130%, rgba(0,0,0,0.95), transparent 45%),
+              linear-gradient(100deg, #0b0b12, #1e1b4b 70%);
+  opacity: 0.95;
+}
+.pb-banner_cascade::before {
+  background: radial-gradient(circle at 18% 25%, rgba(255,255,255,0.9), transparent 12%),
+              radial-gradient(circle at 62% 65%, rgba(255,255,255,0.75), transparent 10%),
+              radial-gradient(circle at 84% 30%, rgba(191,219,254,0.8), transparent 14%),
+              linear-gradient(100deg, #111827, #030712 75%);
+  opacity: 0.95;
+}
+.pb-banner_empyrean::before {
+  background: radial-gradient(ellipse at 30% 0%, rgba(255,255,255,0.95), transparent 55%),
+              linear-gradient(100deg, #7dd3fc, #0369a1 80%);
+  opacity: 0.95;
+}
+.pb-banner_olympus::before {
+  background: radial-gradient(ellipse at 25% 15%, rgba(255,255,255,0.9), transparent 50%),
+              linear-gradient(100deg, #e2e8f0, #94a3b8 45%, #d4af37 100%);
+  opacity: 0.95;
+}
+
+@keyframes pa-frame-pulse {
+  0%, 100% { filter: brightness(1); }
+  50%      { filter: brightness(1.35); }
+}
+@keyframes pa-frame-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes pb-drift {
+  from { transform: translateX(-4%); }
+  to   { transform: translateX(4%); }
+}
+@keyframes pb-gold-shine {
+  from { background-position: 130% 50%; }
+  to   { background-position: -130% 50%; }
+}
+@keyframes pb-gold-sweep {
+  from { background-position: 0% 50%; }
+  to   { background-position: 220% 50%; }
+}
+@keyframes pb-sweep {
+  from { background-position: 0% 50%; }
+  to   { background-position: 300% 50%; }
+}
+@keyframes pb-voidfire-crawl {
+  from { background-position: 0% 50%, 20% 50%, 0 0; }
+  to   { background-position: 40% 50%, 0% 50%, 0 0; }
+}
+
+@keyframes dm-glow {
+  0%, 100% { filter: drop-shadow(0 0 6px rgba(139,92,246,0.75)) drop-shadow(0 0 14px rgba(88,28,135,0.6)); }
+  50%      { filter: drop-shadow(0 0 12px rgba(167,139,250,0.95)) drop-shadow(0 0 26px rgba(249,115,22,0.45)); }
+}
+@keyframes et-charge {
+  0%, 100% { filter: drop-shadow(0 0 5px rgba(253,224,71,0.55)) drop-shadow(0 0 12px rgba(56,189,248,0.35)); }
+  50%      { filter: drop-shadow(0 0 11px rgba(254,249,195,0.9)) drop-shadow(0 0 22px rgba(56,189,248,0.55)); }
+}
+@keyframes et-drift {
+  0%, 100% { background-position: 0% 50%, 100% 20%, 0 0; }
+  50%      { background-position: 100% 30%, 0% 80%, 0 0; }
+}
+@keyframes dm-banner-churn {
+  0% {
+    background-position: 8% 90%, 34% 60%, 58% 95%, 100% 0%, 0% 50%, 100% 20%, 50% 100%, 0 0;
+  }
+  50% {
+    background-position: 16% 10%, 42% -5%, 66% 8%, 0% 100%, 100% 30%, 0% 80%, 20% 0%, 0 0;
+  }
+  100% {
+    background-position: 8% 90%, 34% 60%, 58% 95%, 100% 0%, 0% 50%, 100% 20%, 50% 100%, 0 0;
+  }
+}
+@keyframes dm-drift-a {
+  0%   { background-position: 0% 50%, 100% 20%, 50% 100%; }
+  50%  { background-position: 100% 30%, 0% 80%, 20% 0%; }
+  100% { background-position: 0% 50%, 100% 20%, 50% 100%; }
+}
+@keyframes et-banner-roll {
+  0%, 100% { background-position: 0% 0, 100% 0, 40% 0, 0% 50%, 0% 50%, 100% 20%, 50% 100%, 0 0; }
+  50%      { background-position: 100% 0, 0% 0, 90% 0, 100% 40%, 100% 30%, 0% 80%, 20% 0%, 0 0; }
+}
+@keyframes dm-spin-back { to { transform: rotate(-360deg); } }
+@keyframes et-spin-back { to { transform: rotate(-360deg); } }
+
+/*
+ * ── THE DEEP END ────────────────────────────────────────────────────────────
+ *
+ * Five million to one and a half billion coins. They are here rather than in
+ * index.css for the reason at the top of this file, and that is what made them
+ * affordable at all: sixteen more rules in the stylesheet every phone
+ * downloads for the home screen would have been most of the first-load budget,
+ * and nobody on the home screen is wearing one.
+ *
+ * Each is one gradient and, past the mid tier, one animation. Expensive ought
+ * to look expensive from across the room — at 44px on a leaderboard row the
+ * only things that read are CONTRAST and MOVEMENT, so the dear ones move and
+ * the cheap ones do not.
+ */
+
+/* OBSIDIAN HAD TO BE RESCUED FROM ITSELF. The first version was honest about
+   the material - near-black, matte - and at 56px on a dark app it rendered as
+   NO RING AT ALL. A screenshot said so; nothing else could have, because the
+   rule was there, the class was there and every test passed. Polished volcanic
+   glass is not defined by being dark, it is defined by the hard specular line
+   it throws, so that is what this draws: black with two bright edges turning
+   slowly round it.
+
+   ONE narrow band was the second attempt and it was still not enough. The ring
+   is 2px of padding at the size this is actually worn, so a highlight that
+   covers six degrees of a circle covers about one pixel, and the photo took a
+   picture of a black circle again. Two wider bands means something bright is
+   on screen at every angle of the spin. The lesson is the size, not the
+   colour: a cosmetic has to be designed at 2px, not at the 110px it is drawn
+   at while being looked at. */
+.pa-frame_obsidian {
+  background: conic-gradient(from 0deg,
+    #14141a, #4a4a56 12%, #e8ecf2 22%, #9aa3b2 32%, #14141a 46%,
+    #3c3c48 62%, #cfd4dd 72%, #5a5a68 80%, #14141a 100%);
+  box-shadow: 0 0 7px rgba(226,232,240,0.35);
+  animation: pa-frame-spin 9s linear infinite;
+}
+.pa-frame_solaris {
+  background: linear-gradient(135deg, #fffbe6, #ffd166 40%, #ff8c1a);
+  animation: pa-frame-pulse 2s ease-in-out infinite;
+}
+/* Same lesson as Obsidian, applied before it shipped: trench black needs a rim
+   light or it is a hole in the page. The glow is the thing down there. */
+.pa-frame_abyss {
+  background: conic-gradient(from 90deg, #020a10, #0b3a4a 25%, #2ee6d6 33%, #0b3a4a 42%, #020a10 70%);
+  box-shadow: 0 0 9px rgba(46,230,214,0.5);
+  animation: pa-frame-spin 11s linear infinite;
+}
+.pa-frame_prism {
+  background: conic-gradient(from 0deg, #ff3b30, #ffcc00, #34c759, #007aff, #af52de, #ff3b30);
+  animation: pa-frame-spin 6s linear infinite;
+}
+.pa-frame_quasar {
+  background: radial-gradient(circle at 50% 50%, #fff 0%, #8ad8ff 18%, #3b2bff 55%, #10021f 100%);
+  animation: pa-frame-pulse 1.6s ease-in-out infinite;
+}
+/* Titan read as a DULLER version of the 4,000-coin Gold ring in the shot -
+   same hue, less contrast, 450,000,000 coins. A ring that costs a hundred
+   thousand times more must not look like the cheap one on a bad day, so the
+   haze got brighter and a methane-blue band was put under it: it is Saturn's
+   moon rather than more gold. */
+.pa-frame_titan {
+  background: conic-gradient(from 210deg, #2d4a63, #f0c874 22%, #fff3d0 32%, #c88a2e 48%, #2d4a63 70%, #f0c874 92%);
+  box-shadow: 0 0 10px rgba(240,200,116,0.55);
+  animation: pa-frame-spin 10s linear infinite;
+}
+.pa-frame_zenith {
+  background: linear-gradient(135deg, #eaf4ff, #9fd0ff 35%, #2b6cff 70%, #eaf4ff);
+  animation: pa-frame-pulse 2.8s ease-in-out infinite;
+}
+.pa-frame_infinity {
+  background: conic-gradient(from 0deg, #0b0b0f, #7b3fe4 20%, #2ec5ff 40%, #ffd166 60%, #ff3b30 80%, #0b0b0f);
+  animation: pa-frame-spin 3.2s linear infinite;
+}
+
+/* And the banner the same way: a dark row on a dark row is nothing. The sweep
+   is the glass catching the light as the eye moves across it. */
+.pb-banner_obsidian::before {
+  background: linear-gradient(100deg, #08080c 10%, #3c3c48 38%, #e2e8f0 48%, #3c3c48 58%, #08080c 90%);
+  background-size: 260% 100%;
+  opacity: 0.8;
+  animation: pb-sweep 12s linear infinite;
+}
+.pb-banner_solaris::before {
+  background: linear-gradient(100deg, #ff8c1a, #ffd166 40%, #fffbe6 85%);
+  opacity: 0.5;
+  animation: pb-drift 7s ease-in-out infinite alternate;
+}
+.pb-banner_abyss::before {
+  background: radial-gradient(ellipse at 30% 60%, rgba(46,230,214,0.55) 0%, transparent 42%),
+              linear-gradient(100deg, #041018, #0b3a4a 55%, #020a10 95%);
+  opacity: 0.9;
+  animation: pb-drift 11s ease-in-out infinite alternate;
+}
+/* Mirage came out GREY in the shot - sand and sky averaged to nothing in the
+   middle. Heat haze is warm at the bottom and cool only where the false water
+   is, so the two colours are kept apart rather than blended across the row. */
+.pb-banner_mirage::before {
+  background: linear-gradient(100deg, #f0b56a 0%, #e7c89a 30%, #bfe4ff 48%, #e7c89a 66%, #f0b56a 100%);
+  background-size: 220% 100%;
+  opacity: 0.6;
+  animation: pb-sweep 10s linear infinite;
+}
+.pb-banner_quasar::before {
+  background: radial-gradient(ellipse at 20% 50%, #fff 0%, #8ad8ff 15%, #3b2bff 45%, #10021f 80%);
+  opacity: 0.6;
+  animation: pb-drift 5s ease-in-out infinite alternate;
+}
+.pb-banner_eclipse::before {
+  background: radial-gradient(circle at 28% 50%, #000 0 14%, #ff9b2b 15%, #3a1d05 40%, #000 80%);
+  opacity: 0.75;
+  animation: pb-drift 8s ease-in-out infinite alternate;
+}
+.pb-banner_zenith::before {
+  background: linear-gradient(100deg, #2b6cff, #9fd0ff 45%, #eaf4ff 90%);
+  opacity: 0.5;
+  animation: pb-sweep 14s linear infinite;
+  background-size: 200% 100%;
+}
+.pb-banner_infinity::before {
+  background: linear-gradient(100deg, #0b0b0f, #7b3fe4 18%, #2ec5ff 38%, #ffd166 58%, #ff3b30 78%, #0b0b0f);
+  background-size: 300% 100%;
+  opacity: 0.5;
+  animation: pb-sweep 8s linear infinite;
+}
+
+/*
+ * ── THE REDUCED-MOTION OVERRIDES HAVE TO LIVE HERE, NOT IN index.css ───────
+ *
+ * They were left behind when the sixty rules moved, and that was a silent
+ * accessibility regression rather than untidiness.
+ *
+ * `@media (prefers-reduced-motion: reduce) { .pa-frame_eternal { animation:
+ * none; } }` has the SAME SPECIFICITY as `.pa-frame_eternal { animation:
+ * ... }` — a media query adds none — so which one wins is decided purely by
+ * which stylesheet the browser read last. index.css is the entry stylesheet
+ * and this one is pulled in by a lazy component, so this one is always later:
+ * the animation beat the override, and every frame and banner kept spinning
+ * for somebody who had asked the whole operating system to stop moving things.
+ *
+ * Nothing would have reported it. The old assertion was "the file contains
+ * prefers-reduced-motion somewhere near pa-frame_eternal", which the orphaned
+ * copy in index.css satisfied perfectly while doing nothing at all.
+ *
+ * The rule now is simply: THE OVERRIDE SHIPS IN THE SAME FILE AS THE
+ * ANIMATION, after it. cosmeticsCss.test.js holds that.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .pa-frame_eclipse::before,
+  .pa-frame_ouroboros::before,
+  .pb-banner_voidfire::before { animation: none; }
+
+  .dm-field, .dm-veins, .dm-ember-layer,
+  .pa-frame_darkmatter,
+  .pa-frame_darkmatter::before,
+  .pa-frame_darkmatter::after,
+  .pb-banner_darkmatter::before { animation: none; }
+
+  .pa-frame_eternal,
+  .pa-frame_eternal::before,
+  .pa-frame_eternal::after,
+  .pb-banner_eternal::before { animation: none; }
+}

@@ -25,7 +25,7 @@ vi.mock('firebase/firestore', () => ({
 const {
   LOOT_TIERS, ITEM_CHANCE, ITEM_VALUE_BANDS, MAX_LOOT_PRICE, MAX_LOOT_REWARD,
   DARK_MATTER_CHANCE, DARK_MATTER_IDS, DARK_MATTER_VALUE,
-  LUCKY_DROP_CHANCE, LUCKY_OVERREACH_POWER,
+  LUCKY_DROP_CHANCE, LOOT_MAX_PRICE, LUCKY_OVERREACH_POWER,
   rollLootValue, lootItemPool, rollLootBox, rollsDarkMatter, rollLuckyDrop,
   luckyWeight, tierById,
 } = await import('../../utils/economy/lootBox');
@@ -1089,6 +1089,13 @@ describe('lucky drop weighting', () => {
       expect(item.type).not.toBe('tag');
       expect(owned.has(item.id)).toBe(false);
       expect(item.price).toBeGreaterThanOrEqual(legendary.min);
+      // AND A CEILING, which this had no opinion about until the deep end
+      // arrived. The lucky drop ignores the value roll by design, so before
+      // LOOT_MAX_PRICE the only thing between it and the top of the catalogue
+      // was `luckyWeight` making a dear item unlikely — and unlikely is not a
+      // bound when the top of the catalogue is 1,500,000,000.
+      expect(item.price, `${item.id} is over the loot ceiling`)
+        .toBeLessThanOrEqual(LOOT_MAX_PRICE);
       expect(DARK_MATTER_IDS).not.toContain(item.id);
     }
   });

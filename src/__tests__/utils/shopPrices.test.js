@@ -184,7 +184,14 @@ describe('profile banners', () => {
   });
 
   it('each have a style rule, so none renders as a blank row', () => {
-    const css = fs.readFileSync('src/index.css', 'utf8');
+    // index.css AND components/cosmetics.css. The sixty frame and banner
+    // rules moved out of the entry stylesheet - they were 12.9kB of what
+    // every phone downloads to look at the home screen, which wears none of
+    // them - so a check that reads only index.css reports the whole
+    // catalogue as undrawn. The question is whether a RULE EXISTS, not which
+    // file it is in.
+    const css = fs.readFileSync('src/index.css', 'utf8')
+      + fs.readFileSync('src/components/cosmetics.css', 'utf8');
     const unstyled = banners.filter(b => !css.includes(`.pb-${b.id}`)).map(b => b.id);
     expect(unstyled, `banners with no CSS: ${unstyled.join(', ')}`).toEqual([]);
   });
@@ -250,7 +257,14 @@ describe('profile frames', () => {
   });
 
   it('each have a style rule, so none renders as an invisible ring', () => {
-    const css = fs.readFileSync('src/index.css', 'utf8');
+    // index.css AND components/cosmetics.css. The sixty frame and banner
+    // rules moved out of the entry stylesheet - they were 12.9kB of what
+    // every phone downloads to look at the home screen, which wears none of
+    // them - so a check that reads only index.css reports the whole
+    // catalogue as undrawn. The question is whether a RULE EXISTS, not which
+    // file it is in.
+    const css = fs.readFileSync('src/index.css', 'utf8')
+      + fs.readFileSync('src/components/cosmetics.css', 'utf8');
     const unstyled = frames.filter(f => !css.includes(`.pa-${f.id}`)).map(f => f.id);
     expect(unstyled, `frames with no CSS: ${unstyled.join(', ')}`).toEqual([]);
   });
@@ -285,14 +299,24 @@ describe('profile frames', () => {
     expect(atTop).toEqual(['banner_millionaire', 'frame_millionaire']);
   });
 
-  it('puts the God set above everything, and keeps it unbuyable', () => {
-    // The top of the ladder, and the one thing money cannot reach at all.
-    // Dark Matter sits below it and is also unbuyable; everything else,
-    // however dear, can be bought on the right morning.
-    const top = Math.max(...SHOP_ITEMS.map(i => i.price));
-    const atTop = SHOP_ITEMS.filter(i => i.price === top).map(i => i.id).sort();
-    expect(atTop).toEqual(['banner_eternal', 'frame_eternal']);
-
+  it('keeps the God set unbuyable, which is what puts it above everything', () => {
+    /**
+     * ── THIS USED TO ASSERT THE GOD SET WAS THE DEAREST THING IN THE GAME ──
+     *
+     * It was, while nothing anywhere cost more than 3,000,000. The Sovereign
+     * deep end runs to 1,500,000,000, so the dearest id is `frame_infinity`
+     * now, and re-pricing the God pair to beat it would be a lie about how it
+     * is obtained: it comes out of a 1,500,000 box, and the reveal prints the
+     * number this file is pinning.
+     *
+     * PRICE WAS NEVER WHAT PUT IT ON TOP, and the clause below always was.
+     * Everything else in the catalogue, however dear, can be bought on the
+     * right morning. These four cannot be bought on any morning at any price,
+     * which is the only sense in which something is above the rest of a shop.
+     *
+     * godSet.test.js holds the other half: the deep end outprices the pair
+     * without joining its rung.
+     */
     // Exactly two sets are walled off from the shop for good.
     const unbuyable = SHOP_ITEMS.filter(i => i.lootOnly).map(i => i.id).sort();
     expect(unbuyable).toEqual(

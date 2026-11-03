@@ -154,6 +154,29 @@ export const LUCKY_DROP_CHANCE = 1 / 200;
  * box, the better your odds on the dear things — and a Common turning up a
  * Millionaire is the genuine fluke it should be.
  */
+/**
+ * ── THE DEAREST ITEM ANY BOX MAY PAY, AT ALL, EVER ─────────────────────────
+ *
+ * The lucky drop IGNORES THE VALUE ROLL — that is the whole appeal, and it is
+ * why a Common box can turn up a Millionaire. The only thing standing between
+ * it and the top of the catalogue is `luckyWeight`, which makes a dear item
+ * unlikely rather than impossible: a weight of (8000/1500000000)^1 is not
+ * zero, and `weightedPick` will land on it eventually.
+ *
+ * That was fine for as long as the catalogue stopped at 3,000,000 — about one
+ * Eternal box, so the worst fluke in the game was worth two of the dearest
+ * box. The deep end runs to 1.5 BILLION, and "unlikely" is not a bound: a
+ * 2,000-coin Common box handing over a billion-coin ring would be the single
+ * largest unearned payout in the app, arriving as a surprise rather than as a
+ * bug report, and nothing in the rules would refuse it (isValidLootBoxOpen
+ * cannot afford to price the item it grants — see SELL_BACK_MAX_PRICE).
+ *
+ * So boxes draw from the catalogue BELOW this line. 3,000,000 is exactly the
+ * dearest item a box could already pay (frame_seraphim, out of an Eternal
+ * box), so no shipped roll changes; it is a ceiling on what gets added next,
+ * which is the thing that actually went wrong.
+ */
+export const LOOT_MAX_PRICE = 3000000;
 export const LUCKY_OVERREACH_POWER = 1;
 export const DARK_MATTER_TIER_ID = 'loot_legendary';
 export { DARK_MATTER_IDS, DARK_MATTER_VALUE, GOD_IDS, GOD_VALUE };
@@ -327,6 +350,7 @@ export function boxEligibleItems(tier) {
   const list = SHOP_ITEMS.filter(i => i.type !== 'tag'
     && !DARK_MATTER_IDS.includes(i.id)
     && !GOD_IDS.includes(i.id)
+    && i.price <= LOOT_MAX_PRICE
     && rankOf(itemRarity(i)?.id) >= floor);
   eligibleByTone.set(tone, list);
   return list;

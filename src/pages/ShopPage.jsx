@@ -26,7 +26,7 @@ import { fetchMyListedItemIds } from '../utils/economy/escrow';
 import ItemPreview, { LootBoxPreview3D } from '../components/ItemPreview';
 import { dailyShopFor, isOnSale, isRotatingType, SHOP_SLOTS_PER_TYPE } from '../utils/economy/dailyShop';
 import { todayDateStr } from '../utils/golf/dailyGolf';
-import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, itemRarity, tagsHeld, purchaseItem, equipItem, resellTag, sellItemBack, sellBackPrice, listenTagClaims } from '../utils/economy/shop';
+import { SHOP_ITEMS, TYPE_LABELS, EQUIP_SLOTS, TAG_RESELL_PRICE, itemById, itemRarity, tagsHeld, purchaseItem, equipItem, resellTag, sellItemBack, sellBackPrice, canSellBack, listenTagClaims } from '../utils/economy/shop';
 import {
   CUSTOM_TAG_PRICE, CUSTOM_TAG_MAX_LEN, CUSTOM_TAG_RESELL_PRICE, slugify,
   validateTagText, customTagItem, isTagTextAvailable, requestCustomTag,
@@ -721,14 +721,25 @@ export default function ShopPage() {
                             Tags keep their own flat price and their own path,
                             because a tag is 1-of-1 and selling it has to
                             release the claim document that says who holds it.
-                            Everything else goes back for half of what it cost. */}
-                        <button
-                          className="shop-sell-btn"
-                          disabled={busy}
-                          onClick={() => setResellItem(item)}
-                        >
-                          Sell <Coin /> {sellPriceOf(item).toLocaleString()}
-                        </button>
+                            Everything else goes back for half of what it cost.
+
+                            EXCEPT THE DEEP END, which is final sale and says
+                            so rather than offering a button the rule refuses.
+                            A PERMISSION_DENIED on the most expensive thing
+                            somebody owns reads as the app being broken, and
+                            the reason it is refused is not something a player
+                            could ever guess — see SELL_BACK_MAX_PRICE. */}
+                        {item.type === 'tag' || canSellBack(item) ? (
+                          <button
+                            className="shop-sell-btn"
+                            disabled={busy}
+                            onClick={() => setResellItem(item)}
+                          >
+                            Sell <Coin /> {sellPriceOf(item).toLocaleString()}
+                          </button>
+                        ) : (
+                          <span className="shop-final-sale">Final sale</span>
+                        )}
                       </div>
                     ) : (
                       <span className="shop-consumable-hint">Ready to use</span>

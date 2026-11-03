@@ -14,6 +14,7 @@ import { isAdmin, adminSetUserName } from '../../../../utils/social/admin';
 import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../../../../utils/social/friends';
 import { tagBadgeLabel } from '../../../../utils/economy/customTag';
 import { finderCounts, displayWords } from '../utils/leaderboardWords';
+import '../../../../components/cosmetics.css';
 
 /**
  * `canReveal` — whether the viewer may see players' found-word lists:

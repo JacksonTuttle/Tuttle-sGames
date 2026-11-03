@@ -3,6 +3,7 @@ import { shortName } from '../utils/format';
 import { useTrustedPhoto } from '../hooks/useTrustedPhoto';
 import { auth } from '../firebase';
 import { askToReport } from '../utils/social/reportPrompt';
+import './cosmetics.css';
 
 /**
  * How long a press has to last to mean "report this", in milliseconds.

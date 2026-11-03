@@ -15,6 +15,7 @@ import { sendFriendRequest, listenFriendUids, listenOutgoingRequests } from '../
 import { setDailyGolfComment } from '../../../../utils/golf/dailyGolf';
 import { tagBadgeLabel } from '../../../../utils/economy/customTag';
 import { chipClass } from '../utils/scoring';
+import '../../../../components/cosmetics.css';
 
 const MAX_COMMENT = 120;
 

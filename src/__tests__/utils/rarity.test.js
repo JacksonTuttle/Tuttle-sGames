@@ -14,7 +14,7 @@
  * check both halves.
  */
 import { describe, it, expect } from 'vitest';
-import { SHOP_ITEMS, RARITY_TIERS, itemRarity } from '../../utils/economy/shop';
+import { SHOP_ITEMS, RARITY_TIERS, PRICE_BANDS, itemRarity } from '../../utils/economy/shop';
 import {
   COMMON_LOOT_ITEMS, RARE_LOOT_ITEMS, LEGENDARY_LOOT_ITEMS, DARK_MATTER_ITEMS,
   MYTHIC_LOOT_ITEMS, ETERNAL_LOOT_ITEMS, GOD_ITEMS,
@@ -56,10 +56,36 @@ describe('the ladder', () => {
   });
 
   it('has bands in ascending order with an open top', () => {
-    for (let i = 1; i < RARITY_TIERS.length; i++) {
-      expect(RARITY_TIERS[i].under).toBeGreaterThan(RARITY_TIERS[i - 1].under);
+    /**
+     * PRICE_BANDS, not RARITY_TIERS, and the difference is the bug this now
+     * guards. The whole ladder used to carry `under` numbers, and the four
+     * rungs above Mythic held sentinels picked to sit out of the fallback's
+     * way — with `god` on Infinity, because something had to be. The comment
+     * said "Mythic is the top of what price alone can reach" and the code
+     * said otherwise: every item dearer than 4,000,000 read as GOD.
+     *
+     * Nothing was dearer than 4,000,000 until the Sovereign deep end arrived
+     * at up to 1.5 billion, and sixteen buyable banners became the rarest
+     * thing in the game. So the set-only rungs carry no band at all now, the
+     * fallback walks PRICE_BANDS, and this asks the question of the list that
+     * is actually walked.
+     *
+     * Sabotage: drop `!t.setOnly` from PRICE_BANDS and the open top moves to
+     * a rung no price should reach — godSet.test.js names it immediately.
+     */
+    expect(PRICE_BANDS.length, 'the price ladder has collapsed to nothing')
+      .toBeGreaterThan(3);
+    for (let i = 1; i < PRICE_BANDS.length; i++) {
+      expect(PRICE_BANDS[i].under).toBeGreaterThan(PRICE_BANDS[i - 1].under);
     }
-    expect(RARITY_TIERS[RARITY_TIERS.length - 1].under).toBe(Infinity);
+    expect(PRICE_BANDS[PRICE_BANDS.length - 1].under).toBe(Infinity);
+    expect(PRICE_BANDS[PRICE_BANDS.length - 1].id,
+      'price alone can now reach a rung that is supposed to be set-only')
+      .toBe('mythic');
+    // And no set-only rung carries a band for the fallback to land on.
+    for (const t of RARITY_TIERS.filter(t => t.setOnly)) {
+      expect(t.under, `${t.id} still has a price band`).toBeUndefined();
+    }
   });
 
   it('handles an item with no price rather than mislabelling it', () => {

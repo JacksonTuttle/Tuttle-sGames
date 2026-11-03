@@ -220,10 +220,25 @@ export function measureCriticalPath(dir = DIST) {
 // started it, and coinLog.test.js pins the import list so the room cannot
 // silently re-open.
 //
-// 239 keeps about a kilobyte, which is what this file says a budget needs.
+// ── 237, AFTER THE COSMETIC STYLESHEET MOVED OUT ────────────────────────────
+//
+// 2.4kB came back on the CSS side rather than the JS side, which is a first
+// here and worth saying why: SIXTY frame and banner rules plus fifteen sets of
+// keyframes lived in index.css, the one stylesheet every phone downloads to
+// look at the home screen. The home screen wears no frame and no banner. They
+// are now src/components/cosmetics.css, imported by the five lazy components
+// that actually paint one, and cosmeticsCss.test.js holds that import list —
+// because a sixth place rendering `pa-frame_gold` without the import gets a
+// plain grey ring and NOTHING FAILS.
+//
+// The ratchet is the point. 239 was set when the first load was 238.1kB; the
+// move took it to 235.9kB, and leaving the budget at 239 would have left three
+// kilobytes of room that nobody decided to give away. 237 keeps about a
+// kilobyte, which is what this file says a budget needs.
+//
 // placementRecap.js is still the next saving available and still a refactor to
 // do deliberately.
-export const BUDGET_BYTES = 239 * 1024;
+export const BUDGET_BYTES = 237 * 1024;
 
 /**
  * Modules that must NOT be statically reachable from the entry.

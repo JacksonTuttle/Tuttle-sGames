@@ -44,6 +44,44 @@ export const SELL_BACK_FRACTION = 0.5;
  */
 export const sellBackPrice = (item) => Math.floor((item?.price || 0) * SELL_BACK_FRACTION);
 
+/**
+ * ── THE DEAREST THING THAT CAN BE SOLD BACK, AND WHY THERE IS A CEILING ────
+ *
+ * A sell-back is a refund of half of money the buyer already paid in full, so
+ * on its own it mints nothing. It stops being a refund the moment the item
+ * arrived WITHOUT being paid for, and there is a path for that which the rules
+ * knowingly leave open:
+ *
+ *   isValidLootBoxOpen does not price the item a box hands over. It cannot —
+ *   naming the price would mean reading a 199-entry table inside the users
+ *   document's rules, which has already taken that path past Firestore's
+ *   1000-expression ceiling once and broke every item grant in the game. So it
+ *   checks that ONE new id was appended, that it is not half the God set, and
+ *   that a box price was paid. Any other item, for 2,000 coins, every 3
+ *   seconds.
+ *
+ * That is survivable while the dearest sellable item is 1,000,000: a forged
+ * open plus a sale nets 498,000. It is NOT survivable against the deep end. A
+ * 2,000-coin Common box granting frame_infinity, sold back, is +749,998,000
+ * coins every three seconds — a faucet 1,500 times the size of the one that
+ * exists today, added by a change that was only meant to sell cosmetics.
+ *
+ * The bound is the ceiling rather than a list of excluded ids: a list is a
+ * thing somebody must remember to add to, and the next deep-end item would be
+ * exploitable the day it shipped. 1,000,000 is exactly the dearest sellable
+ * item in the catalogue, so NOTHING a player can sell today is affected, and
+ * everything above it is final-sale. The same number is a literal in
+ * firestore.rules (`prices[sold] <= 1000000` in isValidShopResell) and
+ * deepEnd.test.js reads it back out of the rule, because the rule is the
+ * control and this constant is only the client agreeing with it.
+ */
+export const SELL_BACK_MAX_PRICE = 1000000;
+
+/** Can this item be sold back at all? Tags go through resellTag (they have a
+ *  1-of-1 claim doc to release), and the deep end is final-sale. */
+export const canSellBack = (item) =>
+  !!item && !isTagId(item.id) && (item.price || 0) <= SELL_BACK_MAX_PRICE;
+
 // Every unique (1-of-1) tag id, kept as its own list because the resell
 // path needs to know "is this id a tag?" — see resellTag + the matching
 // tagIds() list in firestore.rules, which must stay in sync.
@@ -129,6 +167,64 @@ export const SHOP_ITEMS = [
   { id: 'banner_carbon',   type: 'profileBanner', name: 'Carbon',        desc: 'Woven black with a hard sheen.',             price: 45000, icon: '🏁' },
   { id: 'banner_prismatic',type: 'profileBanner', name: 'Prismatic',     desc: 'A slow sweep through every colour.',         price: 180000, icon: '🌈' },
   { id: 'banner_millionaire', type: 'profileBanner', name: 'Millionaire', desc: 'Spun gold across your whole row. The set, completed.', price: 1000000, icon: '💰' },
+
+  /*
+   * THE DEEP END, and why a shop needed one.
+   *
+   * The dearest thing in here was 3,000,000 coins. That was a real sum when a
+   * maxed turtle quest paid 1,125,000 and the egg paid nothing at all; it is a
+   * rounding error next to a prestige ladder that now runs to 10,000 and an
+   * easter egg that pays twenty-five billion once. A shop that cannot absorb
+   * what the games produce stops being a sink, and a currency with no sink is
+   * a number that only goes up.
+   *
+   * So these run from five million to one and a half billion. They are
+   * COSMETIC and nothing else - no edge, no multiplier, nothing another player
+   * is worse off for. The only thing a billion-coin ring does is say you had a
+   * billion coins, which is exactly what it is for.
+   *
+   * Every price is EVEN, because selling back pays half and the rules refuse a
+   * fractional refund. shopPricesEven.test.js holds that for the whole
+   * catalogue. These never get that far - see the next two paragraphs - but
+   * the rule is for the catalogue and not for one block of it.
+   *
+   * ── THE TWO BOUNDS THESE NEEDED, AND NEITHER IS A CHECK ────────────────
+   *
+   * A 1.5-billion cosmetic is not just a bigger number. Two paths that were
+   * safe only because the catalogue topped out at 3,000,000 stop being safe
+   * at a thousand times that, and both are bounded by PRICE so the next item
+   * added here is covered without anybody remembering to cover it:
+   *
+   *   · FINAL SALE. These cannot be sold back - SELL_BACK_MAX_PRICE, and the
+   *     matching literal in isValidShopResell. A loot box's rules clause does
+   *     not price the item it hands over (it cannot afford to), so a forged
+   *     open grants any id for 2,000 coins; selling a deep-end frame back
+   *     would have turned that into +749,998,000 every three seconds.
+   *   · NO BOX EVER PAYS ONE. LOOT_MAX_PRICE in lootBox.js. The lucky drop
+   *     ignores the value roll on purpose - that is its whole appeal - so a
+   *     2,000-coin Common box could otherwise hand over a billion-coin ring.
+   *
+   * They are SOVEREIGN rarity: a rung of its own above Mythic, below Dark
+   * Matter. Dearer than anything in the game and deliberately not rarer than
+   * the things that cannot be bought at all. See the note on RARITY_TIERS.
+   */
+  { id: 'banner_obsidian', type: 'profileBanner', name: 'Obsidian', desc: 'Black volcanic glass with a cold sheen.', price: 5000000, icon: '⬛', rarity: 'sovereign' },
+  { id: 'banner_solaris', type: 'profileBanner', name: 'Solaris', desc: 'White-hot, and far too close.', price: 12000000, icon: '☀️', rarity: 'sovereign' },
+  { id: 'banner_abyss', type: 'profileBanner', name: 'The Abyss', desc: 'Trench black, with something moving in it.', price: 30000000, icon: '🕳️', rarity: 'sovereign' },
+  { id: 'banner_mirage', type: 'profileBanner', name: 'Mirage', desc: 'Heat bending the air above the sand.', price: 60000000, icon: '🏜️', rarity: 'sovereign' },
+  { id: 'banner_quasar', type: 'profileBanner', name: 'Quasar', desc: 'A core burning brighter than its galaxy.', price: 120000000, icon: '💫', rarity: 'sovereign' },
+  { id: 'banner_eclipse', type: 'profileBanner', name: 'Eclipse', desc: 'The sun gone behind the moon, corona and all.', price: 200000000, icon: '🌑', rarity: 'sovereign' },
+  { id: 'banner_zenith', type: 'profileBanner', name: 'Zenith', desc: 'The top of the sky, and nothing above it.', price: 600000000, icon: '🔝', rarity: 'sovereign' },
+  { id: 'banner_infinity', type: 'profileBanner', name: 'Infinity', desc: 'It does not end. That is the whole idea.', price: 1000000000, icon: '♾️', rarity: 'sovereign' },
+
+  { id: 'frame_obsidian', type: 'profileFrame', name: 'Obsidian Ring', desc: 'Black glass, polished to a cold edge.', price: 6000000, icon: '⬛', rarity: 'sovereign' },
+  { id: 'frame_solaris', type: 'profileFrame', name: 'Solaris Ring', desc: 'A ring of white fire.', price: 15000000, icon: '☀️', rarity: 'sovereign' },
+  { id: 'frame_abyss', type: 'profileFrame', name: 'Abyss Ring', desc: 'Trench black with a slow pressure glow.', price: 35000000, icon: '🕳️', rarity: 'sovereign' },
+  { id: 'frame_prism', type: 'profileFrame', name: 'Prism Ring', desc: 'Light split and sent round the edge.', price: 70000000, icon: '🔺', rarity: 'sovereign' },
+  { id: 'frame_quasar', type: 'profileFrame', name: 'Quasar Ring', desc: 'A burning core on a turning band.', price: 140000000, icon: '💫', rarity: 'sovereign' },
+  { id: 'frame_titan', type: 'profileFrame', name: 'Titan Ring', desc: 'Heavier than it has any right to be.', price: 450000000, icon: '🪐', rarity: 'sovereign' },
+  { id: 'frame_zenith', type: 'profileFrame', name: 'Zenith Ring', desc: 'The top of the ladder, worn on the sleeve.', price: 800000000, icon: '🔝', rarity: 'sovereign' },
+  { id: 'frame_infinity', type: 'profileFrame', name: 'Infinity Ring', desc: 'One and a half billion coins. It does not end.', price: 1500000000, icon: '♾️', rarity: 'sovereign' },
 
   // Card backs (Golf + Five Crowns)
   { id: 'cards_shark', type: 'cardBack', name: 'Shark Cards', desc: 'Face-down cards get a shark-themed back.', price: 5000, icon: '🦈' },
@@ -250,20 +346,50 @@ export const EQUIP_SLOTS = ['carSkin', 'golfBall', 'golfTrail', 'holeExplosion',
  * above it and has a tone of its own — there are exactly two of them and they
  * should not look like anything else in the list.
  */
+/**
+ * ── WHY THE TOP FOUR RUNGS CARRY NO BAND AT ALL ────────────────────────────
+ *
+ * This list used to be nine ascending price bands, and the four above Mythic
+ * held SENTINEL numbers — `under: 1500001`, `1500002`, `4000000`, `Infinity` —
+ * chosen only to sit out of the way of anything the price fallback could land
+ * on. The comment above them said "Mythic is the top of what PRICE alone can
+ * reach", and that sentence was NOT TRUE: `god` held `Infinity`, so any item
+ * dearer than 4,000,000 fell straight through to GOD.
+ *
+ * Nothing was dearer than 4,000,000, so nothing ever did — until the deep end
+ * arrived at five million to one and a half billion, and SIXTEEN BUYABLE
+ * COSMETICS BECAME GOD RARITY. The God pair's own test caught it ("sits at the
+ * top of the ladder, on its own"), which is the only reason it is not live:
+ * the rarest thing in the game is the thing nothing else shares a rung with,
+ * and a 5,000,000 banner anybody can buy had just joined it.
+ *
+ * So `setOnly` says it out loud instead of encoding it as a number nobody can
+ * read. A set-only rung is reachable ONLY by an item carrying that rarity, and
+ * the fallback walks PRICE_BANDS, which ends at Mythic with an open top. The
+ * sentinels are gone; the sentence is now enforced rather than asserted.
+ *
+ * ORDER IS THE RARITY LADDER, not the price ladder, and the deep end is where
+ * the two part company: Sovereign items cost up to 1.5 BILLION and Dark Matter
+ * costs 1,500,000, yet Dark Matter is rarer — it comes out of a box at 1 in
+ * 500 and cannot be bought at any price. `rankOf` in lootBox.js reads this
+ * order, so putting Sovereign above Dark Matter would let the dearest thing in
+ * the shop outrank the thing you cannot buy.
+ */
 export const RARITY_TIERS = [
   { id: 'common',     label: 'COMMON',      tone: 'common',     under: 3500 },
   { id: 'uncommon',   label: 'UNCOMMON',    tone: 'uncommon',   under: 10000 },
   { id: 'rare',       label: 'RARE',        tone: 'rare',       under: 25000 },
   { id: 'legendary',  label: 'LEGENDARY',   tone: 'legendary',  under: 125000 },
-  // Mythic is the top of what PRICE alone can reach. The three above it are
-  // set-only rarities carried on the items themselves, so their bands are
-  // placed out of the way of anything the fallback could land on — the
-  // Millionaire pair at 1,000,000 must not read as DARK MATTER.
-  { id: 'mythic',     label: 'MYTHIC',      tone: 'mythic',     under: 1500001 },
-  { id: 'darkmatter', label: 'DARK MATTER', tone: 'darkmatter', under: 1500002 },
-  { id: 'eternal',    label: 'ETERNAL',     tone: 'eternal',    under: 4000000 },
-  { id: 'god',        label: 'GOD',         tone: 'god',        under: Infinity },
+  { id: 'mythic',     label: 'MYTHIC',      tone: 'mythic',     under: Infinity },
+  { id: 'sovereign',  label: 'SOVEREIGN',   tone: 'sovereign',  setOnly: true },
+  { id: 'darkmatter', label: 'DARK MATTER', tone: 'darkmatter', setOnly: true },
+  { id: 'eternal',    label: 'ETERNAL',     tone: 'eternal',    setOnly: true },
+  { id: 'god',        label: 'GOD',         tone: 'god',        setOnly: true },
 ];
+
+/** The rungs PRICE alone can reach. Ascending, open at the top, and the only
+ *  thing `itemRarity` guesses from — see the note above. */
+export const PRICE_BANDS = RARITY_TIERS.filter(t => !t.setOnly);
 
 /** An item's rarity is now a PROPERTY, not a guess from its price. */
 const RARITY_BY_ID = Object.fromEntries(RARITY_TIERS.map(t => [t.id, t]));
@@ -285,7 +411,7 @@ export function itemRarity(item) {
   if (item?.rarity && RARITY_BY_ID[item.rarity]) return RARITY_BY_ID[item.rarity];
   const price = item?.price;
   if (!(price >= 0)) return null;
-  return RARITY_TIERS.find(t => price < t.under);
+  return PRICE_BANDS.find(t => price < t.under);
 }
 
 export const itemById = (id) => SHOP_ITEMS.find(i => i.id === id) || null;
@@ -401,6 +527,10 @@ export async function sellItemBack(uid, item) {
   if (isGuest()) throw new Error('Create an account to sell items');
   if (!uid || !item) throw new Error('Nothing to sell');
   if (isTagId(item.id)) throw new Error('Tags are sold back from the tag row');
+  // The deep end is final-sale, and the rule refuses it outright — see
+  // SELL_BACK_MAX_PRICE. Saying so beats a PERMISSION_DENIED the player has
+  // no way to read, on the most expensive thing they own.
+  if (!canSellBack(item)) throw new Error('This one is a final sale — it cannot be sold back');
   const userRef = doc(db, 'users', uid);
   const snap = await getDoc(userRef);
   const data = snap.exists() ? snap.data() : {};

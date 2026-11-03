@@ -19,6 +19,7 @@ import Turtle from './Turtle';
 import Tiger from './Tiger';
 import { isGearSlot } from '../utils/economy/animalGear';
 import '../pages/ShopPage.css';
+import './cosmetics.css';
 
 /*
  * The WebGL previews, fetched only when one is actually on screen — see

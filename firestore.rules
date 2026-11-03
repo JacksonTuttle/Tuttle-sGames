@@ -191,7 +191,11 @@ service cloud.firestore {
         'banner_cascade': 760000, 'banner_empyrean': 2200000, 'banner_olympus': 2500000,
         'banner_slate': 1500, 'banner_moss': 1800, 'banner_clay': 2000, 'banner_dusk': 2600,
         'banner_tide': 3000, 'banner_nebula': 10000, 'banner_magma': 14000,
-        'banner_circuit': 20000, 'banner_voidfire': 160000
+        'banner_circuit': 20000, 'banner_voidfire': 160000,
+        // The deep end - see the notes doc. Prices stay EVEN; sell-back halves.
+        'banner_obsidian': 5000000, 'banner_solaris': 12000000, 'banner_abyss': 30000000,
+        'banner_mirage': 60000000, 'banner_quasar': 120000000, 'banner_eclipse': 200000000,
+        'banner_zenith': 600000000, 'banner_infinity': 1000000000
       };
     }
     function framePrices() {
@@ -201,7 +205,11 @@ service cloud.firestore {
         'frame_galaxy': 120000, 'frame_rainbow': 150000, 'frame_millionaire': 1000000,
         'frame_halo': 820000, 'frame_orbit': 900000, 'frame_laurel': 2750000,
         'frame_seraphim': 3000000, 'frame_copper': 10000, 'frame_amethyst': 13000,
-        'frame_storm': 18000, 'frame_eclipse': 35000, 'frame_ouroboros': 300000
+        'frame_storm': 18000, 'frame_eclipse': 35000, 'frame_ouroboros': 300000,
+        // The deep end - see the notes doc.
+        'frame_obsidian': 6000000, 'frame_solaris': 15000000, 'frame_abyss': 35000000,
+        'frame_prism': 70000000, 'frame_quasar': 140000000, 'frame_titan': 450000000,
+        'frame_zenith': 800000000, 'frame_infinity': 1500000000
       };
     }
     function tagPrices() {
@@ -407,24 +415,12 @@ service cloud.firestore {
 
     // -- SELLING AN ORDINARY ITEM BACK, FOR HALF WHAT IT COST ----
     //
-    // "Make it so that you can sell items back to the shop for 50%."
-    //
     // The price comes out of the SAME table a purchase is checked against, so
-    // there is exactly one place a price lives and a re-priced item cannot be
-    // bought at one number and sold at another. Every price in the catalogue is
-    // even (asserted by a test, because the day one is not is the day this
-    // rule starts refusing an honest sale), so half is always a whole number.
-    //
-    // TAGS ARE EXCLUDED and that is not tidiness. A unique tag is 1-of-1 and
-    // its ownership lives in a claim document that the tag-resell path releases
-    // on the way out; selling one through here would take the coins, drop the
-    // item, and leave the claim standing - so nobody else could ever buy that
-    // tag again. Custom tags are excluded for free, because the text somebody
-    // typed is not in the catalogue and so is not in the price table.
-    //
-    // NOTHING NEW CAN BE MINTED HERE. The refund is half of a number the buyer
-    // already paid in full, and the item is gone: selling is a strict loss, so
-    // a loop of buy-and-sell drains a balance rather than growing it.
+    // an item cannot be bought at one number and sold at another; every price
+    // is even, so half is whole. TAGS ARE EXCLUDED because a tag's 1-of-1
+    // claim doc has to be released on the way out and this path cannot do it.
+    // Nothing is minted: the refund is half of what was paid and the item is
+    // gone. docs/firestore-rules-notes.md#selling-an-item-back.
     function isValidShopResell(before, after) {
       let oldInv = before.get('inventory', []);
       let newInv = after.get('inventory', []);
@@ -448,9 +444,17 @@ service cloud.firestore {
       // being written. A clause that cannot fail is not free here; it is
       // charged to whatever runs after it. Do not add them back - the tests
       // that look like they need them pass without them, which is the point.
+      // THE DEEP END IS FINAL SALE - the ceiling below. A forged loot open, or
+      // a smuggled purchase, appends any id for a cheap price, so selling a
+      // 1,500,000,000 ring back would be a faucet. See
+      // docs/firestore-rules-notes.md#final-sale and SELL_BACK_MAX_PRICE.
+      // (The figure is deliberately NOT repeated in this comment: a test reads
+      // it out of the clause, and a copy up here is a second thing for the
+      // regex to find and agree with - which is what it did.)
       return oldInv.hasAll(newInv)
         && !(sold in tagIds())
         && sold in prices
+        && prices[sold] <= 1000000
         && after.get('coins', 0) == before.get('coins', 100) + prices[sold] / 2
         // AN ITEM YOU SOLD CANNOT STILL BE ON YOUR HEAD. Selling the frame you
         // are wearing has to clear the slot in the same write, or the profile
@@ -510,6 +514,13 @@ service cloud.firestore {
       // test membership, once to read the price) is not affordable.
       let prices = priceTableFor(bought);
       return newInv.size() == oldInv.size() + 1
+        // WHAT YOU ALREADY HAD IS STILL THERE AFTERWARDS. This was MISSING and
+        // all nine sibling clauses have it: growing by one and naming a paid
+        // item LAST said nothing about the other entries, so a 250-coin
+        // purchase could rewrite the array and smuggle in any id in the game -
+        // a 1-of-1 tag with no claim doc among them.
+        // docs/firestore-rules-notes.md#smuggling-items-into-a-purchase.
+        && newInv.hasAll(oldInv)
         && !(bought in oldInv)
         && bought in prices
         && after.get('coins', 0) == before.get('coins', 100) - prices[bought]
@@ -981,13 +992,9 @@ service cloud.firestore {
 
     // EVERY ROAD THE GAME HAS, IN ONE PLACE, AND WHY IT IS ONE LIST.
     //
-    // Two clauses need it: a quest may only be STARTED on a real road, and a
-    // battle receipt may only name one. They were separate literals and they
-    // drifted - the receipt list still read ['short','day','long','epic']
-    // three roads later - and THAT DRIFT MINTED COINS. The receipt is what
-    // bills the loser, the client swallows a refused receipt, so the winner
-    // banked spoils nobody was charged for on three of the seven roads a
-    // battle can happen on. Full account in docs/firestore-rules-notes.md.
+    // Two clauses need it - a quest may only be STARTED on a real road, and a
+    // battle receipt may only name one - and when they were separate literals
+    // they drifted, and THAT DRIFT MINTED COINS. Notes doc for the account.
     //
     // Mirrored from QUEST_TIERS in src/utils/turtle/turtleQuests.js. A test
     // reads this list back out of the file and asserts BOTH clauses use it, so
@@ -1186,14 +1193,6 @@ service cloud.firestore {
     }
 
     /**
-     * RAIDING A GENERATED BASE is the one place Turtle Warfare MINTS a coin
-     * (every other raid moves one from a real vault), so it is the one clause
-     * that needs a daily cap: a per-write ceiling bounds one raid and the
-     * running total bounds the day - without the second, a five-minute
-     * cooldown at 3,750 is ninety thousand an hour. The move itself cannot
-     * be refereed (see isValidWarfareRaid); the money is bounded twice.
-     */
-    /**
      * -- IS THE PREVIOUS CLAIM FROM TODAY? ----
      *
      * THE CONTRACT: read off the STAMP OF THE LAST CLAIM, never off a day
@@ -1238,6 +1237,14 @@ service cloud.firestore {
       return centralDayStr(prev) == centralDayStr(request.time);
     }
 
+    /**
+     * RAIDING A GENERATED BASE is the one place Turtle Warfare MINTS a coin
+     * (every other raid moves one from a real vault), so it is the one clause
+     * that needs a daily cap: a per-write ceiling bounds one raid and the
+     * running total bounds the day - without the second, a five-minute
+     * cooldown at 3,750 is ninety thousand an hour. The move itself cannot
+     * be refereed (see isValidWarfareRaid); the money is bounded twice.
+     */
     function isValidWarfareAiRaid(before, after) {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prev = before.get('twAiAt', timestamp.date(1970, 1, 1));
@@ -1501,23 +1508,12 @@ service cloud.firestore {
       let paid = -dCoins;
       let grew = after.get('inventory', []).size() > before.get('inventory', []).size();
       return isValidLootBoxShape(before, after)
-        // -- AN OPEN THAT HANDS OVER AN ITEM MUST HAVE BOUGHT A BOX ----
-        //
-        // `dCoins <= 0` bounds what an open can PAY and says nothing about
-        // what it must COST - and zero is inside it. So a write that granted
-        // frame_seraphim, a 3,000,000-coin cosmetic, and moved no coins at all
-        // was legal, once every three seconds. That is the whole catalogue -
-        // Eternal, Mythic, and Dark Matter, which shopItemPrices() deliberately
-        // omits precisely so it can never be bought - for free.
-        //
-        // Six comparisons, not a price table. Naming the item's own price
-        // would need shopItemPrices(), 199 entries, which has already taken
-        // this path past Firestore's 1000-expression ceiling once and broke
-        // every item grant in the game. The BOX prices are six numbers, and
-        // an open is one of six things or it is not an open.
-        //
-        // The no-item branch keeps the old range because that is the duplicate
-        // refund, which pays back rather than charging - see duplicateRefund.
+        // AN OPEN THAT HANDS OVER AN ITEM MUST HAVE BOUGHT A BOX. Six box
+        // prices, not a price table: naming the item's own price needs 199
+        // entries, which took this path past the 1000-expression ceiling once
+        // and broke every item grant in the game. The no-item branch keeps the
+        // old range because that is the duplicate refund, which pays back
+        // rather than charging. docs/firestore-rules-notes.md#loot-boxes.
         && (grew
             ? (paid == 2000 || paid == 7000 || paid == 20000
                || paid == 250000 || paid == 50000 || paid == 1500000)
