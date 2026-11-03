@@ -3457,6 +3457,17 @@ service cloud.firestore {
         && d.at == request.time;
     }
 
+    // -- WHO GOT THERE FIRST, AND THEREFORE WHAT THE EGG IS WORTH ----
+    //
+    // Existing is worth 25,000,000,000; the next claim after it is worth
+    // 25,000. So NOTHING WRITES IT BUT THE SERVER, not even an admin -
+    // claimEasterEgg sets it with the Admin SDK in the transaction that pays
+    // for it. Notes doc, "the easter egg crown".
+    match /eggFirstFinder/state {
+      allow read: if isAdminEmail();
+      allow write: if false;
+    }
+
     match /eggAttempts/{uid} {
       // GET IS SELF-OR-ADMIN AND LIST IS ADMIN. The client reads its own
       // watermark before writing; admin-only read shipped and logged nobody.

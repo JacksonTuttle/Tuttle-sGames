@@ -4,7 +4,7 @@ import { auth } from "../firebase";
 import { useNavigate } from "react-router-dom";
 import { getSoundEnabled, setSoundEnabled } from "../utils/preferences";
 import { adminListUsers, adminGrantCoins, adminResetBonus, adminResetCoins, adminResetEasterEgg, adminSetStreak, canClaimDailyBonus, currentDailyStreak, IMPLAUSIBLE_BALANCE, MAX_ADMIN_STREAK } from "../utils/economy/coins";
-import { EGG_PRIZE } from "../utils/easterEgg";
+import { EGG_PRIZE, EGG_LATE_PRIZE } from "../utils/easterEgg";
 import { isAdmin, isRealAdmin, isViewingAsPlayer, setViewingAsPlayer, listenGameStatus, setGameStatus, statusFor, GAME_STATUSES, ADMIN_GAMES, listenBetaEmails, setBetaEmails } from "../utils/social/admin";
 import ConfirmModal from "../components/ConfirmModal";
 import Coin from "../components/Coin";
@@ -230,7 +230,11 @@ export default function SettingsPage() {
    *
    * `eggFoundAt` is the ENTIRE bound on that payout — the claimEasterEgg
    * function reads it in a transaction and refuses a second claim — so this
-   * button is worth another ten billion coins to whoever does the taps next. The
+   * button is worth another go at whatever tier is live to whoever does the
+   * taps next. WHICH TIER IS NOT KNOWABLE FROM HERE: it depends on whether
+   * anybody holds the crown, which only the server reads. So the confirmation
+   * names both figures rather than guessing one and being wrong by a factor
+   * of a million. The
    * confirmation says so in those words rather than asking "are you sure":
    * every other Reset on this row costs somebody something, and this one is
    * the only one that hands out more than every other faucet in the game put
@@ -239,8 +243,10 @@ export default function SettingsPage() {
   const handleResetEasterEgg = async (uid, name) => {
     if (!window.confirm(
       `Let ${name || 'this player'} find the easter egg again?\n\n`
-      + `That is another ${EGG_PRIZE.toLocaleString()} coins, paid the next time `
-      + 'they do the sequence. It shows up in the Coin Tracker under Easter Egg.')) return;
+      + `That is another ${EGG_PRIZE.toLocaleString()} coins if nobody has found `
+      + `it yet, or ${EGG_LATE_PRIZE.toLocaleString()} if somebody already has, `
+      + 'paid the next time they do the sequence. It shows up in the Coin '
+      + 'Tracker under Easter Egg.')) return;
     setCoinBusy(uid);
     try {
       await adminResetEasterEgg(uid);
@@ -675,7 +681,8 @@ export default function SettingsPage() {
                     className="admin-status-btn"
                     disabled={coinBusy === u.uid || !u.eggFoundAt}
                     title={u.eggFoundAt
-                      ? `Let them find the easter egg again — another ${EGG_PRIZE.toLocaleString()} coins`
+                      ? 'Let them find the easter egg again — the first-finder '
+                        + 'prize if nobody holds it, otherwise the small one'
                       : "They haven't found the easter egg yet — nothing to reset"}
                     onClick={() => handleResetEasterEgg(u.uid, u.displayName)}
                   >

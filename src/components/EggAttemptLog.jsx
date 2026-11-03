@@ -40,7 +40,9 @@
  * src/utils/eggAttemptLog.js.
  */
 import { useState } from 'react';
-import { listEggAttempts, EGG_ATTEMPT_CAP, EGG_STEP_LABEL } from '../utils/eggAttemptAudit';
+import {
+  listEggAttempts, readEggCrown, EGG_ATTEMPT_CAP, EGG_STEP_LABEL,
+} from '../utils/eggAttemptAudit';
 import LoadingDots from './LoadingDots';
 
 const when = (ms) => {
@@ -50,9 +52,14 @@ const when = (ms) => {
 
 export default function EggAttemptLog() {
   const [state, setState] = useState(null);   // null | 'loading' | result | 'failed'
+  /** Who holds the first-finder crown, once it has been read. */
+  const [crown, setCrown] = useState(null);
 
   const load = async () => {
     setState('loading');
+    // The crown is garnish and the list is the panel, so they are separate
+    // awaits and only the list can fail the load.
+    readEggCrown().then(setCrown).catch(() => {});
     try {
       setState(await listEggAttempts());
     } catch (e) {
@@ -72,6 +79,13 @@ export default function EggAttemptLog() {
         nobody lands here by brushing past it. Nobody but an admin can read
         this.
       </span>
+
+      {crown && (
+        <span className="settings-toggle-hint" style={{ color: '#8fd6a0', fontWeight: 700 }}>
+          {crown.name} found it first{crown.at ? ` on ${when(crown.at)}` : ''} — the
+          twenty-five billion is gone and everybody after them gets the small one.
+        </span>
+      )}
 
       {state === null && (
         <button className="admin-status-btn" onClick={load}>Load Hunters</button>

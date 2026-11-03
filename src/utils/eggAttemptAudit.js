@@ -36,6 +36,34 @@ export const EGG_STEP_LABEL = {
 };
 
 /**
+ * Who holds the crown, or null if nobody does.
+ *
+ * `eggFirstFinder/state` is written only by claimEasterEgg through the Admin
+ * SDK and read only by an admin, so this is the one place in the app that
+ * reads it directly — the player's half of the same fact arrives in the claim
+ * response rather than from a read, because a phone has no business knowing
+ * whether the twenty-five billion is still on the table.
+ *
+ * Swallows its own failure: this is a line of garnish on a panel whose job is
+ * the list below it, and a crown that cannot be read must not cost the list.
+ */
+export async function readEggCrown() {
+  try {
+    const snap = await getDoc(doc(db, 'eggFirstFinder', 'state'));
+    if (!snap.exists()) return null;
+    const v = snap.data() || {};
+    let name = v.name || '';
+    try {
+      const u = await getDoc(doc(db, 'users', v.uid));
+      if (u.exists() && u.data().displayName) name = u.data().displayName;
+    } catch { /* the stored name is the fallback, which is why it is stored */ }
+    return { uid: v.uid || '', name: name || 'Someone', at: v.at?.toMillis?.() || 0 };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Every player who has reached at least one step, farthest first.
  *
  * Sorted in the client on purpose: `where`/`orderBy` together would need a

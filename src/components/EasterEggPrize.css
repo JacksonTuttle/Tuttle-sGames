@@ -56,6 +56,30 @@
   overflow-wrap: anywhere;
 }
 
+/*
+ * WHO GOT THERE FIRST.
+ *
+ * Its own line above the sentence rather than inside it, because it is the
+ * one thing a late finder will actually read: they have just done eighteen
+ * taps for 25,000 and the question in their head is who took the big one.
+ *
+ * `overflow-wrap: anywhere` for the same reason .egg-prize has it - a display
+ * name is up to forty characters of whatever somebody typed, and the card is
+ * 300px wide on a phone.
+ */
+.egg-first {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #8fd6a0;
+  overflow-wrap: anywhere;
+}
+
+/* Gold rather than green when it is somebody ELSE's name: green is this app's
+   "you won" colour everywhere else, and a near miss painted like a win is the
+   same mistake the hunters panel had to avoid. */
+.egg-first-other { color: #f0cf8c; }
+
 .egg-sub {
   margin: 0 0 18px;
   font-size: 0.85rem;

@@ -15,10 +15,11 @@
  *   failed    the server did not answer; NOTHING WAS USED UP, and saying so
  *             is the difference between "try again" and "you wasted it"
  */
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ answer: { paid: true, amount: 10000000000 }, throws: false, calls: 0, errors: [] }));
+const h = vi.hoisted(() => ({ answer: { paid: true, amount: 25000000000 }, throws: false, calls: 0, errors: [] }));
 
 vi.mock('../../utils/easterEggClaim', () => ({
   claimEasterEgg: async () => {
@@ -32,7 +33,7 @@ vi.mock('../../utils/errorLog', () => ({
 }));
 
 const { default: EasterEggPrize } = await import('../../components/EasterEggPrize');
-const { noteEggStep, EGG_SEQUENCE, EGG_PRIZE, __resetEggProgress } =
+const { noteEggStep, EGG_SEQUENCE, EGG_PRIZE, EGG_LATE_PRIZE, __resetEggProgress } =
   await import('../../utils/easterEgg');
 
 /** Do the whole thing, which is what fires the modal. Inside act() because
@@ -46,7 +47,8 @@ const body = () => document.body.textContent;
 
 beforeEach(() => {
   __resetEggProgress();
-  h.answer = { paid: true, amount: EGG_PRIZE }; h.throws = false; h.calls = 0; h.errors = [];
+  h.answer = { paid: true, amount: EGG_PRIZE, youAreFirst: true, firstName: null };
+  h.throws = false; h.calls = 0; h.errors = [];
 });
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -84,7 +86,7 @@ describe('finding it', () => {
   });
 
   it('asks the server exactly once', async () => {
-    // The claim is ten billion coins. A double-send is harmless because the
+    // The claim is twenty-five billion coins. A double-send is harmless because the
     // server refuses the second, but it would file an `already` against
     // somebody who had just found it, which reads as a bug.
     render(<EasterEggPrize />);
@@ -99,6 +101,90 @@ describe('finding it', () => {
     await waitFor(() => expect(screen.getByText(/Spend it/i)).toBeTruthy());
     fireEvent.click(screen.getByText(/Spend it/i));
     await waitFor(() => expect(document.querySelector('.egg-overlay')).toBeNull());
+  });
+});
+
+describe('which tier it was, and who got there first', () => {
+  it('PRINTS THE SERVER\'S NUMBER, NOT THE CLIENT\'S CONSTANT', () => {
+    /**
+     * THE BUG THIS EXISTS FOR, caught before it shipped but only just. The
+     * modal printed `EGG_PRIZE.toLocaleString()`, which was right while there
+     * was one tier and is now a screen telling a late finder they have won
+     * twenty-five BILLION while 25,000 lands in their balance.
+     *
+     * The client cannot work the tier out: it depends on a document only the
+     * Cloud Function reads. So the only correct source is the answer.
+     *
+     * Sabotage: put the constant back and this fails.
+     */
+    const src = readFileSync('src/components/EasterEggPrize.jsx', 'utf8');
+    expect(src, 'the modal prints a prize the client guessed')
+      .not.toMatch(/EGG_PRIZE\.toLocaleString/);
+    expect(src).toMatch(/answer\?\.amount/);
+  });
+
+  it('SAYS "YOU FOUND IT FIRST" to the one person who did', async () => {
+    h.answer = { paid: true, amount: EGG_PRIZE, youAreFirst: true, firstName: null };
+    render(<EasterEggPrize />);
+    findIt();
+    await waitFor(() => expect(body()).toContain(EGG_PRIZE.toLocaleString()));
+    expect(body()).toMatch(/you found it first/i);
+    expect(body(), 'it named somebody else as well').not.toMatch(/found it first!/);
+  });
+
+  it('AND NAMES THEM TO EVERYBODY AFTER, with the smaller prize', async () => {
+    // "Make it so that it shows like Person1 found it first!"
+    h.answer = { paid: true, amount: EGG_LATE_PRIZE, youAreFirst: false, firstName: 'Charlotte' };
+    render(<EasterEggPrize />);
+    findIt();
+    await waitFor(() => expect(body()).toMatch(/Charlotte found it first/i));
+    expect(body(), 'the late finder was shown the big prize')
+      .toContain(EGG_LATE_PRIZE.toLocaleString());
+    expect(body(), 'it told a late finder they were first').not.toMatch(/you found it first/i);
+  });
+
+  it('paints somebody else\'s name in a DIFFERENT colour from your own win', () => {
+    /**
+     * Green is this app's "you won" colour everywhere else, and the hunters
+     * panel already had to learn that a near miss painted like a win is the
+     * one way a screen like this misleads at a glance. Read from the
+     * stylesheet, because jsdom computes no colour.
+     */
+    const css = readFileSync('src/components/EasterEggPrize.css', 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    const mine = css.match(/\.egg-first\s*\{[^}]*\}/)[0];
+    const theirs = css.match(/\.egg-first-other\s*\{[^}]*\}/)[0];
+    const colour = (rule) => rule.match(/color:\s*([^;]+);/)?.[1]?.trim();
+    expect(colour(mine), 'your own win has no colour of its own').toBeTruthy();
+    /**
+     * BOTH halves, and the first one is the one that matters. Checking only
+     * that the two differ passes when `.egg-first-other` declares no colour
+     * at all — which renders IDENTICALLY, because it inherits the green from
+     * `.egg-first` beside it. Deleting the override was the sabotage this
+     * case did not notice on the first try.
+     */
+    expect(colour(theirs), 'the override declares no colour, so it inherits the green')
+      .toBeTruthy();
+    expect(colour(theirs), 'somebody else\'s win is painted like your own')
+      .not.toBe(colour(mine));
+  });
+
+  it('says nothing about anybody being first when nobody is', async () => {
+    // An admin re-running it before the crown has been taken. There is no
+    // name to show and they did not take it either.
+    h.answer = { paid: true, amount: EGG_PRIZE, youAreFirst: false, firstName: null };
+    render(<EasterEggPrize />);
+    findIt();
+    await waitFor(() => expect(body()).toContain(EGG_PRIZE.toLocaleString()));
+    expect(body()).not.toMatch(/found it first/i);
+  });
+
+  it('and tells a repeat finder who beat them, which is all that is left to say', async () => {
+    h.answer = { paid: false, reason: 'already', firstName: 'Dad' };
+    render(<EasterEggPrize />);
+    findIt();
+    await waitFor(() => expect(body()).toMatch(/already found this one/i));
+    expect(body()).toMatch(/Dad found it first/i);
   });
 });
 

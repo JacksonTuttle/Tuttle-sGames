@@ -26,7 +26,7 @@
  *   guest     guests hold no balance to pay into.
  */
 import { useEffect, useState } from 'react';
-import { subscribeEgg, EGG_PRIZE } from '../utils/easterEgg';
+import { subscribeEgg } from '../utils/easterEgg';
 import { startEggAttemptLog } from '../utils/eggAttemptLog';
 import { logClientError } from '../utils/errorLog';
 import Coin from './Coin';
@@ -36,8 +36,19 @@ export default function EasterEggPrize() {
   // null = nothing to show. Otherwise 'claiming' | 'paid' | 'already' |
   // 'guest' | 'failed'.
   const [state, setState] = useState(null);
+  /**
+   * What the server actually decided: { amount, youAreFirst, firstName }.
+   *
+   * Held rather than recomputed, because the CLIENT CANNOT WORK IT OUT. Which
+   * tier a claim lands in depends on a document only the Cloud Function reads,
+   * and this modal used to print the client's EGG_PRIZE constant as though it
+   * were the payout — which was true while there was one tier and would now be
+   * a screen telling somebody they had won twenty-five billion while 25,000
+   * landed in their balance.
+   */
+  const [answer, setAnswer] = useState(null);
 
-  useEffect(() => subscribeEgg(() => setState('claiming')), []);
+  useEffect(() => subscribeEgg(() => { setAnswer(null); setState('claiming'); }), []);
 
   // The admin-only attempt log. Idempotent, and EggStepToast on Roulette and
   // Friends starts it too — whichever screen the player reaches first wins.
@@ -57,6 +68,7 @@ export default function EasterEggPrize() {
         const { claimEasterEgg } = await import('../utils/easterEggClaim');
         const out = await claimEasterEgg();
         if (!live) return;
+        setAnswer(out || null);
         setState(out?.paid ? 'paid' : (out?.reason || 'failed'));
       } catch (e) {
         if (!live) return;
@@ -73,7 +85,9 @@ export default function EasterEggPrize() {
 
   if (!state) return null;
 
-  const close = () => setState(null);
+  const close = () => { setState(null); setAnswer(null); };
+  /** Whoever holds the crown, if anybody does and it is not this player. */
+  const beatenBy = !answer?.youAreFirst && answer?.firstName ? answer.firstName : '';
   const title = state === 'paid' ? 'Easter egg found!'
     : state === 'already' ? 'You already found this one'
     : state === 'guest' ? 'Easter egg found!'
@@ -90,19 +104,43 @@ export default function EasterEggPrize() {
 
         {state === 'paid' && (
           <>
-            <div className="egg-prize"><Coin /> {EGG_PRIZE.toLocaleString()}</div>
+            {/* The SERVER'S number, not the constant. See `answer` above. */}
+            <div className="egg-prize">
+              <Coin /> {(answer?.amount ?? 0).toLocaleString()}
+            </div>
+            {answer?.youAreFirst && (
+              <p className="egg-first">You found it first.</p>
+            )}
+            {beatenBy && (
+              <p className="egg-first egg-first-other">
+                {beatenBy} found it first!
+              </p>
+            )}
             <p className="egg-sub">
-              Eighteen taps, three screens, under a minute. It pays once — and
-              that is the last one of these you will find.
+              {answer?.youAreFirst
+                ? 'Eighteen taps, three screens, under a minute, and nobody had '
+                  + 'done it before you. Nobody ever will again.'
+                : beatenBy
+                  ? 'The big one goes to whoever gets there first, and it has '
+                    + 'gone. This is what is left of it — still yours, once.'
+                  : 'Eighteen taps, three screens, under a minute. It pays once '
+                    + '— and that is the last one of these you will find.'}
             </p>
           </>
         )}
 
         {state === 'already' && (
-          <p className="egg-sub">
-            You did the whole sequence again, which is fair enough — but the
-            ten billion only lands once per account.
-          </p>
+          <>
+            <p className="egg-sub">
+              You did the whole sequence again, which is fair enough — but it
+              only lands once per account.
+            </p>
+            {beatenBy && (
+              <p className="egg-first egg-first-other">
+                {beatenBy} found it first!
+              </p>
+            )}
+          </>
         )}
 
         {state === 'guest' && (

@@ -25,7 +25,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import {
-  EGG_PRIZE, EGG_WINDOW_MS, EGG_SEQUENCE, EGG_STEP_ENDS, advance,
+  EGG_PRIZE, EGG_LATE_PRIZE, EGG_WINDOW_MS, EGG_SEQUENCE, EGG_STEP_ENDS, advance,
   noteEggStep, subscribeEgg, subscribeEggStep, eggProgress, __resetEggProgress,
 } from '../../utils/easterEgg';
 
@@ -62,9 +62,10 @@ describe('the sequence itself', () => {
       'the Shop no longer renders the prize').toContain('<EasterEggPrize />');
   });
 
-  it('is a minute long and pays ten billion', () => {
+  it('is a minute long, and pays twenty-five billion once and 25,000 after', () => {
     expect(EGG_WINDOW_MS).toBe(60000);
-    expect(EGG_PRIZE).toBe(10000000000);
+    expect(EGG_PRIZE).toBe(25000000000);
+    expect(EGG_LATE_PRIZE).toBe(25000);
   });
 });
 
@@ -309,10 +310,16 @@ describe('what stops it paying twice', () => {
     // A once-ever bound is only worth something if the browser is not the one
     // holding the count. Same call the grand jackpot made.
     expect(fns).toContain('export const claimEasterEgg');
-    expect(fns, 'the function does not read the stamp it is bounded by')
-      .toMatch(/user\.eggFoundAt/);
     expect(fns, 'the claim is not in a transaction, so two taps could both be paid')
       .toMatch(/claimEasterEgg[\s\S]*runTransaction/);
+    // The stamp is read in the planner the transaction hands its documents to
+    // — index.js does the Firestore and lib/easterEggPrize.js does the
+    // deciding, which is what makes the deciding testable without an emulator.
+    const plan = fs.readFileSync('functions/lib/easterEggPrize.js', 'utf8');
+    expect(plan, 'the server does not read the stamp it is bounded by')
+      .toMatch(/user\.eggFoundAt/);
+    expect(fns, 'index.js does not hand the planner the user document')
+      .toMatch(/planEggClaim\(\{ user,/);
     /**
      * And the phone's half of it CANNOT WRITE ANYTHING. Not "does not" — the
      * module imports no Firestore writer at all, so the only thing it can do
@@ -325,17 +332,25 @@ describe('what stops it paying twice', () => {
       .not.toMatch(/updateDoc|setDoc|increment|firebase\/firestore/);
   });
 
-  it('PAYS THE SAME NUMBER THE CLIENT PROMISES', () => {
+  it('PAYS THE SAME NUMBERS THE CLIENT PROMISES, BOTH TIERS', () => {
     /**
-     * Two literals in two files that cannot import each other — the function
-     * runs on a server with no access to src/. This is exactly how the slots
+     * Literals in files that cannot import each other — the function runs on
+     * a server with no access to src/. This is exactly how the slots
      * jackpot's growth rate once drifted from the copy in the rules, and the
-     * answer there was the same: read it back out and fail the build.
+     * answer there was the same: read them back out and fail the build.
+     *
+     * BOTH, since the tiers landed. The first-finder prize is a million times
+     * the other one, so a drift in either direction is a screen promising
+     * somebody a number that is not what lands in their balance.
      */
-    const fromFn = Number(fns.match(/const EGG_PRIZE = (\d+);/)?.[1]);
-    expect(fromFn, 'functions/index.js no longer declares EGG_PRIZE').not.toBeNaN();
-    expect(fromFn, 'the server pays a different number than the app promises')
+    const lib = fs.readFileSync('functions/lib/easterEggPrize.js', 'utf8');
+    const read = (name) => Number(lib.match(
+      new RegExp(`export const ${name} = (\\d+);`))?.[1]);
+    expect(read('EGG_PRIZE'), 'the server no longer declares EGG_PRIZE').not.toBeNaN();
+    expect(read('EGG_PRIZE'), 'the server pays a different first-finder prize')
       .toBe(EGG_PRIZE);
+    expect(read('EGG_LATE_PRIZE'), 'the server pays a different late prize')
+      .toBe(EGG_LATE_PRIZE);
   });
 
   it('and the admin reset is the only other way the stamp moves', () => {

@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import fs from 'node:fs';
 
-const h = vi.hoisted(() => ({ result: null, throws: false, calls: 0 }));
+const h = vi.hoisted(() => ({ result: null, throws: false, calls: 0, crown: null, crownThrows: false }));
 
 vi.mock('../../utils/eggAttemptAudit', () => ({
   EGG_ATTEMPT_CAP: 60,
@@ -21,6 +21,10 @@ vi.mock('../../utils/eggAttemptAudit', () => ({
     if (h.throws) throw new Error('permission-denied');
     return h.result;
   },
+  readEggCrown: async () => {
+    if (h.crownThrows) throw new Error('permission-denied');
+    return h.crown;
+  },
 }));
 
 const { default: EggAttemptLog } = await import('../../components/EggAttemptLog');
@@ -28,7 +32,7 @@ const { default: EggAttemptLog } = await import('../../components/EggAttemptLog'
 const rows = (...r) => ({ rows: r, total: r.length, capped: false });
 
 beforeEach(() => {
-  h.calls = 0; h.throws = false;
+  h.calls = 0; h.throws = false; h.crown = null; h.crownThrows = false;
   h.result = rows(
     { uid: 'aaaaaaaa1', name: 'Dad', best: 3, tries: 2, at: Date.parse('2026-10-20T18:00:00Z') },
     { uid: 'bbbbbbbb2', name: 'Casey', best: 2, tries: 1, at: Date.parse('2026-10-19T18:00:00Z') },
@@ -120,6 +124,38 @@ describe('what it shows', () => {
     render(<EggAttemptLog />);
     await press(/load hunters/i);
     await waitFor(() => expect(document.body.textContent).toMatch(/nobody has got a step in/i));
+  });
+});
+
+describe('who holds the crown', () => {
+  it('NAMES THE FIRST FINDER, which is the thing the owner will look for', async () => {
+    h.crown = { uid: 'aaaa1', name: 'Charlotte', at: Date.parse('2026-11-03T18:00:00Z') };
+    render(<EggAttemptLog />);
+    await load();
+    expect(document.body.textContent).toMatch(/Charlotte found it first/i);
+  });
+
+  it('says nothing at all while the prize is still on the table', async () => {
+    // A line reading "nobody has found it first" on a panel about people who
+    // have not found it is noise. Absent is the right empty state.
+    h.crown = null;
+    render(<EggAttemptLog />);
+    await load();
+    expect(document.body.textContent).not.toMatch(/found it first/i);
+  });
+
+  it('AND A CROWN THAT CANNOT BE READ DOES NOT COST THE LIST', async () => {
+    /**
+     * The crown is garnish; the list is the panel. They are separate awaits
+     * for exactly this reason — the first version called readEggCrown()
+     * inside the same try as the list, and an undefined export took the whole
+     * panel down to a spinner that never resolved. Which is how this case
+     * came to exist.
+     */
+    h.crownThrows = true;
+    render(<EggAttemptLog />);
+    await load();
+    expect(screen.getByText('Dad')).toBeTruthy();
   });
 });
 

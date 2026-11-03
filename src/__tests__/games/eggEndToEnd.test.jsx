@@ -23,7 +23,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-const h = vi.hoisted(() => ({ coins: 100000, fired: 0, openGroups: {} }));
+const h = vi.hoisted(() => ({ coins: 100000, fired: 0, openGroups: {}, prize: 0 }));
 
 // ── the two screens' shared backdrop ──────────────────────────────────────
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } }, app: {} }));
@@ -61,10 +61,23 @@ vi.mock('../../utils/economy/coins', () => ({
   listenUserCoins: (uid, cb) => { cb({ coins: h.coins, lastBonusDate: null, bonusStreak: 0 }); return () => {}; },
   STARTING_COINS: 1000,
 }));
-// The prize's own network call. What this file is about is the TAPS reaching
-// the end of the sequence, so the claim is stubbed and the modal is the proof.
+/**
+ * The prize's own network call. What this file is about is the TAPS reaching
+ * the end of the sequence, so the claim is stubbed and the modal is the proof.
+ *
+ * THE AMOUNT COMES OUT OF h, not out of a literal, and it used to be a
+ * literal: 1,000,000,000, left behind through two prize changes. It never
+ * failed, because the modal printed the CLIENT's EGG_PRIZE constant and the
+ * assertion below compared against the same constant — the mock's answer was
+ * never on screen and the case was checking a number against itself. The
+ * modal prints the server's amount now, and the stale literal fell out
+ * immediately.
+ */
 vi.mock('../../utils/easterEggClaim', () => ({
-  claimEasterEgg: async () => { h.fired += 1; return { paid: true, amount: 1000000000 }; },
+  claimEasterEgg: async () => {
+    h.fired += 1;
+    return { paid: true, amount: h.prize, youAreFirst: true, firstName: null };
+  },
 }));
 vi.mock('../../utils/errorLog', () => ({ logClientError: () => Promise.resolve(true) }));
 vi.mock('firebase/firestore', () => ({
@@ -84,6 +97,10 @@ const { default: ShopPage } = await import('../../pages/ShopPage');
 const { default: FriendsPage } = await import('../../pages/FriendsPage');
 const { __resetEggProgress, eggProgress, EGG_SEQUENCE, noteEggStep, EGG_PRIZE } =
   await import('../../utils/easterEgg');
+
+// Set once the real module is loaded, so the stub pays what the app actually
+// promises rather than a number typed here that can go stale behind it.
+h.prize = EGG_PRIZE;
 
 const paint = (ui) => render(<MemoryRouter>{ui}</MemoryRouter>);
 const tap = (el) => act(() => { fireEvent.click(el); });

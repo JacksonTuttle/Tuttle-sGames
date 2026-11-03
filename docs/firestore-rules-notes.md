@@ -937,3 +937,40 @@ An exact version needs the day of the week, and `timestamp.dayOfWeek()` exists
 — so this is affordable later if those twenty-four March midnights ever matter.
 It costs expressions in a function five clauses reach, which is why it was not
 done as a drive-by on the night the rollover broke.
+
+## the easter egg crown
+
+`eggFirstFinder/state` records who found the easter egg first. Its *existence*
+is the switch: the first claim made while it is absent is worth
+**25,000,000,000** and creates it; every claim after is worth **25,000**.
+
+**Nobody writes it.** `allow write: if false`, with no shape check to fall
+back on, because there is no shape worth checking — a client that can write
+this document at all can name itself the first finder and leave everyone who
+actually finds it on the small prize. `claimEasterEgg` sets it through the
+Admin SDK, which bypasses rules, inside the same transaction that pays for it,
+so there is no instant where the big prize has been paid and the next claimant
+can still be paid it too. Two people finishing in the same second cannot both
+win: Firestore aborts the loser, which retries and reads the winner's
+document.
+
+**Not even an admin**, which is the one place this file withholds a power from
+them. Every other admin ability here is a write to a setting; this is not a
+setting, it is the record of something that happened, and an admin who could
+edit it could move twenty-five billion coins between accounts with no coin
+line anywhere to show it. They lose nothing: the grant button already writes
+any number to any balance, and it logs. Deleting it would be worse than
+writing it — the next eighteen taps would be worth the big prize again, and
+again after that.
+
+**An admin never takes the crown either**, and that is in the Cloud Function
+rather than here: `planEggClaim()` takes an `admin` flag and refuses to set
+`recordFirst` for one. The owner tests the egg by playing it, repeatedly —
+that is what the repeat-claim exemption is for — and a test run that took the
+crown would leave the first real player on 25,000 and a banner naming the
+person who wrote the game.
+
+Admins **read** it, for the line at the top of the hunters panel. Players
+never do: their half of the same fact (who beat them to it) comes back in the
+claim response, because a phone has no business knowing whether the big prize
+is still on the table before it tries.

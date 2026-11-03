@@ -8395,3 +8395,107 @@ describe('the easter egg attempt log', () => {
       'a row in the attempt log let the stamp be written').toBe('denied');
   });
 });
+
+/**
+ * ── THE EASTER EGG'S CROWN ──────────────────────────────────────────────────
+ *
+ * `eggFirstFinder/state` is the document that decides whether a claim is worth
+ * 25,000,000,000 or 25,000. Whoever holds it has taken the only first-finder
+ * prize the game will ever pay.
+ *
+ * So the rule on it is the strictest in this file: NOBODY WRITES IT. The
+ * claimEasterEgg Cloud Function sets it through the Admin SDK, which bypasses
+ * rules entirely, inside the same transaction that pays for it. A client that
+ * could create it would hand itself the crown; one that could delete it would
+ * put a twenty-five-billion-coin prize back on the table for the taking, over
+ * and over.
+ */
+describe('the easter egg crown', () => {
+  const asGuest = (uid) => env.authenticatedContext(uid, {
+    email: `${uid}@example.com`,
+    firebase: { sign_in_provider: 'anonymous' },
+  }).firestore();
+
+  const seedCrown = () => seed('eggFirstFinder', 'state', {
+    uid: OTHER, name: 'Charlotte', at: new Date(),
+  });
+
+  const write = async (db, data) => {
+    try { await setDoc(doc(db, 'eggFirstFinder', 'state'), data, { merge: true }); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+  const read = async (db) => {
+    try { await getDoc(doc(db, 'eggFirstFinder', 'state')); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+
+  it('NOBODY MAY CREATE IT — that would be claiming the crown', async () => {
+    /**
+     * Sabotage: change `allow write: if false` to anything a player satisfies
+     * and this comes back allowed. There is no shape check to fall back on,
+     * because the document's EXISTENCE is the whole bound; a player who can
+     * write it at all can name themselves the first finder and leave every
+     * real finder on 25,000.
+     */
+    const mine = { uid: PLAYER, name: 'Me', at: new Date() };
+    expect(await write(as(PLAYER), mine)).toBe('denied');
+    expect(await write(asGuest('ghost1'), mine)).toBe('denied');
+    expect(await write(env.unauthenticatedContext().firestore(), mine)).toBe('denied');
+  });
+
+  it('AND AN ADMIN MAY NOT EITHER, which is deliberate', async () => {
+    /**
+     * Every other admin power in this file is a write. This one is not, and
+     * the reason is that the crown is not a setting — it is the record of
+     * something that happened, written by the transaction that paid for it.
+     * An admin who could edit it could move a twenty-five-billion-coin prize
+     * between accounts with no coin line anywhere to show it.
+     *
+     * They are not locked out of anything: the grant button already writes
+     * any number to any balance, and it logs.
+     */
+    expect(await write(as('owner9', ADMIN_EMAIL), { uid: 'owner9', name: 'Me' }))
+      .toBe('denied');
+  });
+
+  it('AND NOBODY MAY DELETE IT — that would put the big prize back', async () => {
+    // The most valuable write in the app is the one that makes this document
+    // go away: the next eighteen taps would be worth twenty-five billion
+    // again, and again after that.
+    await seedCrown();
+    expect(await attemptDelete(as(PLAYER), 'eggFirstFinder', 'state')).toBe('denied');
+    expect(await attemptDelete(as('owner9', ADMIN_EMAIL), 'eggFirstFinder', 'state'))
+      .toBe('denied');
+  });
+
+  it('and overwriting an existing crown is refused too', async () => {
+    // Taking it off somebody who earned it is the same write as granting it.
+    await seedCrown();
+    expect(await write(as(PLAYER), { uid: PLAYER, name: 'Me' })).toBe('denied');
+    expect((await readAsAdmin('eggFirstFinder', 'state')).uid).toBe(OTHER);
+  });
+
+  it('an admin may READ it, and a player may not', async () => {
+    // The player's half arrives in the claim response, from the function, so
+    // nothing on a phone ever needs to read this. The admin panel does.
+    await seedCrown();
+    expect(await read(as('owner9', ADMIN_EMAIL))).toBe('allowed');
+    expect(await read(as(PLAYER)), 'a player can read the crown directly').toBe('denied');
+  });
+
+  it('AND THE CROWN IS NOT A WAY TO REACH THE COINS', async () => {
+    // The honest end of it: the document decides an amount, and the amount is
+    // paid by the Admin SDK. Holding or forging it buys nothing on the user
+    // document, which is where the money actually is.
+    await seedCrown();
+    // SEEDED WITH THE STAMP ALREADY SET, which the first version of this case
+    // was not — and deleting a field that is not there is an empty write, so
+    // it matched the plain profile edit and came back allowed. The case was
+    // passing judgement on nothing.
+    await seed('users', PLAYER, { coins: 500, eggFoundAt: new Date() });
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { coins: 25000000000 }))
+      .toBe('denied');
+    expect(await attempt(as(PLAYER), 'users', PLAYER, { eggFoundAt: deleteField() }))
+      .toBe('denied');
+  });
+});

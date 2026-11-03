@@ -56,6 +56,7 @@ import {
   parseDataUrl, verdictFor as photoVerdictFor,
 } from './lib/photoCheck.js';
 import { planRoll, isAdminEmail, asCallableError, cryptoUniform, JACKPOT_BASE } from './lib/slotsJackpotRoll.js';
+import { planEggClaim } from './lib/easterEggPrize.js';
 
 const SMTP_HOST = defineSecret('SMTP_HOST');
 const SMTP_USER = defineSecret('SMTP_USER');
@@ -387,15 +388,24 @@ export const rollSlotsJackpot = onCall(
 );
 
 /**
- * claimEasterEgg — the ten-billion-coin easter egg, paid once per account.
+ * claimEasterEgg — the easter egg, paid once per account, and once at full
+ * price to the whole family.
  *
  * ── WHY THE SERVER OWNS THIS ────────────────────────────────────────────────
  *
  * Eighteen taps across three screens inside a minute (see
- * src/utils/easterEgg.js) pay 10,000,000,000 coins. That is four hundred times
- * the grand jackpot and ten thousand times the daily gambling cap — not merely
- * the largest payout in the game but an order of magnitude past anything else
- * that can be won.
+ * src/utils/easterEgg.js) pay 25,000,000,000 coins to the FIRST person who
+ * finds them, and 25,000 to everybody after. That first figure is a thousand
+ * times the grand jackpot and twenty-five thousand times the daily gambling
+ * cap — not merely the largest payout in the game but three orders of
+ * magnitude past anything else that can be won.
+ *
+ * Which tier a claim lands in is decided by a document, `eggFirstFinder/state`,
+ * read and written INSIDE the transaction below. Two people finishing the
+ * sequence in the same second cannot both take the crown: Firestore aborts and
+ * retries the loser, which then reads the winner's document and is paid 25,000.
+ * planEggClaim() in lib/easterEggPrize.js holds the arithmetic and none of the
+ * Firestore, so every branch of it is tested without an emulator.
  *
  * The taps are not the security and were never going to be: they are in the
  * bundle, which is on every phone. What bounds it is ONCE PER ACCOUNT, and a
@@ -414,8 +424,15 @@ export const rollSlotsJackpot = onCall(
  * Read `eggFoundAt`, refuse if set, write the stamp and the coins together.
  * Two taps landing in the same second cannot both be paid: Firestore aborts
  * and retries the loser, which then reads the stamp the winner wrote.
+ *
+ * AN ADMIN IS EXEMPT FROM THAT ONE BOUND, deliberately, so the owner can test
+ * the egg by playing it rather than by resetting their own stamp between every
+ * run. It hands them nothing they did not have — the grant button on Settings
+ * writes any number to any balance — and it costs the crown nothing, because
+ * an admin never takes it. Checked with isAdminEmail() against the VERIFIED
+ * token, the same shape isAdminEmail() has in firestore.rules: an unverified
+ * email claim is one anybody can mint by registering an address.
  */
-const EGG_PRIZE = 10000000000;
 
 export const claimEasterEgg = onCall(
   { region: REGION },
@@ -432,38 +449,70 @@ export const claimEasterEgg = onCall(
 
     const db = getFirestore();
     const userRef = db.collection('users').doc(uid);
+    const crownRef = db.collection('eggFirstFinder').doc('state');
+    const admin = isAdminEmail(request.auth.token);
 
     return db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
-      if (!snap.exists) return { paid: false, reason: 'guest' };
-      const user = snap.data();
-      if (user.guest === true) return { paid: false, reason: 'guest' };
-      // ALREADY FOUND IS NOT AN ERROR. The taps keep working after the prize
-      // has been paid — somebody showing a friend how to do it runs the whole
-      // sequence again — and throwing here would file a crash report every
-      // time they did.
-      if (user.eggFoundAt) return { paid: false, reason: 'already' };
+      // EVERY READ BEFORE EVERY WRITE, which is a Firestore transaction's own
+      // rule and the reason the crown holder's live name is fetched up here
+      // rather than where it is used.
+      const [snap, crownSnap] = await Promise.all([tx.get(userRef), tx.get(crownRef)]);
+      const user = snap.exists ? snap.data() : null;
+      const first = crownSnap.exists ? crownSnap.data() : null;
+
+      let firstLiveName = '';
+      if (first?.uid) {
+        const holder = await tx.get(db.collection('users').doc(first.uid));
+        firstLiveName = holder.exists ? (holder.data().displayName || '') : '';
+      }
+
+      const plan = planEggClaim({ user, first, admin, firstLiveName });
+      if (!plan.paid) return plan;
 
       tx.update(userRef, {
-        coins: FieldValue.increment(EGG_PRIZE),
+        coins: FieldValue.increment(plan.amount),
         eggFoundAt: FieldValue.serverTimestamp(),
       });
+
+      // The crown, written in the same transaction that pays for it, so there
+      // is no instant where somebody has been paid the first-finder prize and
+      // the next claimant can still be paid it too.
+      if (plan.recordFirst) {
+        tx.set(crownRef, {
+          uid,
+          // Denormalised, and safe here where it would not be on a room chat
+          // message: this document is written by the Admin SDK alone and the
+          // rules refuse every client write, so nobody can post a crown under
+          // somebody else's name. It is the FALLBACK anyway — the live name is
+          // read above and preferred — kept so a deleted account still has a
+          // name on the banner it earned.
+          name: String(user.displayName || 'Someone').slice(0, 40),
+          at: FieldValue.serverTimestamp(),
+        });
+      }
+
       // The same line logCoins() on the phone would have written, so the Coin
       // Tracker sees the movement and the balance audit can account for it.
       // It has to be written HERE: the client-side logger caps a line at ten
       // million, and so does the coinLog create rule, both to stop a forged
-      // line wrecking the totals on the page they inform. This one is a
-      // thousand times that figure and the Admin SDK is not bound by either.
+      // line wrecking the totals on the page they inform. The first-finder
+      // prize is a thousand times that figure and the Admin SDK is bound by
+      // neither.
       tx.set(db.collection('coinLog').doc(), {
         uid,
         name: String(user.displayName || 'Someone').slice(0, 40),
         source: 'easterEgg',
-        amount: EGG_PRIZE,
+        amount: plan.amount,
         stake: 0,
-        detail: 'Found the easter egg',
+        // Three tiers read very differently in the Coin Tracker, and an admin
+        // claiming repeatedly must be obvious there rather than look like the
+        // egg paying out over and over.
+        detail: plan.youAreFirst ? 'Found the easter egg FIRST'
+          : admin ? 'Found the easter egg (admin re-run)'
+            : 'Found the easter egg',
         at: FieldValue.serverTimestamp(),
       });
-      return { paid: true, amount: EGG_PRIZE };
+      return plan;
     }).catch((err) => { throw asCallableError(err, HttpsError); });
   },
 );

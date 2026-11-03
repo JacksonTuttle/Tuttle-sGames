@@ -1,5 +1,5 @@
 /**
- * easterEgg.js — the ten-billion-coin easter egg, and the taps that find it.
+ * easterEgg.js — the easter egg, and the taps that find it.
  *
  * ── WHAT IT IS ──────────────────────────────────────────────────────────────
  *
@@ -10,14 +10,17 @@
  *   3. Shop     — the coin balance five times, Expand all, Inventory,
  *                 Collapse all
  *
- * Find it and the account is paid 10,000,000,000 coins, once. An admin can give
- * somebody the chance again from Settings.
+ * Find it FIRST and the account is paid 25,000,000,000 coins. Find it after
+ * somebody else already has and it is 25,000. Either way, once per account —
+ * except for an admin, who may run it as often as they like. An admin can also
+ * give somebody else the chance again from Settings.
  *
  * ── IT IS NOT A SECRET, IT IS A ONE-SHOT, AND THAT IS THE WHOLE SECURITY ────
  *
- * This is four hundred times the grand slots jackpot and ten thousand times
- * the daily gambling cap — not merely the largest payout in the game but an
- * order of magnitude past anything else that can be won. The sequence
+ * The first-finder prize is a thousand times the grand slots jackpot and
+ * twenty-five thousand times the daily gambling cap — not merely the largest
+ * payout in the game but three orders of magnitude past anything else that can
+ * be won. The sequence
  * itself protects nothing: it is in the bundle, which is in every phone, and
  * anybody willing to read it can find the taps in a minute. Nothing here
  * pretends otherwise.
@@ -29,8 +32,10 @@
  * protectedUserFields() in firestore.rules, so no client write can set it,
  * clear it, or reach around it.
  *
- * So a forger gets what an honest player gets: the ten billion, once. The only
- * thing the taps really buy is that finding it feels like finding something.
+ * So a forger gets what an honest player gets: whatever tier is live, once.
+ * And the tiers are what make the taps leaking out of the bundle survivable —
+ * the twenty-five billion is gone the moment one person has it, and what is
+ * left for everybody who reads the source afterwards is 25,000.
  *
  * THIS IS THE SAME CALL THE GRAND JACKPOT MADE, for the same reason, written
  * down in CLAUDE.md: "when a prize is too large for a bound, the browser must
@@ -50,10 +55,21 @@
  * account happens at most once ever.
  */
 
-/** What finding it pays. The Cloud Function carries its own copy — rules and
- *  functions cannot import from src — and easterEgg.test.js reads the number
- *  back out of functions/index.js and fails the build if the two drift. */
-export const EGG_PRIZE = 10000000000;
+/**
+ * What finding it pays, in the two tiers.
+ *
+ * EGG_PRIZE goes to the FIRST person to find it who is not an admin, once
+ * ever; EGG_LATE_PRIZE to everybody after them. Which one a claim lands in is
+ * the server's decision and not this file's — see planEggClaim() — so these
+ * are here for the copy on screen and for the drift test, never to work out
+ * what somebody is owed.
+ *
+ * The Cloud Function carries its own copies, because rules and functions
+ * cannot import from src, and easterEgg.test.js reads BOTH numbers back out
+ * of functions/lib/easterEggPrize.js and fails the build if they drift.
+ */
+export const EGG_PRIZE = 25000000000;
+export const EGG_LATE_PRIZE = 25000;
 
 /** How long the whole sequence may take, from the first tap to the last. */
 export const EGG_WINDOW_MS = 60000;
