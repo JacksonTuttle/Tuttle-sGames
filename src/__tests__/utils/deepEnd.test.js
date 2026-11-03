@@ -53,8 +53,28 @@ const {
   SELL_BACK_MAX_PRICE, canSellBack, sellBackPrice,
 } = await import('../../utils/economy/shop');
 const {
-  LOOT_TIERS, LOOT_MAX_PRICE, boxEligibleItems, lootItemPool, rollLuckyDrop,
+  LOOT_TIERS, LOOT_MAX_PRICE, ceilingOf, boxEligibleItems, lootItemPool,
+  rollLuckyDrop, rollLootBox,
 } = await import('../../utils/economy/lootBox');
+
+/**
+ * The same small seeded PRNG lootBox.test.js uses.
+ *
+ * Every lucky-drop case here needs it rather than a constant: rollLuckyDrop
+ * opens with a 1-in-200 gate and then reuses the next draw as the
+ * weighted-pick ticket, so a fixed value either never gets past the gate or
+ * gets past it and then always picks the first entry of the pool. That is how
+ * the first version of these cases came to be unfailable.
+ */
+const seeded = (seed) => {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
 const { MARKET_MAX_PRICE } = await import('../../utils/economy/marketplace');
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');
@@ -123,14 +143,36 @@ describe('the deep end exists and is actually deep', () => {
   });
 });
 
-describe('the first bound: no box ever pays one', () => {
-  it('EXCLUDES THEM FROM EVERY BOX, AT EVERY TIER', () => {
+describe('the first bound: ONE box pays them, and only one', () => {
+  /**
+   * ── THIS DESCRIBE USED TO READ "no box ever pays one" ─────────────────────
+   *
+   * It was a flat exclusion when the deep end shipped, because the only bound
+   * available was a single global ceiling and raising it for one box raised it
+   * for all of them — the lucky drop ignores the value roll, so a 2,000-coin
+   * Common box would have been able to hand over a billion-coin ring.
+   *
+   * "Make it so that people can get these from boxes." So the ceiling moved
+   * ONTO THE TIER (`ceilingOf`), and the Sovereign box names its own. Every
+   * other tier keeps LOOT_MAX_PRICE, which is exactly the dearest item they
+   * could already pay, so nothing about the six older boxes changed.
+   *
+   * The thing being guarded is the same and the cases below say it the other
+   * way round: the deep end comes from the Sovereign box and from nowhere
+   * else, the way the God set comes from the Eternal box and Dark Matter from
+   * the Legendary one.
+   */
+  const SOVEREIGN = LOOT_TIERS.find(t => t.id === 'loot_sovereign');
+  const OTHERS = LOOT_TIERS.filter(t => t !== SOVEREIGN);
+
+  it('EXCLUDES THEM FROM EVERY OTHER BOX, AT EVERY TIER', () => {
     /**
-     * The one that matters, and the sabotage is exact: delete
-     * `i.price <= LOOT_MAX_PRICE` from boxEligibleItems and this names every
+     * Sabotage: give any other tier a `ceiling` of 1500000000, or delete
+     * `i.price <= ceilingOf(tier)` from boxEligibleItems, and this names every
      * tier that could then hand over a billion-coin ring.
      */
-    for (const tier of LOOT_TIERS) {
+    expect(OTHERS.length, 'there is no box to exclude them from').toBe(6);
+    for (const tier of OTHERS) {
       const eligible = boxEligibleItems(tier).map(i => i.id);
       for (const item of DEEP) {
         expect(eligible, `${item.id} is eligible from ${tier.id}`)
@@ -139,21 +181,92 @@ describe('the first bound: no box ever pays one', () => {
     }
   });
 
-  it('AND THE LUCKY DROP CANNOT REACH THEM, which is the path that could', () => {
+  it('AND THE SOVEREIGN BOX PAYS NOTHING ELSE', () => {
+    /**
+     * The other direction, and it is not decoration: the box's floor is
+     * 5,000,000, which is above every non-deep-end item in the game, so
+     * everything it hands over should be one of the sixteen. If something
+     * cheap leaked in, a 25,000,000 box would be paying out 250-coin card
+     * backs.
+     *
+     * DRIVEN RATHER THAN READ OFF boxEligibleItems, which is what this asked
+     * first and was wrong: that function applies the tier's CEILING but not
+     * its FLOOR — the floor lives in lootItemPool and rollLuckyDrop
+     * separately — so it listed forty-one Eternal cosmetics the box can never
+     * actually pay. Opening the box exercises all three paths that choose an
+     * item (the ordinary roll, the lucky drop and reachUpItems) instead of
+     * re-implementing the filter and then agreeing with itself.
+     *
+     * The God set is the near miss worth naming: both pieces are 5,000,000,
+     * exactly this box's floor, and only the id exclusion in boxEligibleItems
+     * keeps them out. lootBox.test.js holds that one.
+     */
+    const deepIds = new Set(DEEP.map(i => i.id));
+    const cheapEight = DEEP.filter(i => i.price <= SOVEREIGN.max).map(i => i.id);
+    for (const [label, inv] of [['a fresh player', []], ['a collector', cheapEight]]) {
+      const rand = seeded(2026);
+      const kinds = new Set();
+      for (let i = 0; i < 20000; i++) {
+        const r = rollLootBox(SOVEREIGN, inv, rand);
+        kinds.add(r.kind);
+        for (const item of r.items || (r.item ? [r.item] : [])) {
+          expect(deepIds.has(item.id),
+            `${label}: a Sovereign box paid ${item.id} at ${item.price}`)
+            .toBe(true);
+        }
+      }
+      expect(kinds.has('item') || kinds.has('duplicate'),
+        `${label}: the box never paid anything, so this asked nothing`).toBe(true);
+    }
+  });
+
+  it('and the lucky drop reaches ALL of them, which the ordinary roll cannot', () => {
+    /**
+     * `max` is 70,000,000 and `ceiling` is 1,500,000,000, and the gap between
+     * them is the design: the ordinary roll builds the cheapest eight, and the
+     * lucky drop — one open in two hundred — is the only way the top eight
+     * ever arrive. Without that gap the top half would be unobtainable from a
+     * box at all, which is the thing that was asked for.
+     *
+     * Seeded, not a constant `rand`: rollLuckyDrop opens with a 1-in-200 gate,
+     * so a fixed value either fails it every time or passes it every time and
+     * then gets reused as the weighted-pick ticket. That mistake made the
+     * old version of this case unfailable — see the next one.
+     */
+    const rand = seeded(99);
+    const drawn = new Set();
+    for (let i = 0; i < 300000; i++) {
+      const item = rollLuckyDrop(SOVEREIGN, [], rand);
+      if (item) drawn.add(item.id);
+    }
+    expect(drawn.size, 'the Sovereign lucky drop barely drew anything')
+      .toBeGreaterThan(10);
+    const dearest = DEEP.reduce((a, b) => (a.price > b.price ? a : b));
+    expect([...drawn], `${dearest.id} at ${dearest.price.toLocaleString()} is `
+      + 'above the ordinary roll AND out of reach of the lucky drop, so it '
+      + 'cannot come out of a box at all')
+      .toContain(dearest.id);
+    // And everything it draws is still inside the tier's own ceiling.
+    for (const id of drawn) {
+      const item = DEEP.find(i => i.id === id);
+      expect(item, `${id} is not a deep-end item`).toBeTruthy();
+      expect(item.price).toBeLessThanOrEqual(ceilingOf(SOVEREIGN));
+    }
+  });
+
+  it('AND NO OTHER BOX\'S LUCKY DROP CAN, which is the path that could', () => {
     /**
      * The ordinary pool is bounded by the value roll, so it was never the
-     * danger: 1,500,000,000 is above every tier's `max`. The lucky drop has no
-     * value roll at all, and `weightedPick` walks a cumulative total — so an
-     * item with a tiny weight is reached by a `rand()` near the top of the
-     * range, not never.
+     * danger: 1,500,000,000 is above every other tier's `max`. The lucky drop
+     * has no value roll at all, and `weightedPick` walks a cumulative total —
+     * so an item with a tiny weight is reached by a `rand()` near the top of
+     * the range, not never.
      *
      * ── THE FIRST VERSION OF THIS CASE NEVER RAN THE CODE ─────────────────
      *
      * It passed a CONSTANT `rand`, and `rollLuckyDrop` opens with
      * `if (rand() >= LUCKY_DROP_CHANCE) return null` — one in two hundred. Of
-     * the fixed values it tried, only two got past that line at all; the
-     * comment claiming `() => 1 - 1e-12` "lands on the last entry of the pool"
-     * was describing a call that returned null before reaching the pool.
+     * the fixed values it tried, only two got past that line at all.
      *
      * The 4,000-step walk was worse, and worse in an interesting way: twenty
      * iterations passed the gate (i = 0..19) and the SAME tiny value was then
@@ -162,24 +275,9 @@ describe('the first bound: no box ever pays one', () => {
      * dear — the only end of the pool that matters was never visited. Deleting
      * the bound it names left it green while an Eternal box lucky-dropped the
      * deep end on 7% of its drops, up to 600,000,000 coins.
-     *
-     * A SEEDED stream fixes both: the gate is passed about one time in two
-     * hundred as it is meant to be, and the ticket that follows is an
-     * independent draw rather than the same number again. This is the shape
-     * lootBox.test.js has used all along; it just never asked about price.
      */
-    /** The same PRNG lootBox.test.js uses — small, seeded, reproducible. */
-    const seeded = (seed) => {
-      let s = seed >>> 0;
-      return () => {
-        s = (s + 0x6D2B79F5) | 0;
-        let t = Math.imul(s ^ (s >>> 15), 1 | s);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
-    };
     const deepIds = DEEP.map(i => i.id);
-    for (const tier of LOOT_TIERS) {
+    for (const tier of OTHERS) {
       const rand = seeded(1234 + tier.price);
       const drawn = [];
       for (let i = 0; i < 40000; i++) {
@@ -198,15 +296,15 @@ describe('the first bound: no box ever pays one', () => {
       for (const item of drawn) {
         expect(deepIds, `${tier.id} lucky-dropped ${item.id} at ${item.price}`)
           .not.toContain(item.id);
-        expect(item.price, `${tier.id} lucky-dropped ${item.id}, over the ceiling`)
-          .toBeLessThanOrEqual(LOOT_MAX_PRICE);
+        expect(item.price, `${tier.id} lucky-dropped ${item.id}, over its ceiling`)
+          .toBeLessThanOrEqual(ceilingOf(tier));
       }
     }
   });
 
-  it('nor an ordinary roll, at any value a tier can produce', () => {
+  it('nor an ordinary roll, at any value another tier can produce', () => {
     const deepIds = DEEP.map(i => i.id);
-    for (const tier of LOOT_TIERS) {
+    for (const tier of OTHERS) {
       for (const value of [tier.min, tier.max, 5000000, 1500000000]) {
         for (const item of lootItemPool(tier, value)) {
           expect(deepIds, `${item.id} from ${tier.id} at ${value}`)
@@ -216,49 +314,56 @@ describe('the first bound: no box ever pays one', () => {
     }
   });
 
-  it('and the ceiling is where the OLD top of the catalogue was', () => {
+  it('and the OTHER tiers\' ceiling is where the old top of the catalogue was', () => {
     /**
      * LOOT_MAX_PRICE is not a round number picked to be safe — it is exactly
-     * the dearest item a box could already pay, so no shipped roll changes.
-     * That is the claim worth pinning: a bound that quietly narrowed the
-     * boxes would make every tier worse and nothing would say so.
+     * the dearest item the six older boxes could already pay, so no shipped
+     * roll changed when the deep end arrived or when the Sovereign box did.
+     * A bound that quietly narrowed those boxes would make every tier worse
+     * and nothing would say so.
      */
     expect(LOOT_MAX_PRICE).toBe(3000000);
+    for (const tier of OTHERS) {
+      expect(ceilingOf(tier), `${tier.id} no longer uses the default ceiling`)
+        .toBe(LOOT_MAX_PRICE);
+    }
     const payable = SHOP_ITEMS.filter(i => i.price <= LOOT_MAX_PRICE);
     expect(Math.max(...payable.map(i => i.price)),
-      'the ceiling now sits above the dearest box-payable item, so it has '
-      + 'stopped being the top of the catalogue and is just a number')
+      'the default ceiling now sits above the dearest item the old boxes can '
+      + 'pay, so it has stopped being the top of that catalogue')
       .toBe(LOOT_MAX_PRICE);
-    // The Eternal box's ordinary reward is unchanged: its own ceiling is
-    // 3,000,000 and an item stands exactly on it.
+    // The Eternal box's ordinary reward is unchanged: an item stands exactly
+    // on its own ceiling.
     const eternal = LOOT_TIERS.find(t => t.id === 'loot_eternal');
     expect(boxEligibleItems(eternal).some(i => i.price === LOOT_MAX_PRICE),
       'the Eternal box lost the dearest item it used to be able to pay')
       .toBe(true);
   });
 
-  /**
-   * ── A CASE THAT WAS HERE AND IS DELIBERATELY GONE ───────────────────────
-   *
-   * "and a box still pays SOMETHING at every tier, which the filter could have
-   * broken" — it rolled every tier and asserted `out.item || out.items` was
-   * truthy, on the theory that a ceiling which emptied a pool would turn a
-   * paid open into `undefined` and take the money.
-   *
-   * It could not fail. `rollLootBox` ends with
-   * `const usable = pool.length ? pool : cheapestLootItems()`, and
-   * `cheapestLootItems()` does not apply LOOT_MAX_PRICE and is never empty —
-   * so the branch the case was about is unreachable, and setting
-   * LOOT_MAX_PRICE to 1 left it green while every pool in the game was empty.
-   *
-   * Deleted rather than repaired, for the reason the layout test aimed at a
-   * tournament boundary was deleted: a passing test that proves nothing is
-   * worse than no test, because it is counted. What it was reaching for is
-   * covered where it belongs — lootBox.test.js asserts the floors and that
-   * every tier has an item standing on its own, and "the ceiling is where the
-   * old top of the catalogue was" below checks that the Eternal box did not
-   * lose the dearest item it could already pay.
-   */
+  it('and the Sovereign box CANNOT BE WON, only bought', () => {
+    /**
+     * isValidFreeBoxOpen lists the tiers a free box may be spent on, and a
+     * tier missing from that list is a box nobody can open — `spent` counts
+     * zero and the write is refused. loot_sovereign is deliberately absent:
+     * a duplicate refunds up to 25,000,000, a hundred times the largest
+     * ceiling in that clause, and a box that can pay a 1,500,000,000 cosmetic
+     * should not arrive from a daily challenge.
+     *
+     * Both halves, because either one alone is a silent trap: if the client
+     * ever grants one, the player gets a box they cannot open.
+     */
+    const fn = rules.slice(rules.indexOf('function isValidFreeBoxOpen'));
+    const body = fn.slice(0, fn.indexOf('\n    }'));
+    expect(body, 'a free Sovereign box is now openable — it needs its own '
+      + 'ceiling in that clause, not just a mention').not.toContain('loot_sovereign');
+    const granters = ['src/utils/daily/challengeProgress.js',
+      'src/utils/economy/loginBoxStore.js'];
+    for (const f of granters) {
+      expect(fs.readFileSync(f, 'utf8'),
+        `${f} grants a free Sovereign box that no rule will let anybody open`)
+        .not.toContain('loot_sovereign');
+    }
+  });
 });
 
 describe('the second bound: they cannot be sold back', () => {

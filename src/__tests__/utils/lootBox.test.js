@@ -46,7 +46,7 @@ function seeded(seed = 1) {
 const byId = Object.fromEntries(LOOT_TIERS.map(t => [t.id, t]));
 
 describe('the tiers', () => {
-  it('are the six the shop advertises, at the prices it advertises', () => {
+  it('are the seven the shop advertises, at the prices it advertises', () => {
     expect(LOOT_TIERS.map(t => [t.id, t.price])).toEqual([
       // Uncommon was 5,000 with a 250 floor and paid a COMMON-labelled item
       // half the time. Its floor is now the bottom of its own label, 3,500,
@@ -54,6 +54,13 @@ describe('the tiers', () => {
       ['loot_common', 2000], ['loot_uncommon', 7000],
       ['loot_rare', 20000], ['loot_legendary', 50000],
       ['loot_mythic', 250000], ['loot_eternal', 1500000],
+      // The Sovereign box, sixteen times the Eternal one. Its price is ALSO a
+      // literal in firestore.rules — isValidLootBoxOpen names the six box
+      // prices rather than pricing the item, so a tier whose price is not in
+      // that list is a box that cannot be opened at all, and the failure is a
+      // PERMISSION_DENIED on a paid tap. The emulator case
+      // 'opening a Sovereign box' is the one that would catch it.
+      ['loot_sovereign', 25000000],
     ]);
   });
 
@@ -107,8 +114,9 @@ describe('the tiers', () => {
 
   it('have their own colour, so a Legendary never looks like a Common', () => {
     const tones = LOOT_TIERS.map(t => t.tone);
-    expect(tones).toEqual(['common', 'uncommon', 'rare', 'legendary', 'mythic', 'eternal']);
-    expect(new Set(tones).size).toBe(6);
+    expect(tones).toEqual(['common', 'uncommon', 'rare', 'legendary', 'mythic',
+      'eternal', 'sovereign']);
+    expect(new Set(tones).size).toBe(7);
   });
 
   it('style every tone, or a box renders as an unpainted rectangle', () => {
@@ -687,7 +695,41 @@ describe('Dark Matter', () => {
         }
       }
     }
-    expect(DARK_MATTER_VALUE).toBeGreaterThan(MAX_LOOT_REWARD / 2);
+    /**
+     * ── A LINE THAT WAS HERE AND IS GONE ──────────────────────────────────
+     *
+     * `expect(DARK_MATTER_VALUE).toBeGreaterThan(MAX_LOOT_REWARD / 2)` — the
+     * last trace of the days when Dark Matter's PRICE was its own second lock,
+     * at three times the most any box could roll.
+     *
+     * The comment above already recorded that the Eternal box had ended that
+     * and the id exclusion was the only lock left. The Sovereign box ends it
+     * again and more loudly: MAX_LOOT_REWARD is 70,000,000 now, so the line
+     * asserted 3,000,000 > 35,000,000 and simply failed. Keeping a repaired
+     * version of it — some smaller fraction — would be picking a number to
+     * make a dead idea pass.
+     *
+     * WHAT REPLACES IT is the harder question the new box actually raises.
+     */
+    // THE GOD SET SITS EXACTLY IN THE SOVEREIGN BOX'S RANGE. Both pieces are
+    // 5,000,000, which is precisely that box's floor — so for the first time
+    // the ordinary roll of a shipped tier could afford the rarest thing in the
+    // game, and the id exclusion in boxEligibleItems is all that stands in the
+    // way. The loop above covers it, but only as one id among many; this says
+    // the near miss out loud so that moving the floor is a decision somebody
+    // makes rather than one they stumble into.
+    const sovereign = LOOT_TIERS.find(t => t.id === 'loot_sovereign');
+    for (const id of [...GOD_IDS, ...DARK_MATTER_IDS]) {
+      const item = SHOP_ITEMS.find(i => i.id === id);
+      if (item.price < sovereign.min) continue;
+      expect(lootItemPool(sovereign, sovereign.max).map(i => i.id),
+        `${id} is priced inside the Sovereign box's range and is in its pool`)
+        .not.toContain(id);
+    }
+    expect(SHOP_ITEMS.find(i => i.id === GOD_IDS[0]).price,
+      'the God set has moved out of the Sovereign box\'s range, so the check '
+      + 'above now skips silently — point it at wherever it went')
+      .toBeGreaterThanOrEqual(sovereign.min);
   });
 
   it('is hard to get — well under one box in a hundred', () => {

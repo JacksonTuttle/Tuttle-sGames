@@ -148,6 +148,11 @@ const BOX_COLORS = {
   legendary: { body: '#b8860b', lid: '#8a5a06', ribbon: '#fde047', glow: '#facc15' },
   mythic:    { body: '#6d28d9', lid: '#4c1d95', ribbon: '#ddd6fe', glow: '#a78bfa' },
   eternal:   { body: '#1e3a8a', lid: '#0b1f4d', ribbon: '#fde047', glow: '#93c5fd' },
+  // Deep violet into platinum, matching the Sovereign chip. It has to differ
+  // from mythic (also violet) in more than one channel or the two boxes read
+  // as the same box — lootBoxPreview.test.jsx compares the whole colour set
+  // per tier and fails if any two tiers draw alike.
+  sovereign: { body: '#4c1d95', lid: '#2e1065', ribbon: '#e2e8f0', glow: '#c4b5fd' },
 };
 
 function LootBoxMesh({ tone, spin = 0.9 }) {

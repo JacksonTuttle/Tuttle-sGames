@@ -1146,3 +1146,37 @@ branch* — the golf-tournament payout, the plain profile edit, the marketplace
 collect and buy, and the animal-gear resell all still evaluate. That
 containment is what the two-map `priceTableFor` split at the top of the file
 was for.
+
+## free boxes
+
+> `isValidFreeBoxOpen`. Boxes won from a daily challenge or the login ladder.
+
+Same shape as a paid open except that a COUNTER is spent instead of coins:
+exactly one box leaves the stockpile, and coins may only go **up** — it is
+free, but it can still refund a duplicate.
+
+### the ceiling is per tier, and is that tier's price
+
+Per tier rather than one raised number: a blanket 3,000,000 to make room for
+Eternal would let a free **Uncommon** box pay three million, which throws away
+the bound it was widened from.
+
+Each figure is the tier's `price`, **not its `max`**. A free open moves coins
+only when the roll lands on something already owned, and `duplicateRefund` is
+`min(item.price, tier.price)` — the item itself arrives in `inventory`, not as
+coins. The first draft used `max` (1,200,000 and 3,000,000) on the reasoning
+that a box should pay what a box can pay, and that widened the faucet fivefold
+for behaviour the game does not have. `lootBox.test.js` reads these out of the
+catalogue and is what caught it.
+
+### a tier missing from the list is a box nobody can open
+
+`spent` counts zero and the write is refused. That is what adding the Mythic
+and Eternal ladders would have done without touching this clause.
+
+It is also how **`loot_sovereign` is kept paid-only**, and that is deliberate
+rather than an oversight. A Sovereign duplicate refunds up to 25,000,000,
+which is a hundred times the largest ceiling in this clause; and a box that
+pays a 1,500,000,000 cosmetic should not arrive from a daily challenge. If one
+is ever given away, this clause needs its own entry and its own ceiling, and
+the client needs a path that grants it — today neither exists, in both halves.

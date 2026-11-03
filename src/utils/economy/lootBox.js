@@ -177,6 +177,23 @@ export const LUCKY_DROP_CHANCE = 1 / 200;
  * which is the thing that actually went wrong.
  */
 export const LOOT_MAX_PRICE = 3000000;
+
+/**
+ * The dearest item THIS tier may pay, lucky drop included.
+ *
+ * It started as the single number above, and a single number stopped working
+ * the moment a box was supposed to reach the deep end: raising it to
+ * 1,500,000,000 for the Sovereign box would have handed the same reach to the
+ * 2,000-coin Common one, through the lucky drop, which ignores the value roll
+ * on purpose.
+ *
+ * So the ceiling moved onto the tier. Every shipped tier keeps LOOT_MAX_PRICE,
+ * which is exactly the dearest item they could already pay, and the Sovereign
+ * box names its own. The default is the SAFE one, so a tier added later
+ * without thinking about this gets the old behaviour rather than the top of
+ * the catalogue.
+ */
+export const ceilingOf = (tier) => tier?.ceiling ?? LOOT_MAX_PRICE;
 export const LUCKY_OVERREACH_POWER = 1;
 export const DARK_MATTER_TIER_ID = 'loot_legendary';
 export { DARK_MATTER_IDS, DARK_MATTER_VALUE, GOD_IDS, GOD_VALUE };
@@ -260,7 +277,72 @@ export const LOOT_TIERS = [
   {
     id: 'loot_eternal', name: 'Eternal Loot Box', tone: 'eternal', icon: '⚡',
     price: 1500000, min: 750000, max: 3000000, skew: 2.75,
-    desc: 'The dearest box there is — and the only place the God Ring and God Banner come from.',
+    desc: 'The only place the God Ring and God Banner come from.',
+  },
+  /**
+   * ── THE SOVEREIGN BOX ────────────────────────────────────────────────────
+   *
+   * The only box that reaches the deep end, and the only reason the deep end
+   * is reachable from a box at all. Its pool is exactly the sixteen Sovereign
+   * cosmetics: `min` is 5,000,000, which is above everything else in the game,
+   * so the rest of the catalogue is priced out from underneath.
+   *
+   * WHY IT IS NOT THE OTHER BOXES WITH A BIGGER NUMBER. The lucky drop ignores
+   * the value roll — that is its whole appeal and it is why a Common box can
+   * turn up a Millionaire — so one raised ceiling would have let a 2,000-coin
+   * box hand over a billion-coin ring. Same answer the God set and Dark Matter
+   * already use: the rare thing comes from ONE box.
+   *
+   * ── max IS 70,000,000 AND ceiling IS 1,500,000,000, AND THAT GAP IS THE
+   *    WHOLE DESIGN ─────────────────────────────────────────────────────────
+   *
+   * `max` is as far as the ORDINARY roll goes — the cheapest eight of the
+   * sixteen. `ceiling` is as far as the LUCKY DROP goes, which is all of them.
+   * So the box builds the lower half and very occasionally hands over the top
+   * half: about one open in 280 pays something from 120,000,000 up, and
+   * frame_infinity at 1,500,000,000 is about one in 40,000.
+   *
+   * Three shapes were measured over 40,000 seeded opens before this one:
+   *
+   *   max 1,500,000,000, skew 84   →  92% of opens paid the SAME 5,000,000
+   *                                   banner. A power curve on a span 300x
+   *                                   its own floor puts everything on the
+   *                                   floor, whatever the exponent.
+   *   max 120,000,000, skew 5.6    →  87% fresh, but a collector holding the
+   *                                   cheap eight got a 120,000,000 item on
+   *                                   99.6% of opens through reachUpItems —
+   *                                   a reliable 6x, which makes the shop
+   *                                   prices on those items meaningless.
+   *   max 70,000,000, skew 2.5     →  this one. The value roll averages 94% of
+   *                                   the price, in family with
+   *                                   every other tier, and a collector who
+   *                                   owns the cheap eight falls through to
+   *                                   duplicate refunds at ~65% while still
+   *                                   buying 1-in-200 tickets on the top half.
+   *
+   * The second one is the trap worth naming: reachUpItems is capped at
+   * `tier.max`, so `max` is not only how far a roll reaches, it is the size of
+   * the gift a completist gets on EVERY open once the cheap end is owned.
+   *
+   * `min` 5,000,000 is banner_obsidian, so an item stands exactly on the floor
+   * — a floor with nothing at it puts most of the rolls in a dead zone, which
+   * is a mistake this file has shipped before. It is a quarter of the price
+   * rather than the half the cheap boxes run at, which keeps it a real gamble.
+   *
+   * IT CANNOT BE WON. There is no free-box path to it — isValidFreeBoxOpen
+   * lists tiers explicitly and this one is not among them — and no challenge
+   * or login rung grants one.
+   *
+   * NOTHING IT PAYS IS SELLABLE. Every item here is above SELL_BACK_MAX_PRICE,
+   * so a Sovereign open can never be turned back into coins. That is what
+   * makes a box this expensive safe to add while the rules still cannot afford
+   * to price the item a box grants.
+   */
+  {
+    id: 'loot_sovereign', name: 'Sovereign Loot Box', tone: 'sovereign', icon: '💎',
+    price: 25000000, min: 5000000, max: 70000000, skew: 2.5,
+    ceiling: 1500000000,
+    desc: 'The deep end, and the only box that reaches it. Nothing under 5,000,000 — and on a rare day it hands over something worth 1,500,000,000.',
   },
 ];
 
@@ -350,7 +432,7 @@ export function boxEligibleItems(tier) {
   const list = SHOP_ITEMS.filter(i => i.type !== 'tag'
     && !DARK_MATTER_IDS.includes(i.id)
     && !GOD_IDS.includes(i.id)
-    && i.price <= LOOT_MAX_PRICE
+    && i.price <= ceilingOf(tier)
     && rankOf(itemRarity(i)?.id) >= floor);
   eligibleByTone.set(tone, list);
   return list;

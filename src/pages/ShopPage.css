@@ -684,6 +684,24 @@
   border-color: rgba(167,139,250,0.75);
   box-shadow: 0 0 16px rgba(139,92,246,0.3), inset 0 0 20px rgba(76,29,149,0.28);
 }
+/* The Sovereign BOX needs the same five pieces every other tier has, and the
+   five are not interchangeable: the shelf preview (.lb-prev), the big
+   tappable box (.lb-box), the reward panel (.lb-reward), the chip and the
+   card. A tone missing one of them renders as an unpainted rectangle and
+   nothing warns — lootBox.test.js walks every tone asking for all five,
+   which is the only reason that is not a thing this ships with. */
+.lb-prev.lb-sovereign {
+  background: linear-gradient(160deg, #4c1d95, #c4b5fd 55%, #2e1065);
+}
+.lb-box.lb-sovereign {
+  background: linear-gradient(145deg, #4c1d95, #2e1065 60%, #6d28d9);
+  border-color: rgba(196,181,253,0.85);
+  box-shadow: 0 0 26px rgba(139,92,246,0.45), inset 0 0 30px rgba(46,16,101,0.6);
+}
+.lb-reward.lb-sovereign {
+  border-color: rgba(196,181,253,0.7);
+  background: rgba(76,29,149,0.2);
+}
 
 /* The two new BOXES need the same five pieces every other tier has: the
    shelf preview, the big tappable box, and the reward panel. A tone missing

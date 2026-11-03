@@ -5635,8 +5635,8 @@ describe('the second sweep', () => {
     });
 
     it('still lets every real box buy an item', async () => {
-      // The other side, at all six prices — a bound that refused an honest
-      // open would take the shop's dearest boxes offline silently.
+      // The other side, at every price — a bound that refused an honest open
+      // would take the shop's dearest boxes offline silently.
       //
       // THE PRICES COME FROM THE CATALOGUE, NOT FROM THIS FILE. This listed
       // them by hand, and when the Uncommon box moved from 5,000 to 7,000 the
@@ -5646,9 +5646,19 @@ describe('the second sweep', () => {
       // of lootBox.js the way the ceilings are read out of the rules.
       const catalogue = fs.readFileSync('src/utils/economy/lootBox.js', 'utf8');
       const prices = [...catalogue.matchAll(/^\s+price: (\d+), min:/gm)].map(m => Number(m[1]));
-      expect(prices.length, 'could not read the box prices out of lootBox.js').toBe(6);
+      // A FLOOR, not the number. Pinning it at six is what made this fail when
+      // the Sovereign box was added — a true failure, because the rule needed
+      // its price too, but it reported as "could not read the box prices"
+      // rather than as the box being unopenable. The count only has to be
+      // high enough that a regex which quietly stopped matching is caught.
+      expect(prices.length, 'could not read the box prices out of lootBox.js')
+        .toBeGreaterThanOrEqual(6);
       for (const price of prices) {
-        await seed('users', PLAYER, { coins: 5000000, inventory: [], lootOpens: 0 });
+        // Enough to afford the dearest box. This was a flat 5,000,000, which
+        // is under the Sovereign box's 25,000,000 price, so the open would
+        // have been refused for having no money and reported as the rule
+        // refusing an honest open.
+        await seed('users', PLAYER, { coins: price * 2, inventory: [], lootOpens: 0 });
         expect(await attempt(as(PLAYER), 'users', PLAYER, {
           coins: increment(-price), lootOpens: increment(1),
           lootLastOpenAt: serverTimestamp(), inventory: arrayUnion('frame_seraphim'),
@@ -7133,6 +7143,33 @@ describe('buying an item from the shop', () => {
     }), 'a purchase swapped one owned item for another').toBe('denied');
   });
 
+  it('REFUSES A PURCHASE THAT CANNOT BE AFFORDED', async () => {
+    /**
+     * The arithmetic is exact (`after.coins == before.coins - price`) and had
+     * no floor under it, so a balance of nothing bought the 1,500,000,000 ring
+     * and sat at -1,500,000,000. It minted nothing — the deep end cannot be
+     * sold back — but a negative balance is a number every screen in the app
+     * formats and none of them expects.
+     *
+     * Sabotage: delete `after.get('coins', 0) >= 0` and both halves of this
+     * flip to 'allowed'.
+     */
+    await seed('users', PLAYER, { coins: 1000, inventory: [], equipped: {} });
+    expect(await put(as(PLAYER), {
+      coins: 1000 - 1500000000, inventory: arrayUnion('frame_infinity'),
+    }), 'a 1,500,000,000 ring was bought with 1,000 coins').toBe('denied');
+    // And the boundary, from both sides: exactly affordable is fine, one coin
+    // short is not.
+    await seed('users', PLAYER, { coins: 5000000, inventory: [], equipped: {} });
+    expect(await put(as(PLAYER), {
+      coins: 0, inventory: arrayUnion('banner_obsidian'),
+    }), 'spending your whole balance is refused').toBe('allowed');
+    await seed('users', PLAYER, { coins: 4999998, inventory: [], equipped: {} });
+    expect(await put(as(PLAYER), {
+      coins: -2, inventory: arrayUnion('banner_obsidian'),
+    }), 'a purchase two coins short went through').toBe('denied');
+  });
+
   it('and the smuggled item cannot be laundered through a sell-back either', async () => {
     /**
      * The second half of the faucet, kept as its own case because the two
@@ -7151,6 +7188,97 @@ describe('buying an item from the shop', () => {
       coins: 0, inventory: ['frame_infinity'], equipped: {} });
     expect(await put(as(PLAYER), { coins: 750000000, inventory: [] }))
       .toBe('denied');
+  });
+});
+
+/**
+ * ── THE SOVEREIGN BOX ───────────────────────────────────────────────────────
+ *
+ * "Make it so that people can get these from boxes."
+ *
+ * isValidLootBoxOpen does not price the item a box grants — it cannot afford
+ * to — so it names the BOX PRICES instead, as literals. A tier whose price is
+ * not in that list is a box that cannot be opened at all, and the failure is a
+ * PERMISSION_DENIED on a paid tap with nothing on screen to explain it. That
+ * is the whole reason these cases exist: the client half of this change is
+ * forty lines of catalogue and the rules half is one number.
+ */
+describe('opening a Sovereign box', () => {
+  const put = async (db, data) => {
+    try { await updateDoc(doc(db, 'users', PLAYER), data); return 'allowed'; }
+    catch { return 'denied'; }
+  };
+  const SOVEREIGN = 25000000;
+
+  it('TAKES THE BOX PRICE AND HANDS OVER AN ITEM', async () => {
+    // Sabotage: drop `paid == 25000000` from isValidLootBoxOpen and this is
+    // the only thing in the repo that notices.
+    await seed('users', PLAYER, {
+      coins: 100000000, inventory: [], lootOpens: 0, equipped: {} });
+    expect(await put(as(PLAYER), {
+      coins: 100000000 - SOVEREIGN,
+      inventory: arrayUnion('banner_obsidian'),
+      lootOpens: 1,
+      lootLastOpenAt: serverTimestamp(),
+    }), 'a Sovereign box cannot be opened at all').toBe('allowed');
+  });
+
+  it('AND REFUSES AN OPEN THAT DID NOT PAY THE BOX PRICE', async () => {
+    // The box prices are the only thing standing between an open and a free
+    // item, so a near miss has to be refused as flatly as nothing at all.
+    for (const paid of [SOVEREIGN - 2, SOVEREIGN + 2, 1500000 + 2, 0]) {
+      await seed('users', PLAYER, {
+        coins: 100000000, inventory: [], lootOpens: 0, equipped: {} });
+      expect(await put(as(PLAYER), {
+        coins: 100000000 - paid,
+        inventory: arrayUnion('banner_obsidian'),
+        lootOpens: 1,
+        lootLastOpenAt: serverTimestamp(),
+      }), `an open was accepted for ${paid}`).toBe('denied');
+    }
+  });
+
+  it('AND A DUPLICATE REFUND STILL CANNOT LEAVE YOU UP ON THE DEAL', async () => {
+    /**
+     * The bound that had to move with the new price. A duplicate pays back
+     * min(item, box), so a Sovereign open that grants nothing nets as much as
+     * -25,000,000 — which the old lower bound of -1,500,000 refused outright.
+     *
+     * Widening it caps a LOSS, never a gain: `dCoins <= 0` is the half that
+     * matters and has not moved. This checks both.
+     */
+    await seed('users', PLAYER, {
+      coins: 100000000, inventory: [], lootOpens: 0, equipped: {} });
+    expect(await put(as(PLAYER), {
+      coins: 100000000 - SOVEREIGN + 20000000,  // paid 25M, refunded 20M
+      lootOpens: 1, lootLastOpenAt: serverTimestamp(),
+    }), 'a Sovereign duplicate refund is refused').toBe('allowed');
+    // One coin of profit is not a refund.
+    await seed('users', PLAYER, {
+      coins: 100000000, inventory: [], lootOpens: 0, equipped: {} });
+    expect(await put(as(PLAYER), {
+      coins: 100000002, lootOpens: 1, lootLastOpenAt: serverTimestamp(),
+    }), 'an open paid out more than it cost').toBe('denied');
+  });
+
+  it('and it is not a box anybody can be GIVEN', async () => {
+    /**
+     * isValidFreeBoxOpen lists the tiers a free box may be spent on, and
+     * loot_sovereign is deliberately not among them: a duplicate refunds up to
+     * 25,000,000, a hundred times the largest ceiling in that clause.
+     *
+     * So even with a stocked counter the open is refused. The client half —
+     * that nothing grants one — is held in deepEnd.test.js; this is the half
+     * that holds if a client ever tries.
+     */
+    await seed('users', PLAYER, {
+      coins: 1000, inventory: [], lootOpens: 0, equipped: {},
+      freeBoxes: { loot_sovereign: 1 } });
+    expect(await put(as(PLAYER), {
+      'freeBoxes.loot_sovereign': 0,
+      inventory: arrayUnion('banner_obsidian'),
+      lootOpens: 1, lootLastOpenAt: serverTimestamp(),
+    }), 'a free Sovereign box was opened').toBe('denied');
   });
 });
 

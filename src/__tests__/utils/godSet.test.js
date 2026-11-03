@@ -30,7 +30,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const {
-  LOOT_TIERS, GOD_CHANCE, GOD_TIER_ID, GOD_IDS, GOD_VALUE, LOOT_MAX_PRICE,
+  LOOT_TIERS, GOD_CHANCE, GOD_TIER_ID, GOD_IDS, GOD_VALUE, ceilingOf,
   DARK_MATTER_IDS,
   rollsGod, rollLootBox, lootItemPool, rollLuckyDrop, tierById,
 } = await import('../../utils/economy/lootBox');
@@ -101,38 +101,70 @@ describe('the set', () => {
     expect(upThere).toEqual(GOD_IDS);
   });
 
-  it('IS WORTH MORE THAN ANYTHING A BOX CAN PAY — which is now the claim', () => {
+  it('IS WORTH MORE THAN ANYTHING ITS OWN BOX CAN PAY', () => {
     /**
-     * ── THIS CASE USED TO SAY "worth more than anything else in the game" ──
+     * ── THIS CLAIM HAS NOW NARROWED TWICE, AND BOTH TIMES FOR THE SAME
+     *    REASON: PRICE WAS NEVER WHAT PUT THIS PAIR ON TOP ──────────────────
      *
-     * It was true for as long as the dearest thing anywhere was 3,000,000. The
-     * Sovereign deep end runs to 1,500,000,000, so it is now false, and the
-     * interesting question is which half of it was ever the point.
+     * It began as "worth more than anything else in the game", which was true
+     * while the dearest thing anywhere was 3,000,000 and false the moment the
+     * Sovereign deep end ran to 1,500,000,000.
      *
-     * Price was never what puts this pair on top, and the case two above says
-     * so already: what makes it the rarest thing in the game is that NOTHING
-     * SHARES ITS RUNG and it cannot be bought at any price. A 1.5-billion
-     * banner is dearer and not rarer — anybody with the coins can have one,
-     * and the coins are a grind rather than a 1-in-10 draw.
+     * It was rewritten to "more than anything a BOX can pay" — and then the
+     * Sovereign box shipped, which pays up to 70,000,000 on an ordinary roll
+     * and reaches 1,500,000,000 on a lucky drop. Worth noticing HOW that one
+     * got through: it measured against LOOT_MAX_PRICE, the DEFAULT ceiling,
+     * at a point when ceilings had moved onto the tiers. It kept passing and
+     * had quietly stopped meaning what its name said, which is the more
+     * dangerous of the two failure modes.
      *
-     * What it IS still worth asserting, because it is the thing the set has to
-     * stay on the right side of, is the boundary with the boxes. The pair is
-     * dearer than any item a loot box may hand over, so an Eternal box's
-     * ordinary reward can never approach what its jackpot pays — the day a
-     * box's ordinary item outvalues its own jackpot, the jackpot is garnish.
+     * So it is scoped to the box the set actually comes out of, which is what
+     * the claim was always reaching for: AN ETERNAL BOX'S JACKPOT MUST BE
+     * WORTH MORE THAN ITS ORDINARY REWARD. The day a box's consolation prize
+     * outvalues its jackpot, the jackpot is garnish.
      *
-     * Sabotage: raise LOOT_MAX_PRICE above 5,000,000 and this fails. Lower a
-     * God price under it and this fails. Neither is caught anywhere else.
+     * What keeps the pair on top of the LADDER is the next case plus "sits at
+     * the top of the ladder, on its own": nothing shares its rung, and it
+     * cannot be bought at any price. Neither of those is about money.
+     *
+     * Sabotage: raise the Eternal box's ceiling above 5,000,000 and this
+     * fails. Drop a God price under it and this fails.
      */
+    const eternal = tierById('loot_eternal');
     const payable = SHOP_ITEMS
-      .filter(i => !GOD_IDS.includes(i.id) && i.price <= LOOT_MAX_PRICE)
+      .filter(i => !GOD_IDS.includes(i.id) && i.price <= ceilingOf(eternal))
       .map(i => i.price);
-    expect(payable.length, 'no box-payable items to compare against')
+    expect(payable.length, 'no Eternal-payable items to compare against')
       .toBeGreaterThan(50);
     for (const item of GOD_ITEMS) {
       expect(item.price, `${item.id}`).toBeGreaterThan(Math.max(...payable));
     }
     expect(GOD_VALUE).toBe(10000000);
+  });
+
+  it('AND ITS OWN BOX IS THE ONLY ONE THAT CAN AFFORD IT, by price alone', () => {
+    /**
+     * The hazard the Sovereign box introduced, said plainly. Both God pieces
+     * are 5,000,000 — which is EXACTLY the Sovereign box's floor, so for the
+     * first time a shipped tier's ordinary roll could afford the rarest thing
+     * in the game. Only the explicit id exclusion in boxEligibleItems keeps
+     * them out of it.
+     *
+     * That exclusion is tested in lootBox.test.js and in "never appears in an
+     * ordinary item pool" below. This is the part neither of those says: the
+     * price coincidence exists, so the exclusion is now load-bearing rather
+     * than belt-and-braces, and anyone moving the Sovereign floor or the God
+     * price needs to know that before they do it.
+     */
+    const sovereign = tierById('loot_sovereign');
+    for (const item of GOD_ITEMS) {
+      expect(item.price, `${item.id} is no longer inside the Sovereign box's `
+        + 'range — if it moved above the ceiling or below the floor, the id '
+        + 'exclusion stopped being the only thing keeping it out and this '
+        + 'case should be re-aimed rather than deleted')
+        .toBeGreaterThanOrEqual(sovereign.min);
+      expect(item.price).toBeLessThanOrEqual(ceilingOf(sovereign));
+    }
   });
 
   it('and the deep end outprices it ON PURPOSE, without joining it', () => {
