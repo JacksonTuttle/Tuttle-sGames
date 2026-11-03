@@ -111,15 +111,44 @@ describe('what it shows', () => {
     expect(nearly, 'a near miss is painted the same as a win').not.toBe(won);
   });
 
-  it('shows a deleted account by its uid rather than dropping the row', async () => {
-    // The row is still a true statement about somebody who tried. It is also
-    // what a name that failed to load looks like, and losing those silently
-    // would make the panel quietly incomplete.
+  it('LABELS a nameless row rather than printing a bare uid', async () => {
+    /**
+     * The row is still a true statement about somebody who tried, so it is
+     * shown and not dropped. But eight characters of hex on their own read as
+     * a glitch rather than as a person — which is one of the things "the load
+     * hunters wasn't loading my tester user" could have meant, and the panel
+     * gave no way to tell.
+     *
+     * Sabotage: print `r.uid.slice(0, 8)` on its own again and this fails.
+     */
     h.result = rows({ uid: 'deadbeef99', name: '', best: 1, tries: 7, at: 0 });
     render(<EggAttemptLog />);
     await press(/load hunters/i);
-    await waitFor(() => expect(screen.getByText('deadbeef')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/deadbeef/)).toBeTruthy());
+    expect(document.body.textContent, 'a nameless row is not labelled as one')
+      .toMatch(/no name/i);
     expect(screen.getByText(/7 runs/)).toBeTruthy();
+  });
+
+  it('SAYS HOW MANY CAME BACK, so "it did not load" is answerable', async () => {
+    /**
+     * Rows and nothing else cannot tell "the read came back empty" apart from
+     * "the read came back with two and neither was who you were looking for".
+     * A number can, and the bug report that prompted this could not be
+     * answered without one.
+     */
+    render(<EggAttemptLog />);
+    await load();
+    expect(document.body.textContent).toMatch(/2 players have got at least one step in/i);
+  });
+
+  it('and says guests are never logged, which is the likeliest absence', async () => {
+    // A tester signed in as a guest is refused by both the client and the
+    // rules, by design. Without this line that is indistinguishable from a
+    // broken panel.
+    render(<EggAttemptLog />);
+    await load();
+    expect(document.body.textContent).toMatch(/guests are never logged/i);
   });
 
   it('says plainly that nothing here was refereed', async () => {

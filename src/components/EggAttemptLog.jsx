@@ -140,9 +140,22 @@ export default function EggAttemptLog() {
         </span>
       )}
 
-      {result && result.rows.length === 0 && (
+      {result && (
+        /**
+         * THE COUNT, SAID OUT LOUD, and it is here because of a bug report
+         * this panel could not answer: "the load hunters wasn't loading my
+         * tester user". Rows and nothing else cannot tell "the read came back
+         * empty" apart from "the read came back with two and neither was who
+         * you were looking for". A number can.
+         */
         <span className="settings-toggle-hint">
-          Nobody has got a step in yet.
+          {result.total === 0
+            ? 'Nobody has got a step in yet.'
+            : `${result.total} ${result.total === 1 ? 'player has' : 'players have'} `
+              + 'got at least one step in.'}
+          {' '}Guests are never logged — a thrown-away account is a row nobody
+          can put a name to — so a tester signed in as a guest will not appear
+          here however far they get.
         </span>
       )}
 
@@ -158,7 +171,10 @@ export default function EggAttemptLog() {
             flex: 1, minWidth: 90, fontSize: '0.85rem', fontWeight: 600,
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
           }}>
-            {r.name || r.uid.slice(0, 8)}
+            {/* A bare eight-character uid reads as a glitch rather than as a
+                person, which is half of what "it wasn't loading my tester
+                user" could have meant. Say which it is. */}
+            {r.name || <em style={{ opacity: 0.7 }}>no name · {r.uid.slice(0, 8)}</em>}
           </span>
           <span style={{
             fontSize: '0.8rem', fontWeight: 700,
