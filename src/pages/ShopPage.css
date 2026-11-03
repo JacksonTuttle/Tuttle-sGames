@@ -42,7 +42,23 @@
 }
 .shop-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .shop-header h1 { font-size: 1.35rem; margin: 0; }
-.shop-coins { background: rgba(250,204,21,0.12); border: 1px solid rgba(250,204,21,0.4); color: #fde047; padding: 5px 12px; border-radius: 20px; font-size: 0.9rem; }
+/*
+ * The balance pill, which is a <button> because of the easter egg's step
+ * three — see the note in ShopPage.jsx. Everything up to `border-radius` is
+ * what it has always looked like; the rest is undoing the chrome a <button>
+ * brings so it is pixel-identical to the <div> it replaced, which phone-diff
+ * checks — and did not the first time round. A `display: inline-flex` with
+ * `gap: 4px` added that gap ON TOP of the whitespace already sitting between
+ * the coin and the number and moved the pill's left edge five pixels, which
+ * phone-diff reported as 273 changed pixels in rows 24-54. Nothing about the
+ * layout needed changing at all: a button and a div are both blockified as
+ * flex items of .shop-header.
+ *
+ * `cursor: pointer` is the Safari heuristic that makes a tap on this become a
+ * click at all. It is redundant beside a native <button> and kept anyway, so
+ * that the day somebody turns this back into a div it still works.
+ */
+.shop-coins { background: rgba(250,204,21,0.12); border: 1px solid rgba(250,204,21,0.4); color: #fde047; padding: 5px 12px; border-radius: 20px; font-size: 0.9rem; font-family: inherit; font-weight: inherit; line-height: inherit; text-align: inherit; margin: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
 
 .shop-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
 .shop-tabs button { flex: 1; padding: 9px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.6); font-weight: 700; cursor: pointer; }

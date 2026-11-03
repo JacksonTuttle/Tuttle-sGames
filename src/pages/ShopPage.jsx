@@ -319,14 +319,40 @@ export default function ShopPage() {
     <div className="shop-page">
       <div className="shop-header">
         <h1>Shop</h1>
-        {/* Step three of the easter egg starts here — five taps on the
-            balance. Left as the same <div> with the same classes rather than
-            promoted to a <button>: the pill is on the screen this family
-            looks at most, and a hidden tap target must not cost it a pixel.
-            See src/utils/easterEgg.js. */}
-        <div className="shop-coins" onClick={() => noteEggStep('shop:coins')}>
+        {/*
+          * Step three of the easter egg starts here — five taps on the
+          * balance.
+          *
+          * A REAL <button>, AND IT USED TO BE A <div>. "I am unable to
+          * complete the last step." Every other tap in the eighteen is a
+          * native button — the roulette dealer voice, the four Friends
+          * sub-tabs, Inventory, Expand/Collapse all — and this was the single
+          * exception, sitting at tap one of step three, which is exactly
+          * where it stalled.
+          *
+          * iOS Safari does not turn a tap on a plain, non-interactive element
+          * into a click event unless it looks clickable, and React delegates
+          * its listeners to the root container, so a click that is never
+          * dispatched never reaches the handler. The pill was dead to touch
+          * on an iPhone while working perfectly in jsdom (which dispatches
+          * straight at the node) and in headless Chromium (no such
+          * heuristic). Nothing this repo can run was able to see it.
+          *
+          * The old comment here argued for the div on the grounds that "a
+          * hidden tap target must not cost it a pixel". That is still true
+          * and is now the stylesheet's job: .shop-coins resets the button
+          * chrome, and phone-diff proves the shop is pixel-identical.
+          * `cursor: pointer` is in there too, belt and braces — it satisfies
+          * the same Safari heuristic on its own and costs nothing on a device
+          * with no cursor.
+          */}
+        <button
+          type="button"
+          className="shop-coins"
+          onClick={() => noteEggStep('shop:coins')}
+        >
           <Coin /> <strong>{coins.toLocaleString()}</strong>
-        </div>
+        </button>
       </div>
       <EasterEggPrize />
 
