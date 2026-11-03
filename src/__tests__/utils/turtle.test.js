@@ -809,20 +809,32 @@ describe('prestige', () => {
     });
   });
 
-  it('GOES TO FIVE HUNDRED, and tops out where the ceilings were priced for', () => {
-    // The top multiplier is the number every turtle ceiling in firestore.rules
-    // is derived from, so it is pinned here rather than left to whatever the
-    // generator happens to produce: 3.5 is what the rules were re-priced for.
-    expect(t.MAX_PRESTIGE).toBe(500);
-    expect(t.PRESTIGE_MULT[t.MAX_PRESTIGE]).toBeCloseTo(15, 10);
-    // The seam, pinned to its size: 0.027 is what 450 rungs need to cover
-    // 2.902 -> 15, and a bigger one would mean the top overshoots what the
-    // rules were re-priced for.
+  it('GOES TO TEN THOUSAND, and tops out where the ceilings were priced for', () => {
+    /**
+     * The top multiplier is the number every turtle ceiling in firestore.rules
+     * is derived from, so it is pinned here rather than left to whatever the
+     * generator happens to produce. 262 is what the rules are priced for.
+     *
+     * THE LADDER WENT 500 -> 10,000 ON REQUEST, keeping each rung's value
+     * rather than spreading the old 15x thinner — which was the choice, made
+     * knowing what it costs: 262/15 is 17.5x on every ceiling below, and the
+     * dearest of them is what a FORGED grand rescue could mint. See the note
+     * on ladderTo() and docs/firestore-rules-notes.md.
+     */
+    expect(t.MAX_PRESTIGE).toBe(10000);
+    expect(t.PRESTIGE_MULT[t.MAX_PRESTIGE]).toBeCloseTo(262, 10);
+    // The seam, pinned to its size and its place. There is exactly ONE level
+    // whose rung is bigger than the one before it, and it is 51.
     expect(t.PRESTIGE_MULT[51] - t.PRESTIGE_MULT[50]).toBeCloseTo(0.027, 10);
-    // The climb through the middle, so "500 levels" is not 450 of them doing
-    // nothing: a rung is worth 0.027 rather than the 0.001 it was.
+    // The climb through the middle, unchanged from the 500-rung ladder for
+    // every level that existed on it — extending the top must not re-price
+    // anybody's current level.
     expect(t.PRESTIGE_MULT[100]).toBeCloseTo(4.252, 10);
     expect(t.PRESTIGE_MULT[300]).toBeCloseTo(9.652, 10);
+    expect(t.PRESTIGE_MULT[500]).toBeCloseTo(15, 10);
+    // And the new half, so "10,000 levels" is not 9,500 of them doing nothing.
+    expect(t.PRESTIGE_MULT[1000]).toBeCloseTo(28, 10);
+    expect(t.PRESTIGE_MULT[5000]).toBeCloseTo(132, 10);
     // Three decimals all the way down, or the table renders 3.2010000000000005.
     for (const m of t.PRESTIGE_MULT) {
       expect(Math.abs(m * 1000 - Math.round(m * 1000)), `${m} is not a clean thousandth`)
@@ -1206,23 +1218,30 @@ describe('finding new roads', () => {
     // dearest ordinary one; if any of these four numbers moved to hold it, the
     // increase would be paid by every account in the game on the FAST clocks.
     //
-    // They have moved TWICE, and never for that reason - both times the
+    // They have moved FOUR TIMES, and never for that reason - every time the
     // prestige ladder grew with the levels already climbed left where they
     // were, so the top multiplier rose and every derived ceiling with it:
     // 2.63x to 2.902x at 50 levels (10.3%), then 2.902x to 3.5x at 500
-    // (20.6%), then 3.5x to 15x when the top was raised on purpose (4.29x -
-    // by far the biggest of the three, and the only one asked for as a
-    // feature rather than arrived at as a side effect). The literals are
-    // restated rather than derived on purpose -
-    // deriving them here would make this test agree with any change
-    // automatically, and agreeing automatically is precisely what it exists
-    // not to do. Anybody moving these should be able to say which ladder
-    // change paid for it.
-    expect(t.MAX_QUEST_HAUL).toBe(1125000);
-    expect(t.MAX_ESCAPE).toBe(6750000);
-    expect(t.MAX_STEAL).toBe(1125000);
-    expect(t.MAX_COLLECT).toBe(450000);
-    expect(t.MAX_GRAND_ESCAPE).toBe(13500000);
+    // (20.6%), then 3.5x to 15x when the top was raised on purpose (4.29x),
+    // and now 15x to 262x when the ladder went to 10,000 rungs (17.5x - far
+    // the biggest of the four).
+    //
+    // THE LAST ONE WAS ASKED FOR WITH THE PRICE NAMED FIRST. The choice was
+    // between 10,000 levels sharing the old 15x and 10,000 levels each worth
+    // what a rung is worth now; the second was chosen knowing that it is
+    // these five numbers it is paid out of. The dearest of them is what a
+    // FORGED grand rescue could mint, and it is now 235,800,000 against a
+    // casino capped at 1,000,000 a day.
+    //
+    // The literals are restated rather than derived on purpose - deriving
+    // them here would make this test agree with any change automatically, and
+    // agreeing automatically is precisely what it exists not to do. Anybody
+    // moving these should be able to say which ladder change paid for it.
+    expect(t.MAX_QUEST_HAUL).toBe(19650000);
+    expect(t.MAX_ESCAPE).toBe(117900000);
+    expect(t.MAX_STEAL).toBe(19650000);
+    expect(t.MAX_COLLECT).toBe(7860000);
+    expect(t.MAX_GRAND_ESCAPE).toBe(235800000);
   });
 
   it('THE QUEST-END LIFETIME CEILING HOLDS A GRAND RESCUE', () => {

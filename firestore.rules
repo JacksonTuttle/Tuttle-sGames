@@ -1012,8 +1012,8 @@ service cloud.firestore {
       let elapsedMs = request.time.toMillis() - prev.toMillis();
       return request.time == after.get('ttAt', timestamp.date(1970, 1, 1))
         && dCoins > 0
-        && dCoins <= 450000
-        && dCoins * 3600000 <= elapsedMs * 18750;
+        && dCoins <= 7860000
+        && dCoins * 3600000 <= elapsedMs * 327500;
     }
 
     // A QUEST HAUL. Not time-scaled like the trickle - a haul is a lump sum
@@ -1026,7 +1026,7 @@ service cloud.firestore {
       return request.time == after.get('ttQuestAt', timestamp.date(1970, 1, 1))
         && request.time > prev + duration.value(4800, 's')
         && dCoins > 0
-        && dCoins <= 1125000;
+        && dCoins <= 19650000;
     }
 
     // BUYING A RANK. Coins may only go DOWN, so this one needs no cooldown at
@@ -1053,7 +1053,7 @@ service cloud.firestore {
       return request.time == after.get('ttEscapeAt', timestamp.date(1970, 1, 1))
         && request.time > prev + duration.value(21600, 's')
         && dCoins > 0
-        && dCoins <= 6750000;
+        && dCoins <= 117900000;
     }
 
     /**
@@ -1072,7 +1072,7 @@ service cloud.firestore {
       return request.time == after.get('ttGrandAt', timestamp.date(1970, 1, 1))
         && request.time > prev + duration.value(88127, 's')
         && dCoins > 0
-        && dCoins <= 13500000;
+        && dCoins <= 235800000;
     }
 
     /**
@@ -1130,8 +1130,8 @@ service cloud.firestore {
       let dCoins = after.get('coins', 100) - before.get('coins', 100);
       let prev = before.get('ttBattleAt', timestamp.date(1970, 1, 1));
       return request.time == after.get('ttBattleAt', timestamp.date(1970, 1, 1))
-        && ((dCoins < 0 && dCoins >= -1125000)
-            || (dCoins > 0 && dCoins <= 1125000
+        && ((dCoins < 0 && dCoins >= -19650000)
+            || (dCoins > 0 && dCoins <= 19650000
                 && request.time > prev + duration.value(4800, 's')));
     }
 
@@ -2762,7 +2762,7 @@ service cloud.firestore {
         && request.resource.data.get('attackerWon', 'x') is bool
         && request.resource.data.get('amount', -1) is int
         && request.resource.data.get('amount', -1) >= 0
-        && request.resource.data.get('amount', -1) <= 1125000
+        && request.resource.data.get('amount', -1) <= 19650000
         // ONE SHARED LIST - see turtleRoads(). This clause used to carry four
         // road ids of its own and silently refused every robbery on the other
         // three, which minted the stolen coins.
@@ -2954,7 +2954,7 @@ service cloud.firestore {
         // 1305900 and 2611800 - both since raised with the prestige ladder,
         // which is exactly why they are not written out here twice.
         // turtle.test.js pins this to the constant.
-        && isLifetimeStep(13500000)
+        && isLifetimeStep(235800000)
         && isChestStep()
         && request.resource.data.get('quest', 'x') == null
         && q != null
@@ -2969,7 +2969,7 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['collectedAt', 'lifetime'])
         && request.resource.data.get('collectedAt', timestamp.date(1970, 1, 1)) == request.time
-        && isLifetimeStep(450000);
+        && isLifetimeStep(7860000);
     }
 
     // One rank, on one track, one step at a time, never past ten. Paying for
@@ -3181,7 +3181,7 @@ service cloud.firestore {
         && request.resource.data.get('shell', 0) == 1
         && request.resource.data.get('satchel', 0) == 1
         && next == resource.data.get('prestige', 0) + 1
-        && next <= 500;
+        && next <= 10000;
     }
 
     /**

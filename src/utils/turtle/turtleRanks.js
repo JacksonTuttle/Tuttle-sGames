@@ -205,7 +205,7 @@ export const upgradeCost = (rank) => (rank >= MAX_RANK ? null : UPGRADE_COST[ran
  * and that is 4.29x more that a forged claim can mint. See PRESTIGE_MULT for
  * the arithmetic and what it buys.
  */
-export const MAX_PRESTIGE = 500;
+export const MAX_PRESTIGE = 10000;
 
 /**
  * LEVELS 0-50, EXACTLY AS THEY HAVE ALWAYS BEEN. Index 0 is a turtle who has
@@ -274,7 +274,26 @@ const CLIMBED = [
  * before it, which the invariant test reads as a ladder that speeds up when
  * the intent was no such thing.
  *
- * ── THE TOP IS 15x, AND IT COST ONE INVARIANT ───────────────────────────────
+ * ── THE TOP IS 262x NOW, AND THE LADDER IS 10,000 RUNGS ────────────────────
+ *
+ * "Increase the turtle to the max level of 10000."
+ *
+ * There were two ways to do that and they are not the same feature. The
+ * ladder could keep its 15x top and spread it over twenty times as many
+ * rungs — ten thousand levels to climb, every ceiling below untouched — or
+ * every new rung could be worth what a rung is worth now, which lands the top
+ * at 262x and multiplies every turtle ceiling in firestore.rules by 17.5.
+ *
+ * THE SECOND WAS CHOSEN, WITH THE PRICE NAMED FIRST. What it buys is a turtle
+ * that earns seventeen times what a maxed one earned yesterday. What it costs
+ * is in the section below, and it is the largest number in the game by a very
+ * long way.
+ *
+ * Levels already climbed are untouched: 100 still pays 4.252 and 500 still
+ * pays exactly 15. Extending the top must never re-price somebody's current
+ * level, which is also why the generator appends rather than rebuilds.
+ *
+ * ── THE 15x SEAM, AND THE INVARIANT IT COST ────────────────────────────────
  *
  * Asked for directly: "can we make it so that the multi max will be 15x when
  * someone hits level 500?" It could not be done the way the ladder was built,
@@ -304,10 +323,11 @@ const CLIMBED = [
  * ── AND WHAT IT COSTS, WHICH IS NOT PAID HERE ───────────────────────────────
  *
  * Every turtle ceiling in firestore.rules is derived from
- * PRESTIGE_MULT[MAX_PRESTIGE], so all of them are 15/3.5 = 4.29x what they
- * were: a collection 105,000 -> 450,000, a quest haul and a battle 262,500 ->
- * 1,125,000, an escape 1,575,000 -> 6,750,000, a grand rescue 3,150,000 ->
- * 13,500,000. Those are not what a turtle earns, they are what a FORGED claim
+ * PRESTIGE_MULT[MAX_PRESTIGE], so all of them are 262/15 = 17.5x what they
+ * were at 500 rungs, which were themselves 4.29x what they were before that:
+ * a collection 450,000 -> 7,860,000, a quest haul and a battle 1,125,000 ->
+ * 19,650,000, an escape 6,750,000 -> 117,900,000, a grand rescue 13,500,000
+ * -> 235,800,000. Those are not what a turtle earns, they are what a FORGED claim
  * could mint before the server refuses it, and they are now the largest
  * numbers in the game by a distance — for comparison, the whole casino is
  * capped at 1,000,000 a day. That is the price of 15x, it was named before it
@@ -327,9 +347,11 @@ const CLIMBED = [
 function ladderTo(climbed, top) {
   const thousandths = climbed.map(m => Math.round(m * 1000));
   for (let level = climbed.length; level <= top; level++) {
-    // 398 rungs of 0.027 then 52 of 0.026 is exactly 12.098, which lands the
-    // top on 15.000 rather than near it. The bigger steps come first so that
-    // everything after the seam still shrinks.
+    // 398 rungs of 0.027 then the rest at 0.026. The first 450 of those land
+    // level 500 on exactly 15.000, which is what it has always paid and must
+    // keep paying; the 9,500 after it continue at 0.026 and land 10,000 on
+    // exactly 262.000. The bigger steps come first so that everything after
+    // the seam still shrinks.
     thousandths.push(thousandths[thousandths.length - 1] + (level <= 448 ? 27 : 26));
   }
   return thousandths.map(v => v / 1000);

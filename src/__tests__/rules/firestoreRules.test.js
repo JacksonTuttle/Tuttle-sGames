@@ -2279,11 +2279,15 @@ describe('the turtle', () => {
       // rather than derived: when the prestige ladder next moves the ceiling,
       // this goes from denied to allowed and says so, which is the point.
       // turtle.test.js is where the constant and the rule are tied together.
+      //
+      // IT HAS DONE ITS JOB ONCE: 13,500,001 went green the day the ladder
+      // went to 10,000 rungs, which is how this number came to be 235,800,001
+      // instead. That is the whole reason it is typed out.
       await seed('turtles', PLAYER, hatched({
         lifetime: 0, quest: { tier: 'leviathan', captured: true, tried: true },
       }));
       expect(await upd(as(PLAYER), PLAYER, {
-        quest: null, collectedAt: serverTimestamp(), lifetime: increment(13500001),
+        quest: null, collectedAt: serverTimestamp(), lifetime: increment(235800001),
         voyages: increment(1), charms: null,
       })).toBe('denied');
     });
