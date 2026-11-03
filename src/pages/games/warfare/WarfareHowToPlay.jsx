@@ -6,7 +6,11 @@
  * are already confused — and this app has already shipped a rules card
  * advertising a paytable that had been cut months earlier.
  */
+import { useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  eggWantsStepTwo, eggStepTwoTaps, subscribeEggStep,
+} from '../../../utils/easterEgg';
 import {
   BUILDINGS, BUILD_MENU, GRID, MAX_LEVEL, LOOT_SHARE, SHIELD_MS, CAMP_MAX,
   HQ_LIMITS, HQ_TYPE, unlocksAt, DEFENCE_IDS, maxLevelOf, TIER_NAMES,
@@ -17,6 +21,70 @@ import {
 } from '../../../utils/warfare/raid';
 import { AI_DAILY_CAP } from '../../../utils/warfare/aiBases';
 import '../golf/css/Golf.css';
+
+/**
+ * EggStepTwo — the second step of the easter egg, hidden in the Turtle Warfare
+ * rules.
+ *
+ * ── WHAT WAS ASKED FOR ──────────────────────────────────────────────────────
+ *
+ * "Can we put the step 2 combo in here... Only show this after someone has
+ * completed step one. Tell them the combo after the word fight."
+ *
+ * So it sits in the middle of a page about defences, where nobody who has not
+ * started the egg will ever see it, and it says in plain words how to finish
+ * step two.
+ *
+ * ── WHY THIS IS A GOOD HIDING PLACE AND NOT A RANDOM ONE ────────────────────
+ *
+ * The toast after step one says "tell your friends about it", which points at
+ * the Friends screen and nothing more. That is the whole puzzle, and it is a
+ * hard one — four tabs in an order nobody can guess. This is the way through
+ * it: a page somebody curious enough to be reading rules pages will find, and
+ * which costs them nothing to reach.
+ *
+ * IT COSTS NOTHING TO READ IT, and that is only true because the one-minute
+ * window is gone. With the clock, a hint that took a detour through another
+ * game's rules panel would kill the run it was helping — the hint and the
+ * deadline could not both exist, which is part of why the deadline went.
+ *
+ * ── THE COMBO IS DERIVED, NOT TYPED ─────────────────────────────────────────
+ *
+ * eggStepTwoTaps() reads the words off EGG_SEQUENCE. A hint that said "Add,
+ * Stats, Requests, Friends, Add" while the sequence wanted something else
+ * would be worse than no hint at all: the player follows it, the run dies on
+ * the first wrong tap, and the thing that lied to them is the thing that was
+ * meant to help.
+ */
+function EggStepTwo() {
+  /**
+   * useSyncExternalStore, which is the React API for exactly this shape: a
+   * value that lives in module state outside React and changes without a
+   * render.
+   *
+   * The two obvious alternatives are both worse. Reading eggWantsStepTwo()
+   * during render is an impure read React is allowed to tear on. Setting it
+   * from a useEffect trips react-hooks/set-state-in-effect, which is the lint
+   * gate's biggest remaining backlog in this repo and not a thing to add to.
+   *
+   * subscribeEggStep is the right subscription even though it can barely fire
+   * here — step one ends on Roulette and step two on Friends, so neither lands
+   * while this panel is open on the Turtle Warfare screen. Opening it fresh is
+   * how anybody sees this. The subscription costs nothing and means the panel
+   * cannot go stale if that ever stops being true.
+   */
+  const show = useSyncExternalStore(subscribeEggStep, eggWantsStepTwo, () => false);
+  if (!show) return null;
+
+  return (
+    <p className="golf-howto-egg">
+      <strong>🥚 You started something on the roulette table.</strong>{' '}
+      It carries on over in <strong>Friends</strong>, and the order is{' '}
+      <strong>{eggStepTwoTaps().join(', ')}</strong>. Take as long as you like
+      — nothing here is on a clock. Then go and think about what you would buy.
+    </p>
+  );
+}
 
 export function WarfareRules() {
   const hours = Math.round(SHIELD_MS / 3600000);
@@ -120,6 +188,7 @@ export function WarfareRules() {
         anything walking, so a base built entirely out of one of them loses to
         half the roster without a fight.
       </p>
+      <EggStepTwo />
       <table className="golf-card-table">
         <thead>
           <tr><th>Defence</th><th>Hits</th><th>Range</th><th>Unlocks</th></tr>

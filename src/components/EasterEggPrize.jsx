@@ -72,7 +72,7 @@ export default function EasterEggPrize() {
         setState(out?.paid ? 'paid' : (out?.reason || 'failed'));
       } catch (e) {
         if (!live) return;
-        // WORTH A LINE IN THE LOG. Somebody did eighteen taps in a minute and
+        // WORTH A LINE IN THE LOG. Somebody did the eighteen taps and
         // the server did not answer; the prize is still claimable (nothing was
         // written) but they have no way to know that, and this is the only
         // trace there would be.
@@ -118,13 +118,13 @@ export default function EasterEggPrize() {
             )}
             <p className="egg-sub">
               {answer?.youAreFirst
-                ? 'Eighteen taps, three screens, under a minute, and nobody had '
-                  + 'done it before you. Nobody ever will again.'
+                ? 'Eighteen taps, three screens, and nobody had done it before '
+                  + 'you. Nobody ever will again.'
                 : beatenBy
                   ? 'The big one goes to whoever gets there first, and it has '
                     + 'gone. This is what is left of it — still yours, once.'
-                  : 'Eighteen taps, three screens, under a minute. It pays once '
-                    + '— and that is the last one of these you will find.'}
+                  : 'Eighteen taps, three screens. It pays once — and that is '
+                    + 'the last one of these you will find.'}
             </p>
           </>
         )}
@@ -153,7 +153,7 @@ export default function EasterEggPrize() {
         {state === 'failed' && (
           <p className="egg-sub">
             Found it — but the coins couldn&rsquo;t be fetched just now. Nothing
-            was used up; try the sequence again in a minute.
+            was used up; try the sequence again.
           </p>
         )}
 

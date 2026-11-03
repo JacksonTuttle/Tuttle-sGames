@@ -420,6 +420,25 @@
   margin: 0 0 6px;
 }
 
+/*
+ * THE EASTER EGG'S STEP-TWO HINT, which only renders for somebody who has
+ * already done step one (see EggStepTwo in WarfareHowToPlay.jsx).
+ *
+ * Boxed and gold so it reads as a thing that does not belong on a page about
+ * Bolt Towers. That is the whole effect being aimed at: somebody who has
+ * started the egg should know on sight that they have found what they were
+ * sent here for, and nobody else ever sees it at all.
+ */
+.golf-howto-egg {
+  margin: 10px 0 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(240, 207, 140, 0.45);
+  background: rgba(240, 207, 140, 0.08);
+  /* Overrides `.golf-howto p`, which is the white body colour. */
+  color: #f0cf8c;
+}
+
 .golf-howto ul { padding-left: 18px; margin: 0 0 8px; }
 .golf-howto li { margin-bottom: 5px; }
 

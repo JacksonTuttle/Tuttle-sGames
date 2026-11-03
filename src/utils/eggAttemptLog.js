@@ -33,8 +33,7 @@
  * the first of them would fire on somebody turning the roulette dealer voice
  * off — so the log would fill with people who were not hunting anything.
  *
- * A step is five deliberate taps inside a minute, which nobody does by
- * accident. So: at most three writes a run (step one, step two, the finish),
+ * A step is five deliberate taps in a row, which nobody does by accident. So: at most three writes a run (step one, step two, the finish),
  * and none at all from a player who never goes near it.
  *
  * ── NOTHING MAY EVER BE PAID ON THIS ────────────────────────────────────────
@@ -54,9 +53,9 @@
  *
  * ── AND IT MUST NOT BE ABLE TO BREAK THE RUN IT IS RECORDING ────────────────
  *
- * Every path here swallows its own failure. The player is mid-sequence on a
- * one-minute clock; an offline phone, a refused write or a missing collection
- * must cost them a log entry and not the egg. Nothing here is awaited by
+ * Every path here swallows its own failure. The player is mid-sequence; an
+ * offline phone, a refused write or a missing collection must cost them a log
+ * entry and not the egg. Nothing here is awaited by
  * anything the player can see.
  */
 import { doc, getDoc, setDoc, increment, serverTimestamp } from 'firebase/firestore';

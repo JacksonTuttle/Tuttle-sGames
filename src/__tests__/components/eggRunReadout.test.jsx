@@ -17,7 +17,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, act } from '@testing-library/react';
 import EggRunReadout from '../../components/EggRunReadout';
 import {
-  noteEggStep, eggProgress, __resetEggProgress, EGG_SEQUENCE, EGG_WINDOW_MS,
+  noteEggStep, eggProgress, __resetEggProgress, EGG_SEQUENCE,
 } from '../../utils/easterEgg';
 
 const body = () => document.body.textContent;
@@ -41,8 +41,8 @@ describe('what it says', () => {
   it('COUNTS A RUN IN PROGRESS AND NAMES THE NEXT TAP', async () => {
     /**
      * The whole job. Five taps of the dealer voice, walk to Settings, and the
-     * panel says 5/18 and "Friends — the Add tab". That one sentence is what
-     * two rounds of guessing were substituting for.
+     * panel says 5/18 and "Friends — Add". That one sentence is what two
+     * rounds of guessing were substituting for.
      *
      * Sabotage: read a snapshot once on mount instead of on the interval and
      * this still passes — so the case below taps AFTER the render.
@@ -52,7 +52,7 @@ describe('what it says', () => {
     await act(async () => { for (let i = 0; i < 5; i++) noteEggStep('sound'); });
     await settle();
     expect(body()).toContain(`5 / ${EGG_SEQUENCE.length}`);
-    expect(body()).toMatch(/Friends — the Add tab/);
+    expect(body()).toMatch(/Friends — Add/);
   });
 
   it('counts the Friends half too, so the readout covers all three screens', async () => {
@@ -68,16 +68,23 @@ describe('what it says', () => {
     expect(body(), 'it does not point at the shop next').toMatch(/Shop — the coin balance/);
   });
 
-  it('SAYS SO WHEN THE MINUTE RAN OUT rather than quietly showing a live run', async () => {
-    // The state that looks like a bug and is not: the taps were right and the
-    // clock beat them. Showing 5/18 with time left would send somebody
-    // hunting for a fault in the taps.
+  it('NEVER SHOWS A COUNTDOWN, because there is no longer a clock to count', async () => {
+    /**
+     * This case used to be "SAYS SO WHEN THE MINUTE RAN OUT". The window is
+     * gone on request, so the state it described cannot happen — and the
+     * danger now is the opposite one: a stale "0s left" or "out of time"
+     * sitting on an admin panel whose entire job is telling the truth about a
+     * run. A run waits as long as the tab is open.
+     *
+     * Sabotage: put the countdown back and this fails.
+     */
     render(<EggRunReadout />);
-    const t0 = Date.now();
-    for (let i = 0; i < 5; i++) noteEggStep('sound', t0 + i);
-    await act(async () => { vi.advanceTimersByTime(EGG_WINDOW_MS + 2000); });
+    for (let i = 0; i < 5; i++) noteEggStep('sound');
+    await act(async () => { vi.advanceTimersByTime(5 * 60000); });
     await settle();
-    expect(body()).toMatch(/out of time/i);
+    expect(body(), 'a dead clock is still on screen').not.toMatch(/out of time|left in the minute|\d+s/);
+    expect(body(), 'five minutes of waiting cost the run')
+      .toContain(`5 / ${EGG_SEQUENCE.length}`);
   });
 
   it('TELLS THEM WHAT A STUCK ZERO MEANS, which is the likeliest answer of all', async () => {

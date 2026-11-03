@@ -3,10 +3,10 @@
  * tapping.
  *
  * THE LOAD-BEARING LINE IS `pointer-events: none`. This appears in the middle
- * of a sequence on a one-minute clock, pinned over the top of the screen the
- * player is working on — Roulette's header, or the Friends sub-tabs. A toast
- * that swallowed one tap would break the run it had just congratulated, and
- * there would be nothing on screen to explain it.
+ * of the sequence, pinned over the top of the screen the player is working on
+ * — Roulette's header, or the Friends sub-tabs. A toast that swallowed one tap
+ * would break the run it had just congratulated, and there would be nothing on
+ * screen to explain it.
  *
  * Pinned to the TOP rather than the bottom for the same reason: the bottom of
  * both screens is the navigation bar, and the Shop/Friends/Games row is how

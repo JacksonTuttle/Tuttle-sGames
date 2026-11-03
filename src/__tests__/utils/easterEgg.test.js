@@ -25,7 +25,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import {
-  EGG_PRIZE, EGG_LATE_PRIZE, EGG_WINDOW_MS, EGG_SEQUENCE, EGG_STEP_ENDS, advance,
+  EGG_PRIZE, EGG_LATE_PRIZE, EGG_SEQUENCE, EGG_STEP_ENDS, advance,
   noteEggStep, subscribeEgg, subscribeEggStep, eggProgress, __resetEggProgress,
 } from '../../utils/easterEgg';
 
@@ -33,8 +33,8 @@ const rules = fs.readFileSync('firestore.rules', 'utf8');
 const fns = fs.readFileSync('functions/index.js', 'utf8');
 
 /** Walk the whole sequence through the module singleton. */
-const runAll = (now = 0, step = 1000) =>
-  EGG_SEQUENCE.map((t, i) => noteEggStep(t, now + i * step));
+/** The whole sequence, in order. No timestamps — there is no clock. */
+const runAll = () => EGG_SEQUENCE.map((t) => noteEggStep(t));
 
 beforeEach(() => { __resetEggProgress(); });
 
@@ -62,8 +62,7 @@ describe('the sequence itself', () => {
       'the Shop no longer renders the prize').toContain('<EasterEggPrize />');
   });
 
-  it('is a minute long, and pays twenty-five billion once and 25,000 after', () => {
-    expect(EGG_WINDOW_MS).toBe(60000);
+  it('pays twenty-five billion once and 25,000 after', () => {
     expect(EGG_PRIZE).toBe(25000000000);
     expect(EGG_LATE_PRIZE).toBe(25000);
   });
@@ -219,9 +218,9 @@ describe('getting it wrong', () => {
   it('STARTS OVER ON A WRONG TAP', () => {
     // Sabotage: make a mismatch a no-op and the "sequence" is eighteen taps in
     // any order with anything in between, which is not a sequence.
-    noteEggStep('sound', 0);
-    noteEggStep('sound', 1);
-    noteEggStep('friends:stats', 2);   // not what comes next
+    noteEggStep('sound');
+    noteEggStep('sound');
+    noteEggStep('friends:stats');   // not what comes next
     expect(eggProgress().at).toBe(0);
   });
 
@@ -235,51 +234,79 @@ describe('getting it wrong', () => {
      * Sabotage: drop the restart branch and `at` reads 0 here, and the next
      * four taps of the sound button get them to four rather than five.
      */
-    for (let i = 0; i < 6; i++) noteEggStep('sound', i * 100);
+    for (let i = 0; i < 6; i++) noteEggStep('sound');
     expect(eggProgress().at, 'a sixth tap killed the run instead of restarting it').toBe(1);
   });
 
   it('a wrong tap mid-step costs the whole run, not just the step', () => {
-    for (let i = 0; i < 5; i++) noteEggStep('sound', i * 100);
-    noteEggStep('friends:add', 600);
+    for (let i = 0; i < 5; i++) noteEggStep('sound');
+    noteEggStep('friends:add');
     expect(eggProgress().at).toBe(6);
-    noteEggStep('shop:coins', 700);       // wrong — step two is not finished
+    noteEggStep('shop:coins');       // wrong — step two is not finished
     expect(eggProgress().at).toBe(0);
   });
 });
 
-describe('the one-minute window', () => {
-  it('REFUSES A RUN THAT TOOK TOO LONG', () => {
-    // Sabotage: drop the expiry and the sequence can be done over an
-    // afternoon, which is not what was asked for.
-    const results = EGG_SEQUENCE.map((t, i) =>
-      noteEggStep(t, i === EGG_SEQUENCE.length - 1 ? EGG_WINDOW_MS + 1 : i));
-    expect(results.some(Boolean), 'a run over the window still paid out').toBe(false);
+/**
+ * ── THERE IS NO WINDOW ANY MORE ─────────────────────────────────────────────
+ *
+ * This describe used to be "the one-minute window" and held three cases about
+ * running out of time. The clock is gone on request, so what replaces them is
+ * the opposite assertion: a run must survive ANY amount of waiting.
+ *
+ * It was never the security — the payout is bounded by the Cloud Function's
+ * once-ever check and by the crown. What it actually did was punish somebody
+ * moving at a normal speed across three screens, which is now worse than
+ * pointless: the step-two hint lives in another game's rules panel, and a
+ * clock would kill the run on the way to reading it.
+ */
+describe('a run that is taking its time', () => {
+  it('NEVER EXPIRES, however long it sits between taps', () => {
+    /**
+     * Sabotage: put any expiry back into advance() and this fails. A day
+     * between taps, which is well past any window anybody would pick.
+     */
+    const DAY = 24 * 3600 * 1000;
+    const start = Date.now();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let i = 0;
+    const results = EGG_SEQUENCE.map((t) => {
+      // The clock really does move between taps — eighteen days of it — which
+      // is the thing no window could survive.
+      vi.setSystemTime(start + (i += 1) * DAY);
+      return noteEggStep(t);
+    });
+    vi.useRealTimers();
+    expect(results.at(-1), 'a run spread over eighteen days was refused').toBe(true);
+    expect(results.slice(0, -1).some(Boolean)).toBe(false);
   });
 
-  it('measures from the FIRST tap, not the last', () => {
-    // A run that is 59 seconds old is still live on its last tap; one that is
-    // 61 seconds old is not. The clock cannot be reset by tapping.
-    expect(runAll(0, 3000).at(-1), 'a 51-second run was refused').toBe(true);
-    __resetEggProgress();
-    expect(runAll(0, 4000).at(-1), 'a 68-second run was allowed').toBe(false);
-  });
-
-  it('and an expired run restarts rather than jamming', () => {
-    noteEggStep('sound', 0);
-    noteEggStep('sound', EGG_WINDOW_MS + 5000);
-    expect(eggProgress().at, 'the stale run was not cleared').toBe(1);
-    expect(eggProgress().startedAt).toBe(EGG_WINDOW_MS + 5000);
+  it('TAKES NO TIMESTAMP AT ALL, so a window cannot creep back in', () => {
+    /**
+     * The shape of the change rather than a detail. While advance() took a
+     * `now`, a caller could hand it a stale one and silently reintroduce the
+     * expiry — and a dozen tests used to pass one, which is how a fixture
+     * that seeded taps at times 0..9 and then tapped on the real clock came
+     * to read as expired.
+     *
+     * Read off the source, because a second ignored argument would pass every
+     * behavioural case in this file.
+     */
+    expect(advance.length, 'advance() takes a third argument again').toBe(2);
+    expect(noteEggStep.length, 'noteEggStep() takes a timestamp again').toBe(1);
+    const src = fs.readFileSync('src/utils/easterEgg.js', 'utf8');
+    expect(src, 'a window constant is back in the module')
+      .not.toMatch(/EGG_WINDOW_MS|startedAt/);
   });
 
   it('advance() is pure — the same call twice gives the same answer', () => {
     // The singleton above is the only state. Everything else is arithmetic,
     // which is what makes the cases in this file cheap to trust.
-    const state = { at: 3, startedAt: 100 };
-    const a = advance(state, 'sound', 200);
-    const b = advance(state, 'sound', 200);
+    const state = { at: 3 };
+    const a = advance(state, 'sound');
+    const b = advance(state, 'sound');
     expect(a).toEqual(b);
-    expect(state, 'advance mutated what it was handed').toEqual({ at: 3, startedAt: 100 });
+    expect(state, 'advance mutated what it was handed').toEqual({ at: 3 });
   });
 });
 

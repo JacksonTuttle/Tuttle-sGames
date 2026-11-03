@@ -27,55 +27,53 @@
  * the answer to "which tap is it dying on" is one glance rather than a
  * theory.
  *
- * The window keeps running while you read, so a run that was alive when you
- * left can be dead by the time you get here — which the readout says in as
- * many words rather than silently showing nothing.
+ * It used to say how much of the minute was left, and there is no minute any
+ * more — a run now lasts as long as the tab does. The countdown went with it
+ * rather than being left showing something that could not run out, which is
+ * the sort of dead number an admin tool goes stale on.
  */
 import { useEffect, useState } from 'react';
-import { eggProgress, EGG_SEQUENCE, EGG_WINDOW_MS } from '../utils/easterEgg';
+import { eggProgress, EGG_SEQUENCE, EGG_TAP_LABEL } from '../utils/easterEgg';
 
-/** What a token means to somebody holding the phone. */
-const WHERE = {
-  sound: 'Roulette — the dealer-voice button',
-  'friends:friends': 'Friends — the Friends tab',
-  'friends:stats': 'Friends — the Stats tab',
-  'friends:add': 'Friends — the Add tab',
-  'friends:requests': 'Friends — the Requests tab',
-  'shop:coins': 'Shop — the coin balance',
-  'shop:sections': 'Shop — the Expand/Collapse all button',
-  'shop:inventory': 'Shop — the Inventory tab',
-};
+/** Which screen a token's prefix means. */
+const SCREEN = { sound: 'Roulette', friends: 'Friends', shop: 'Shop' };
+
+/**
+ * What a token means to somebody holding the phone.
+ *
+ * COMPOSED FROM EGG_TAP_LABEL rather than written out, which it was: this file
+ * carried its own copy of all eight control names, and the Turtle Warfare
+ * hint would have made a third. Two copies of a list is how the turtle roads
+ * drifted, and these would have drifted the same way — silently, into an admin
+ * tool whose whole job is telling the truth about where a run has got to.
+ */
+const WHERE = Object.fromEntries(EGG_SEQUENCE.map((t) => [
+  t, `${SCREEN[t.split(':')[0]] || ''} — ${EGG_TAP_LABEL[t] || t}`,
+]));
 
 export default function EggRunReadout() {
-  // Read on a timer rather than during render: eggProgress() is module state
-  // and Date.now() is impure, and the lint gate refuses both in a render path.
-  const [run, setRun] = useState({ at: 0, left: 0 });
+  // Read on a timer rather than during render: eggProgress() is module state,
+  // and the lint gate refuses that in a render path.
+  const [at, setAt] = useState(0);
   useEffect(() => {
-    const read = () => {
-      const now = Date.now();
-      const p = eggProgress();
-      setRun({
-        at: p.at,
-        left: p.at > 0 ? Math.max(0, EGG_WINDOW_MS - (now - p.startedAt)) : 0,
-      });
-    };
+    const read = () => setAt(eggProgress().at);
     read();
     const id = setInterval(read, 500);
     return () => clearInterval(id);
   }, []);
 
   const total = EGG_SEQUENCE.length;
-  const next = EGG_SEQUENCE[run.at];
-  const dead = run.at > 0 && run.left === 0;
+  const next = EGG_SEQUENCE[at];
 
   return (
     <div className="settings-section">
       <h2 className="settings-section-label">Admin — Easter egg run</h2>
       <span className="settings-toggle-hint">
-        Where the sequence has got to <b>on this device, right now</b>. Coming to
-        this screen does not break a run — no tap here counts — so the way to
-        find out which step is failing is to do that step, look, and see whether
-        the number moved. Nobody but an admin sees this.
+        Where the sequence has got to <b>on this device</b>. Coming to this
+        screen does not break a run — no tap here counts, and there is no clock
+        to run out any more — so the way to find out which step is failing is to
+        do that step, look, and see whether the number moved. Nobody but an
+        admin sees this.
       </span>
       {/* Styled inline rather than with CoinTracker's ct-* classes. Those
           happen to be on this screen because CoinTracker renders directly
@@ -85,22 +83,16 @@ export default function EggRunReadout() {
           stylesheet. */}
       <div style={{ display: 'flex', gap: 18, margin: '10px 0' }}>
         <div>
-          <b style={{ fontSize: '1.3rem' }}>{run.at} / {total}</b>
-          <div style={{ fontSize: '0.72rem', opacity: 0.7 }}>taps</div>
-        </div>
-        <div>
-          <b style={{ fontSize: '1.3rem', color: dead ? '#e08585' : '#8fd6a0' }}>
-            {run.at === 0 ? '—' : dead ? 'out of time' : `${Math.ceil(run.left / 1000)}s`}
+          <b style={{ fontSize: '1.3rem', color: at > 0 ? '#8fd6a0' : undefined }}>
+            {at} / {total}
           </b>
-          <div style={{ fontSize: '0.72rem', opacity: 0.7 }}>left in the minute</div>
+          <div style={{ fontSize: '0.72rem', opacity: 0.7 }}>taps</div>
         </div>
       </div>
       <span className="settings-toggle-hint">
-        {run.at === 0
+        {at === 0
           ? `Nothing in progress. The next tap that counts is ${WHERE[EGG_SEQUENCE[0]]}.`
-          : dead
-            ? 'That run ran out of time. The next tap starts a fresh one.'
-            : `Next: ${WHERE[next] || next}.`}
+          : `Next: ${WHERE[next] || next}.`}
       </span>
       <span className="settings-toggle-hint">
         If this stays at 0 while you tap the dealer-voice button, this phone is

@@ -13,8 +13,8 @@
  *
  * ── IT MUST NOT COST THEM THE RUN ───────────────────────────────────────────
  *
- * The whole sequence is on a one-minute clock, and the toast appears in the
- * middle of it, over the screen they are still tapping. So:
+ * The toast appears in the middle of the sequence, over the screen they are
+ * still tapping. So:
  *
  *   · `pointer-events: none`, which is the load-bearing line in the
  *     stylesheet. A toast that sat over the Friends sub-tabs and swallowed one
@@ -38,9 +38,10 @@
  * going on, which matters because the first one fires on five taps of a sound
  * button and some of those people were just fiddling with the volume.
  *
- * The clock used to be in the first toast ("you have a minute"). The hint took
- * that line, and "quickly" carries what is left of it: the minute is the sort
- * of thing you either feel or lose.
+ * The clock used to be in the first toast ("you have a minute"), then it was
+ * "quickly" alongside the hint. There is no clock at all now, so the word has
+ * gone too — a nudge that still implies a deadline that cannot run out is the
+ * kind of thing somebody rushes for no reason.
  */
 import { useEffect, useState } from 'react';
 import { subscribeEggStep, EGG_TOAST_MS } from '../utils/easterEgg';
@@ -48,7 +49,7 @@ import { startEggAttemptLog } from '../utils/eggAttemptLog';
 import './EggStepToast.css';
 
 const WORDS = {
-  1: { title: 'You’ve started something', sub: 'Tell your friends about it — quickly.' },
+  1: { title: 'You’ve started something', sub: 'Tell your friends about it.' },
   2: { title: 'Two down, one to go', sub: 'So… what would you buy?' },
 };
 

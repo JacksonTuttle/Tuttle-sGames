@@ -40,7 +40,7 @@ const { noteEggStep, EGG_SEQUENCE, EGG_PRIZE, EGG_LATE_PRIZE, __resetEggProgress
  *  the last tap sets state on a mounted component, exactly as a real tap
  *  does. */
 const findIt = () => act(() => {
-  EGG_SEQUENCE.forEach((t, i) => noteEggStep(t, i * 1000));
+  EGG_SEQUENCE.forEach((t) => noteEggStep(t));
 });
 
 const body = () => document.body.textContent;
@@ -63,7 +63,7 @@ describe('before anybody finds it', () => {
 
   it('and a partial run does not fire it', async () => {
     const { container } = render(<EasterEggPrize />);
-    act(() => { EGG_SEQUENCE.slice(0, -1).forEach((t, i) => noteEggStep(t, i * 1000)); });
+    act(() => { EGG_SEQUENCE.slice(0, -1).forEach((t) => noteEggStep(t)); });
     await waitFor(() => expect(container.innerHTML).toBe(''));
     expect(h.calls).toBe(0);
   });

@@ -3,7 +3,7 @@
  *
  * ── WHAT IT IS ──────────────────────────────────────────────────────────────
  *
- * Eighteen taps across three screens, in order, inside one minute:
+ * Eighteen taps across three screens, in order:
  *
  *   1. Roulette — the dealer-voice button, five times (on, off, on, off, on)
  *   2. Friends  — Add, Stats, Requests, Friends, Add
@@ -22,7 +22,7 @@
  * payout in the game but three orders of magnitude past anything else that can
  * be won. The sequence
  * itself protects nothing: it is in the bundle, which is in every phone, and
- * anybody willing to read it can find the taps in a minute. Nothing here
+ * anybody willing to read it can find the taps in a moment. Nothing here
  * pretends otherwise.
  *
  * What bounds it is that it pays EXACTLY ONCE PER ACCOUNT, and that the
@@ -71,8 +71,21 @@
 export const EGG_PRIZE = 25000000000;
 export const EGG_LATE_PRIZE = 25000;
 
-/** How long the whole sequence may take, from the first tap to the last. */
-export const EGG_WINDOW_MS = 60000;
+/*
+ * THERE USED TO BE A ONE-MINUTE WINDOW HERE, and it is gone on request.
+ *
+ * It was never the security — the payout is bounded by the Cloud Function's
+ * once-ever check and by the crown, and the comment that introduced the clock
+ * said as much: it gated the fun, not the money. What it actually did was
+ * punish the person doing it RIGHT. The sequence crosses three screens, two of
+ * them behind a tab bar, and anybody who stopped to read a hint, took a phone
+ * call or simply moved at a normal speed lost the run with nothing on screen
+ * to say why — which is most of what "I have not been able to reproduce this"
+ * was about the first time.
+ *
+ * What is left still makes it a sequence: a wrong tap starts over. That is the
+ * part that stops somebody stumbling into it, and it never needed a clock.
+ */
 
 /**
  * How long a step's nudge stays on screen.
@@ -148,47 +161,87 @@ export const EGG_SEQUENCE = Object.freeze([
  * single time. It would also hand the secret to everybody who ever touched
  * that button, which is the opposite of an easter egg.
  *
- * Five taps of one button inside a minute is not something anybody does by
- * accident. That is the point at which somebody HAS started it, and it is the
+ * Five taps of one button in a row is not something anybody does by accident. That is the point at which somebody HAS started it, and it is the
  * first moment where telling them is a reward rather than a spoiler.
  */
 export const EGG_STEP_ENDS = Object.freeze([5, 10]);
 
+/**
+ * What the control behind each token is CALLED on screen.
+ *
+ * Here rather than in the two components that need it, because they would
+ * otherwise be two hand-written copies of the same list: the admin readout
+ * says which tap is next, and the Turtle Warfare rules panel spells out step
+ * two for somebody who has started. Two copies of a list is how the turtle
+ * roads drifted and minted coins, and that was a list of seven strings too.
+ */
+export const EGG_TAP_LABEL = Object.freeze({
+  sound: 'the dealer-voice button',
+  'friends:friends': 'Friends',
+  'friends:stats': 'Stats',
+  'friends:add': 'Add',
+  'friends:requests': 'Requests',
+  'shop:coins': 'the coin balance',
+  'shop:sections': 'Expand/Collapse all',
+  'shop:inventory': 'Inventory',
+});
+
+/**
+ * Step two, in order, as the words actually printed on the Friends tabs.
+ *
+ * DERIVED FROM EGG_SEQUENCE rather than typed out, so reordering the sequence
+ * moves the hint with it. A hint that says "Add, Stats, Requests, Friends,
+ * Add" while the sequence wants something else is worse than no hint: the
+ * player follows it, the run dies on the first wrong tap, and the thing that
+ * lied to them is the thing that was supposed to help.
+ */
+export const eggStepTwoTaps = () => EGG_SEQUENCE
+  .slice(EGG_STEP_ENDS[0], EGG_STEP_ENDS[1])
+  .map((t) => EGG_TAP_LABEL[t] || t);
+
+/**
+ * Whether a run has finished step one and not yet finished step two — which
+ * is exactly when the step-two hint is worth showing and not before.
+ *
+ * A predicate rather than two comparisons at the call site, because the call
+ * site is a rules page about Turtle Warfare and has no business knowing what
+ * the numbers in EGG_STEP_ENDS mean.
+ */
+export const eggWantsStepTwo = () => {
+  const at = progress.at;
+  return at >= EGG_STEP_ENDS[0] && at < EGG_STEP_ENDS[1];
+};
+
 /** Nothing in progress. */
-const IDLE = Object.freeze({ at: 0, startedAt: 0 });
+const IDLE = Object.freeze({ at: 0 });
 
 /**
  * One tap against a run in progress. Pure, and the whole state machine.
  *
  * A WRONG TAP STARTS OVER rather than being ignored, which is what makes the
- * sequence a sequence. The one subtlety is that the wrong tap may itself be a
- * valid FIRST tap — six taps of the dealer voice is five of them followed by
- * the start of a new attempt, not a dead run — so a reset checks the restart
- * case before giving up. Without that, one extra tap anywhere in step 1 would
- * make the egg unfindable until the player navigated away and back, and they
- * would have no way to know why.
+ * sequence a sequence, and with the clock gone it is the only thing that does.
+ * The one subtlety is that the wrong tap may itself be a valid FIRST tap — six
+ * taps of the dealer voice is five of them followed by the start of a new
+ * attempt, not a dead run — so a reset checks the restart case before giving
+ * up. Without that, one extra tap anywhere in step 1 would make the egg
+ * unfindable until the player navigated away and back, and they would have no
+ * way to know why.
  *
- * THE CLOCK IS THE PHONE'S, and it does not need to be anything better. It
- * gates the fun, not the money: the payout is bounded by the Cloud Function's
- * once-ever check, so somebody who stops the clock has stolen the privilege of
- * taking ninety seconds over a joke.
+ * TAKES NO CLOCK AT ALL, which is the shape of the change rather than a
+ * detail: there is no `now` to pass and nothing to pass it from, so a caller
+ * cannot quietly reintroduce a window by handing this a stale timestamp.
  */
-export function advance(state, token, now) {
-  const run = state || IDLE;
-  // Out of time. Whatever was tapped now is the start of a fresh attempt
-  // rather than the continuation of a stale one.
-  const expired = run.at > 0 && now - run.startedAt > EGG_WINDOW_MS;
-  const at = expired ? 0 : run.at;
-  const startedAt = at === 0 ? now : run.startedAt;
+export function advance(state, token) {
+  const at = (state || IDLE).at;
 
   if (EGG_SEQUENCE[at] === token) {
     const next = at + 1;
     // Finished. Back to idle, so the tap after the prize does not land
     // mid-sequence on a run nobody started.
     if (next === EGG_SEQUENCE.length) return { state: IDLE, done: true };
-    return { state: { at: next, startedAt }, done: false };
+    return { state: { at: next }, done: false };
   }
-  if (token === EGG_SEQUENCE[0]) return { state: { at: 1, startedAt: now }, done: false };
+  if (token === EGG_SEQUENCE[0]) return { state: { at: 1 }, done: false };
   return { state: IDLE, done: false };
 }
 
@@ -198,8 +251,12 @@ export function advance(state, token, now) {
  * Module scope, because the three screens are three separate routes and the
  * sequence crosses all of them — component state would be thrown away by the
  * first navigation, which is the second tap. Memory only, not sessionStorage:
- * a reload loses a minute's tapping, which costs a retry and nothing else, and
- * there is no state here worth making durable.
+ * a reload loses whatever has been tapped, which costs a retry and nothing
+ * else, and there is no state here worth making durable.
+ *
+ * WITH THE CLOCK GONE A RUN LASTS AS LONG AS THE TAB DOES, which is the point:
+ * somebody can start it, go and read the Turtle Warfare rules for the next
+ * step, and carry on where they left off.
  */
 let progress = IDLE;
 const listeners = new Set();
@@ -220,10 +277,15 @@ function tell(set, arg) {
  * Never throws: it is called from the onClick of a sound button, a tab and a
  * balance, and an easter egg must not be able to break the screen it is hidden
  * on.
+ *
+ * TAKES NO TIMESTAMP, since the window went. It used to, and a dozen tests
+ * still handed it one — which is how a fixture that seeded the first ten taps
+ * at times 0..9 and then tapped on the real clock came to read as an expired
+ * run. There is nothing left for a clock to get wrong.
  */
-export function noteEggStep(token, now = Date.now()) {
+export function noteEggStep(token) {
   try {
-    const { state, done } = advance(progress, token, now);
+    const { state, done } = advance(progress, token);
     progress = state;
     if (!done) {
       // A step just finished. Told AFTER the state has moved, so a listener

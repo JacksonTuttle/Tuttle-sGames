@@ -152,8 +152,7 @@ describe('step one, on the real Roulette screen', () => {
  */
 describe('step two, on the real Friends screen', () => {
   it('COUNTS ADD, STATS, REQUESTS, FRIENDS, ADD', () => {
-    const t0 = Date.now();
-    for (let i = 0; i < 5; i++) noteEggStep('sound', t0 + i);
+    for (let i = 0; i < 5; i++) noteEggStep('sound');
     expect(eggProgress().at).toBe(5);
 
     const { container, unmount } = paint(<FriendsPage />);
@@ -191,8 +190,7 @@ describe('step three, on the real Shop screen', () => {
    * of them tests the fixture.
    */
   const atShop = async () => {
-    const t0 = Date.now();
-    EGG_SEQUENCE.slice(0, 10).forEach((t, i) => noteEggStep(t, t0 + i));
+    EGG_SEQUENCE.slice(0, 10).forEach((t) => noteEggStep(t));
     expect(eggProgress().at).toBe(10);
   };
 
