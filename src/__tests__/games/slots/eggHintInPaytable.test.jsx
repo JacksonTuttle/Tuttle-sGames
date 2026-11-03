@@ -182,12 +182,22 @@ describe('after the egg is finished', () => {
     expect(answer()).toBeNull();
   });
 
-  it('and gone again once a wrong tap has reset the run', async () => {
-    // The only thing that ends a run now that the clock has gone.
+  it('BUT A FUMBLE IN STEP THREE KEEPS IT, which is when it is worth most', async () => {
+    /**
+     * This case used to assert the opposite, and the opposite used to be
+     * right: a wrong tap cost the whole run. Steps are banked now, so a
+     * fumble leaves them at the start of step three — which is precisely the
+     * moment somebody comes looking for the order again.
+     *
+     * Step three is eight taps and the longest of the three, so this is the
+     * step most likely to be fumbled and the hint most likely to be needed
+     * twice.
+     */
     tapTo(EGG_STEP_ENDS[1]);
-    act(() => { noteEggStep('friends:stats'); });
+    act(() => { noteEggStep('shop:coins'); noteEggStep('friends:stats'); });
     render(<SlotsGame />);
     await openPayouts();
-    expect(button()).toBeNull();
+    expect(button(), 'a fumble in step three took the step-three hint away')
+      .toBeTruthy();
   });
 });

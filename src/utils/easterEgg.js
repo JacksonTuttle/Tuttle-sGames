@@ -239,16 +239,38 @@ export const eggStepInProgress = () => {
 const IDLE = Object.freeze({ at: 0 });
 
 /**
+ * Where a wrong tap drops a run back to: the start of the step it is in.
+ *
+ * A FINISHED STEP STAYS FINISHED, which is the whole of what was asked for —
+ * "if someone gets step 1 but messes up on step 2, they do not have to redo
+ * step 1 in order to retry step 2". Only completing the thing clears it.
+ */
+function stepStart(at) {
+  let start = 0;
+  for (const end of EGG_STEP_ENDS) if (at >= end) start = end;
+  return start;
+}
+
+/**
  * One tap against a run in progress. Pure, and the whole state machine.
  *
- * A WRONG TAP STARTS OVER rather than being ignored, which is what makes the
- * sequence a sequence, and with the clock gone it is the only thing that does.
- * The one subtlety is that the wrong tap may itself be a valid FIRST tap — six
- * taps of the dealer voice is five of them followed by the start of a new
- * attempt, not a dead run — so a reset checks the restart case before giving
- * up. Without that, one extra tap anywhere in step 1 would make the egg
- * unfindable until the player navigated away and back, and they would have no
- * way to know why.
+ * A WRONG TAP STARTS THE CURRENT STEP OVER, and nothing before it. It used to
+ * start the WHOLE THING over, which with eighteen taps across three screens
+ * meant one fumble on the Friends tabs sent you back to the roulette table to
+ * do five taps you had already done — and step three is eight taps long, so
+ * the back half of the egg was the part nobody could finish.
+ *
+ * Each step is still a sequence: get the order wrong inside one and you do
+ * that one again. That is what stops anybody stumbling into this, and with
+ * the clock gone it is the only thing that does. What it no longer does is
+ * punish you for the steps you already got right.
+ *
+ * The one subtlety is that the wrong tap may itself be the FIRST TAP OF THE
+ * STEP — six taps of the dealer voice is five of them followed by the start
+ * of a fresh attempt, not a dead run, and a sixth tap of the Shop balance is
+ * the same thing a step later. So the reset checks that before giving up.
+ * Without it, one extra tap anywhere would leave the run stuck at a step
+ * boundary with no way to know why.
  *
  * TAKES NO CLOCK AT ALL, which is the shape of the change rather than a
  * detail: there is no `now` to pass and nothing to pass it from, so a caller
@@ -260,12 +282,15 @@ export function advance(state, token) {
   if (EGG_SEQUENCE[at] === token) {
     const next = at + 1;
     // Finished. Back to idle, so the tap after the prize does not land
-    // mid-sequence on a run nobody started.
+    // mid-sequence on a run nobody started — and so that somebody doing the
+    // whole thing again does the WHOLE thing again, banked steps included.
     if (next === EGG_SEQUENCE.length) return { state: IDLE, done: true };
     return { state: { at: next }, done: false };
   }
-  if (token === EGG_SEQUENCE[0]) return { state: { at: 1 }, done: false };
-  return { state: IDLE, done: false };
+
+  const start = stepStart(at);
+  if (token === EGG_SEQUENCE[start]) return { state: { at: start + 1 }, done: false };
+  return { state: start === 0 ? IDLE : { at: start }, done: false };
 }
 
 /**
@@ -308,13 +333,23 @@ function tell(set, arg) {
  */
 export function noteEggStep(token) {
   try {
+    const before = progress.at;
     const { state, done } = advance(progress, token);
     progress = state;
     if (!done) {
-      // A step just finished. Told AFTER the state has moved, so a listener
-      // that reads eggProgress() sees the tap it is being told about.
+      /**
+       * A step just finished. Told AFTER the state has moved, so a listener
+       * that reads eggProgress() sees the tap it is being told about.
+       *
+       * `state.at > before` IS LOAD-BEARING NOW THAT STEPS ARE BANKED. A
+       * wrong tap drops back TO a step boundary — 10 is both "step two just
+       * finished" and "step three was fumbled" — so without this, every
+       * fumble in step three would pop the step-two toast again, and every
+       * fumble in step two the step-one one. A forward tap is the only way
+       * `at` goes up, so this says "reached" rather than "is at".
+       */
       const step = EGG_STEP_ENDS.indexOf(state.at);
-      if (state.at > 0 && step >= 0) tell(stepListeners, step + 1);
+      if (state.at > before && step >= 0) tell(stepListeners, step + 1);
       return false;
     }
     tell(listeners, undefined);

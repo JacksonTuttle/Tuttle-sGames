@@ -36,6 +36,9 @@ const fns = fs.readFileSync('functions/index.js', 'utf8');
 /** The whole sequence, in order. No timestamps — there is no clock. */
 const runAll = () => EGG_SEQUENCE.map((t) => noteEggStep(t));
 
+/** Walk the first `n` taps of the sequence, from wherever the run is. */
+const runTo = (n) => { __resetEggProgress(); EGG_SEQUENCE.slice(0, n).forEach((t) => noteEggStep(t)); };
+
 beforeEach(() => { __resetEggProgress(); });
 
 describe('the sequence itself', () => {
@@ -224,26 +227,80 @@ describe('getting it wrong', () => {
     expect(eggProgress().at).toBe(0);
   });
 
-  it('RESTARTS AT ONE when the wrong tap is itself a valid first tap', () => {
+  it('RESTARTS THE STEP when the wrong tap is itself that step\'s first tap', () => {
     /**
-     * Six taps of the dealer voice is five taps plus the start of a fresh
-     * attempt — not a dead run. Without this, one extra tap anywhere in step
-     * one makes the egg unfindable until the player navigates away and back,
-     * with nothing on screen to say why.
+     * Mid-step-two, a stray tap on Add is the start of a fresh attempt at
+     * step two — not a dead run and not a trip back to the roulette table.
      *
-     * Sabotage: drop the restart branch and `at` reads 0 here, and the next
-     * four taps of the sound button get them to four rather than five.
+     * Sabotage: drop the restart branch and `at` reads 5 here, so the player
+     * has to tap Add again to get the credit they just earned.
      */
-    for (let i = 0; i < 6; i++) noteEggStep('sound');
-    expect(eggProgress().at, 'a sixth tap killed the run instead of restarting it').toBe(1);
+    runTo(5);                         // step one banked
+    noteEggStep('friends:add');
+    noteEggStep('friends:stats');     // at 7, next wanted is Requests
+    noteEggStep('friends:add');       // wrong, but it IS step two's first tap
+    expect(eggProgress().at, 'the stray tap did not restart step two').toBe(6);
   });
 
-  it('a wrong tap mid-step costs the whole run, not just the step', () => {
-    for (let i = 0; i < 5; i++) noteEggStep('sound');
+  it('and the same a step later, on the Shop balance', () => {
+    // A sixth tap of the balance is five plus the start of a fresh step
+    // three. The case above would pass with the step start hard-coded to 5.
+    runTo(15);
+    noteEggStep('shop:coins');        // wrong — a sixth balance tap
+    expect(eggProgress().at).toBe(11);
+  });
+
+  it('A FINISHED STEP STAYS FINISHED, which is the whole of the ask', () => {
+    /**
+     * "If someone gets step 1 but messes up on step 2, they do not have to
+     * redo step 1 in order to retry step 2."
+     *
+     * It used to cost the whole run. Eighteen taps across three screens meant
+     * one fumble on the Friends tabs sent you back to the roulette table for
+     * five taps you had already done — and step three is eight taps long, so
+     * the back half was the part nobody could finish.
+     *
+     * Sabotage: drop stepStart() and return IDLE, and both of these read 0.
+     */
+    runTo(5);
     noteEggStep('friends:add');
     expect(eggProgress().at).toBe(6);
-    noteEggStep('shop:coins');       // wrong — step two is not finished
-    expect(eggProgress().at).toBe(0);
+    noteEggStep('shop:coins');        // wrong — step two is not finished
+    expect(eggProgress().at, 'a fumble in step two cost step one').toBe(5);
+
+    runTo(10);
+    noteEggStep('shop:coins');
+    expect(eggProgress().at).toBe(11);
+    noteEggStep('friends:stats');     // wrong — step three is not finished
+    expect(eggProgress().at, 'a fumble in step three cost steps one and two').toBe(10);
+  });
+
+  it('INCLUDING A WRONG TAP THE INSTANT A STEP ENDS, before the next begins', () => {
+    /**
+     * THE CASE A SABOTAGE FOUND MISSING. Everything above fumbles at least
+     * one tap INTO the next step, so `at` is strictly past the boundary — and
+     * stepStart() written with `>` instead of `>=` passes all of it while
+     * losing the banked step for anybody who taps something wrong the moment
+     * they finish one. Which is the likeliest moment of all: they have just
+     * walked to a new screen and are looking for the next control.
+     */
+    runTo(5);
+    noteEggStep('shop:coins');        // wrong, and step two has not started
+    expect(eggProgress().at, 'a wrong tap right on the boundary cost step one').toBe(5);
+
+    runTo(10);
+    noteEggStep('sound');             // wrong, and step three has not started
+    expect(eggProgress().at, 'a wrong tap right on the boundary cost steps one and two')
+      .toBe(10);
+  });
+
+  it('but FINISHING IT clears the lot, so a replay is the whole thing again', () => {
+    // "...until they complete the whole thing and want to redo the entire
+    // Easter egg." Banked steps are banked for one run, not for ever.
+    runAll();
+    expect(eggProgress().at, 'the run kept its banked steps after paying out').toBe(0);
+    noteEggStep('friends:add');
+    expect(eggProgress().at, 'step two was still credited after a payout').toBe(0);
   });
 });
 

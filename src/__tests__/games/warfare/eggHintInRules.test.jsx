@@ -127,12 +127,22 @@ describe('once they have done step two', () => {
     expect(hint(), 'the step-two hint is still up after step two').toBeNull();
   });
 
-  it('and is gone again once a wrong tap resets the run', () => {
-    // The only thing that ends a run now. Showing the step-two combo to
-    // somebody back at zero would say they are further on than they are.
+  it('BUT SURVIVES A FUMBLE, because they are still on step two', () => {
+    /**
+     * This case used to assert the opposite, and the opposite used to be
+     * right: a wrong tap cost the whole run, so somebody back at zero had no
+     * business being shown step two's combo.
+     *
+     * Steps are banked now — "if someone gets step 1 but messes up on step 2,
+     * they do not have to redo step 1". So a fumble leaves them at the start
+     * of step two, which is exactly when this hint is worth most: they have
+     * just got it wrong and come looking for the order again. Taking it away
+     * at that moment would be the cruellest possible time.
+     */
     stepOne();
-    act(() => { noteEggStep('shop:inventory'); });
+    act(() => { noteEggStep('friends:add'); noteEggStep('shop:inventory'); });
     show();
-    expect(hint()).toBeNull();
+    expect(hint(), 'a fumble in step two took the step-two hint away').toBeTruthy();
+    expect(body()).toContain(eggStepTaps(2).join(', '));
   });
 });

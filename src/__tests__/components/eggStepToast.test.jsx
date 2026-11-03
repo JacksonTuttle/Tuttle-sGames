@@ -137,6 +137,48 @@ describe('when a step lands', () => {
   });
 });
 
+describe('when a banked step is fumbled', () => {
+  it('DOES NOT POP THE PREVIOUS STEP\'S TOAST ALL OVER AGAIN', () => {
+    /**
+     * THE REGRESSION BANKING WOULD HAVE CAUSED, caught before it shipped.
+     *
+     * A wrong tap now drops back TO a step boundary, and 10 means two things
+     * at once: "step two just finished" and "step three was fumbled". The
+     * toast fired on `at` LANDING on a boundary, so every fumble in step
+     * three would have popped "Two down, one to go" again, and every fumble
+     * in step two "You've started something" — a nudge congratulating you for
+     * something you did ten taps ago, over and over, while you were trying to
+     * concentrate.
+     *
+     * It fires on `at` going UP to a boundary now. Sabotage: change that back
+     * to `state.at > 0` and this fails.
+     */
+    render(<EggStepToast />);
+    stepOne();
+    stepTwo();
+    expect(body()).toMatch(/two down/i);
+    act(() => { vi.advanceTimersByTime(EGG_TOAST_MS + 100); });
+    expect(toast(), 'the step-two toast did not go away on its own').toBeNull();
+
+    // Now fumble step three: one good tap, then a wrong one.
+    act(() => { noteEggStep('shop:coins'); noteEggStep('friends:stats'); });
+    expect(toast(), 'a fumble in step three re-announced step two').toBeNull();
+  });
+
+  it('and still announces a step the SECOND time it is genuinely reached', () => {
+    // The other half, so the guard cannot be "never fire twice". Fumble step
+    // two back to its start, do it properly, and the toast is owed.
+    render(<EggStepToast />);
+    stepOne();
+    act(() => { vi.advanceTimersByTime(EGG_TOAST_MS + 100); });
+    act(() => { noteEggStep('friends:add'); noteEggStep('shop:coins'); });   // fumbled
+    expect(toast()).toBeNull();
+    stepTwo();
+    expect(body(), 'a step done properly on the second go said nothing')
+      .toMatch(/two down/i);
+  });
+});
+
 describe('what it must never do', () => {
   it('NEVER TAKES A TAP', () => {
     /**
