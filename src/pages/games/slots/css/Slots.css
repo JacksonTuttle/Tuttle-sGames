@@ -140,6 +140,45 @@
   margin-top: 2px;
 }
 
+/*
+ * THE EASTER EGG'S LAST HINT, which only renders for somebody already on step
+ * three (see components/EggStepThreeHint.jsx). Nobody else ever sees either
+ * of these.
+ *
+ * Gold, boxed and deliberately unlike the grey note above it: somebody who
+ * has done ten taps across two screens should know on sight that this is the
+ * thing they came looking for, and not read past it as more small print.
+ *
+ * 44px of tap target, because it is a real button on a phone sitting directly
+ * under a line of 0.66rem grey text.
+ */
+.slots-egg-hint-btn {
+  display: block;
+  margin: 10px auto 2px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(240, 207, 140, 0.45);
+  background: rgba(240, 207, 140, 0.1);
+  color: #f0cf8c;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.slots-egg-hint {
+  margin: 10px 4px 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(240, 207, 140, 0.45);
+  background: rgba(240, 207, 140, 0.08);
+  color: #f0cf8c;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  text-align: center;
+}
+
 /* ── CABINET & REELS ── */
 .slots-cabinet {
   padding: 8px;

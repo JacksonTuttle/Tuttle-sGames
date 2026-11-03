@@ -186,30 +186,53 @@ export const EGG_TAP_LABEL = Object.freeze({
   'shop:inventory': 'Inventory',
 });
 
+/** Where each step starts and stops in EGG_SEQUENCE: [0,5), [5,10), [10,18). */
+const STEP_BOUNDS = Object.freeze([0, ...EGG_STEP_ENDS, EGG_SEQUENCE.length]);
+
 /**
- * Step two, in order, as the words actually printed on the Friends tabs.
+ * One step's taps, in order, as the words actually printed on the controls,
+ * with consecutive repeats folded up.
  *
  * DERIVED FROM EGG_SEQUENCE rather than typed out, so reordering the sequence
- * moves the hint with it. A hint that says "Add, Stats, Requests, Friends,
+ * moves every hint with it. A hint that says "Add, Stats, Requests, Friends,
  * Add" while the sequence wants something else is worse than no hint: the
  * player follows it, the run dies on the first wrong tap, and the thing that
  * lied to them is the thing that was supposed to help.
+ *
+ * THE FOLDING IS WHAT MAKES STEP THREE READABLE. Spelled out it begins "the
+ * coin balance, the coin balance, the coin balance, the coin balance, the coin
+ * balance", which is five instructions where there is one. Nobody follows a
+ * list like that without losing count, and losing count is a wrong tap.
  */
-export const eggStepTwoTaps = () => EGG_SEQUENCE
-  .slice(EGG_STEP_ENDS[0], EGG_STEP_ENDS[1])
-  .map((t) => EGG_TAP_LABEL[t] || t);
+export function eggStepTaps(step) {
+  const taps = EGG_SEQUENCE.slice(STEP_BOUNDS[step - 1], STEP_BOUNDS[step]);
+  const runs = [];
+  for (const t of taps) {
+    const label = EGG_TAP_LABEL[t] || t;
+    const last = runs[runs.length - 1];
+    if (last && last.label === label) last.times += 1;
+    else runs.push({ label, times: 1 });
+  }
+  return runs.map((r) => (r.times > 1 ? `${r.label} ${r.times} times` : r.label));
+}
 
 /**
- * Whether a run has finished step one and not yet finished step two — which
- * is exactly when the step-two hint is worth showing and not before.
+ * Which step a run in progress is WORKING ON — 1, 2 or 3, or 0 for nothing.
  *
- * A predicate rather than two comparisons at the call site, because the call
- * site is a rules page about Turtle Warfare and has no business knowing what
- * the numbers in EGG_STEP_ENDS mean.
+ * One function rather than a predicate per hint, because there are two hints
+ * now and there was very nearly a third copy of the same two comparisons. The
+ * call sites are a Turtle Warfare rules page and a slots paytable, and neither
+ * has any business knowing what the numbers in EGG_STEP_ENDS mean.
+ *
+ * Note the off-by-one that is not one: `at` is how many taps have LANDED, so
+ * at 5 step one is finished and step two is what they are on.
  */
-export const eggWantsStepTwo = () => {
+export const eggStepInProgress = () => {
   const at = progress.at;
-  return at >= EGG_STEP_ENDS[0] && at < EGG_STEP_ENDS[1];
+  if (at <= 0) return 0;
+  if (at < EGG_STEP_ENDS[0]) return 1;
+  if (at < EGG_STEP_ENDS[1]) return 2;
+  return 3;
 };
 
 /** Nothing in progress. */

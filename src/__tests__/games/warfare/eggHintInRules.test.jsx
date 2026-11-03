@@ -23,7 +23,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
 import { WarfareRules } from '../../../pages/games/warfare/WarfareHowToPlay';
 import {
-  noteEggStep, __resetEggProgress, EGG_SEQUENCE, EGG_STEP_ENDS, eggStepTwoTaps,
+  noteEggStep, __resetEggProgress, EGG_SEQUENCE, EGG_STEP_ENDS, eggStepTaps,
 } from '../../../utils/easterEgg';
 
 const show = () => render(<MemoryRouter><WarfareRules /></MemoryRouter>);
@@ -53,7 +53,7 @@ describe('to everybody else', () => {
     show();
     expect(hint(), 'the step-two combo is on screen for somebody who never started')
       .toBeNull();
-    for (const tab of eggStepTwoTaps()) {
+    for (const tab of eggStepTaps(2)) {
       expect(body(), `the rules page names the ${tab} tab unprompted`)
         .not.toMatch(new RegExp(`Friends.{0,40}${tab}`));
     }
@@ -75,7 +75,7 @@ describe('to somebody who has done step one', () => {
     expect(hint(), 'somebody who started the egg is told nothing').toBeTruthy();
     expect(body()).toMatch(/Friends/);
     expect(body(), 'the combo is not in the order the sequence wants')
-      .toContain(eggStepTwoTaps().join(', '));
+      .toContain(eggStepTaps(2).join(', '));
   });
 
   it('and the combo is READ OUT OF THE SEQUENCE, not typed beside it', () => {
@@ -85,14 +85,14 @@ describe('to somebody who has done step one', () => {
      * run dies on the first wrong tap, and the thing that lied is the thing
      * that was meant to help.
      *
-     * Sabotage: replace eggStepTwoTaps() with a literal list in the component
+     * Sabotage: replace eggStepTaps(2) with a literal list in the component
      * and this fails — the source carries no such list.
      */
     const src = readFileSync('src/pages/games/warfare/WarfareHowToPlay.jsx', 'utf8');
-    expect(src).toContain('eggStepTwoTaps()');
+    expect(src).toContain('eggStepTaps(2)');
     expect(src, 'the tab names are typed into the rules page')
       .not.toMatch(/'(Add|Stats|Requests)'/);
-    expect(eggStepTwoTaps()).toEqual(['Add', 'Stats', 'Requests', 'Friends', 'Add']);
+    expect(eggStepTaps(2)).toEqual(['Add', 'Stats', 'Requests', 'Friends', 'Add']);
   });
 
   it('SITS AFTER THE DEFENCES PARAGRAPH, where it was asked for', () => {
@@ -102,7 +102,7 @@ describe('to somebody who has done step one', () => {
     const { container } = show();
     const text = container.textContent;
     const fight = text.indexOf('without a fight');
-    const combo = text.indexOf(eggStepTwoTaps().join(', '));
+    const combo = text.indexOf(eggStepTaps(2).join(', '));
     expect(fight, 'the defences paragraph has gone').toBeGreaterThan(-1);
     expect(combo, 'the combo is not after the word fight').toBeGreaterThan(fight);
   });

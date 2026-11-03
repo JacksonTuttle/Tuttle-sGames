@@ -31,6 +31,7 @@ import { SPLASH_MS } from './utils/freeSpinsTiming';
 import { useCountUp } from '../../../hooks/useCountUp';
 import { saveBonus, loadBonus, clearBonus, sessionSnapshot } from './utils/bonusResume';
 import SymbolGlyph from './components/SymbolGlyph';
+import EggStepThreeHint from './components/EggStepThreeHint';
 import PayoutRefused from '../../../components/PayoutRefused';
 import '../golf/css/Golf.css';
 import './css/Slots.css';
@@ -762,6 +763,8 @@ export default function SlotsGame() {
             <div className="slots-paytable-note">
               Payouts are multiples of your line bet (total bet ÷ 9 lines), left to right.
             </div>
+            {/* Nothing for anybody who is not mid-easter-egg. See the component. */}
+            <EggStepThreeHint />
           </div>
         )}
 

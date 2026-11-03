@@ -9,7 +9,7 @@
 import { useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  eggWantsStepTwo, eggStepTwoTaps, subscribeEggStep,
+  eggStepInProgress, eggStepTaps, subscribeEggStep,
 } from '../../../utils/easterEgg';
 import {
   BUILDINGS, BUILD_MENU, GRID, MAX_LEVEL, LOOT_SHARE, SHIELD_MS, CAMP_MAX,
@@ -50,7 +50,7 @@ import '../golf/css/Golf.css';
  *
  * ── THE COMBO IS DERIVED, NOT TYPED ─────────────────────────────────────────
  *
- * eggStepTwoTaps() reads the words off EGG_SEQUENCE. A hint that said "Add,
+ * eggStepTaps(2) reads the words off EGG_SEQUENCE. A hint that said "Add,
  * Stats, Requests, Friends, Add" while the sequence wanted something else
  * would be worse than no hint at all: the player follows it, the run dies on
  * the first wrong tap, and the thing that lied to them is the thing that was
@@ -73,14 +73,14 @@ function EggStepTwo() {
    * how anybody sees this. The subscription costs nothing and means the panel
    * cannot go stale if that ever stops being true.
    */
-  const show = useSyncExternalStore(subscribeEggStep, eggWantsStepTwo, () => false);
-  if (!show) return null;
+  const step = useSyncExternalStore(subscribeEggStep, eggStepInProgress, () => 0);
+  if (step !== 2) return null;
 
   return (
     <p className="golf-howto-egg">
       <strong>🥚 You started something on the roulette table.</strong>{' '}
       It carries on over in <strong>Friends</strong>, and the order is{' '}
-      <strong>{eggStepTwoTaps().join(', ')}</strong>. Take as long as you like
+      <strong>{eggStepTaps(2).join(', ')}</strong>. Take as long as you like
       — nothing here is on a clock. Then go and think about what you would buy.
     </p>
   );
