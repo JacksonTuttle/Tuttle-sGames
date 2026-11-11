@@ -8076,6 +8076,38 @@ describe('word hunt friends rooms', () => {
       'wordHuntRooms', ROOM, { [`ready.${OTHER}`]: true })).toBe('denied');
   });
 
+  it('a room that was closed under the tap refuses with PERMISSION, not not-found', async () => {
+    /**
+     * From the log: "ready up refused in wordHuntRooms: Missing or
+     * insufficient permissions.", one person, /word-hunt/friends/lobby/....
+     * Nothing in this ruleset needed changing - the room had been DELETED.
+     *
+     * A Word Hunt room does not migrate; the host leaving closes it, and
+     * closeRoom deletes the document. A member whose snapshot is a round trip
+     * behind taps "I'm ready" into a room that is no longer there.
+     *
+     * AND THAT COMES BACK AS A DENIAL. The update rule's first clause reads
+     * `resource.data.get('hostUid', '')`, and on a missing document
+     * `resource` is null - a null dereference inside a rule is a refusal, not
+     * a miss. So the client sees the same message every denied write in this
+     * app produces, which is why the fault was filed as a rule bug.
+     *
+     * Pinned here because setLobbyReady now asks "is the room still there?"
+     * before filing a report, and the whole reason it has to ask is that the
+     * error code cannot answer. It also contradicts wordHuntRoomStore's
+     * `goneOrThrow`, which looks for 'not-found' and therefore never fires.
+     */
+    const ref = doc(as(OTHER), 'wordHuntRooms', 'NOSUCH');
+    let code = 'allowed';
+    try {
+      await updateDoc(ref, { [`ready.${OTHER}`]: true });
+    } catch (e) {
+      code = e.code;
+    }
+    expect(code, 'a closed room no longer looks like a refusal to the client')
+      .toBe('permission-denied');
+  });
+
   it('THE ROSTER IS THE LOBBY\'S - mid-round a dropped rival forced the reveal before they submitted', async () => {
     // Found by the review of the first version: the roster was writable at
     // any phase, and revealRoom fires once every listed player is done.

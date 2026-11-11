@@ -47,13 +47,72 @@
  * `false` when it does not. A caller that ignores it is back where this
  * started, which is why the lobbies also watch `hasPendingWrites` — see
  * useRoomReady.
+ *
+ * ── AND ONE REFUSAL IS NOT A FAULT: THE ROOM WAS ALREADY GONE ───────────────
+ *
+ * From the log: "ready up refused in wordHuntRooms: Missing or insufficient
+ * permissions.", one person, route /word-hunt/friends/lobby/…, build
+ * 2.152.1.0. The report above is exactly what this file was written to
+ * produce — and in this case there was nothing to fix in any rule, because
+ * the room had been DELETED out from under the tap.
+ *
+ * A Word Hunt room does not migrate: the host leaving closes it, and
+ * closeRoom deletes the document (see wordHuntRoomStore). A member still
+ * sitting on the lobby screen — their snapshot a round trip behind, or their
+ * listener asleep behind a backgrounded tab — taps "I'm ready" into a room
+ * that no longer exists.
+ *
+ * AND FIRESTORE CALLS THAT A PERMISSION ERROR, NOT A MISSING DOCUMENT. An
+ * update against a document that is not there evaluates the rules with
+ * `resource` null, every room rule here dereferences `resource.data` to check
+ * `hostUid`, and a null dereference inside a rule is a DENIAL. Measured
+ * against the emulator rather than assumed — firestoreRules.test.js, "a room
+ * that was closed under the tap" — and it is worth stating because the
+ * obvious guess is `not-found`, which is what wordHuntRoomStore's own
+ * `goneOrThrow` still looks for.
+ *
+ * So the message in the log is "Missing or insufficient permissions", which
+ * is what EVERY denied write in this app says, and the one thing it cannot
+ * tell you is whether a rule needs changing. Nothing does. The room is shut,
+ * the screen is about to say so, and a fault filed at a family that nobody
+ * can ever resolve is precisely what the triage rule is against.
+ *
+ * Hence the third answer: ask whether the room is still there before filing
+ * anything. It costs one read, on a path that has already failed twice, and
+ * it is the only question that separates "a rule refused this" from "there
+ * was nothing to write to". `null` rather than `false` so that a caller which
+ * only asks "did it land" is still right without knowing the difference —
+ * both are falsy — while the screen can tell them apart and not tell somebody
+ * to check a connection that is working fine.
  */
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { logClientError } from '../errorLog';
 
 /**
- * Write one player's ready flag. Resolves to whether it reached the server.
+ * Is the room gone, rather than refusing us?
+ *
+ * An unreadable answer counts as STILL THERE, deliberately: that keeps the
+ * report being filed, which is today's behaviour and the safe direction. The
+ * failure of being wrong this way is one line in the log; the other way is a
+ * genuine rule refusal going quiet because a second request also had trouble.
+ */
+async function roomIsGone(ref) {
+  try {
+    return !(await getDoc(ref)).exists();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Write one player's ready flag.
+ *
+ * Resolves to `true` when the server has it, `false` when the server turned
+ * it down — which is reported — and `null` when the room had already been
+ * closed, which is not a fault and is not reported. See the header. Both
+ * failures are falsy, so `if (!landed)` is still the correct reading for a
+ * caller that only wants to know whether the room heard.
  *
  * Never throws: these are click handlers, and an unguarded rejection on a
  * lobby button is how the failure became invisible in the first place.
@@ -72,6 +131,10 @@ export async function setLobbyReady(roomCollection, roomId, uid, ready) {
     await write();
     return true;
   } catch (e) {
+    // The room being shut is the one refusal with nothing behind it — see the
+    // header. Asked only here, after both attempts have failed, so the happy
+    // path still costs exactly one write.
+    if (await roomIsGone(ref)) return null;
     logClientError({
       // The collection, not the room code: it says WHICH GAME without naming
       // a room, and there are four of them, so the throttle still groups.

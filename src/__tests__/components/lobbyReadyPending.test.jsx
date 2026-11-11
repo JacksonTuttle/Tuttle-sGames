@@ -35,7 +35,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import fs from 'node:fs';
 
-const h = vi.hoisted(() => ({ fail: 0, writes: [], errors: [] }));
+const h = vi.hoisted(() => ({
+  fail: 0, writes: [], errors: [],
+  // Whether the room document is still there when the refusal is checked, and
+  // whether that check can be made at all. Both default to the ordinary case:
+  // the room exists, so a refusal is a real one.
+  roomExists: true, lookupThrows: false, lookups: 0,
+}));
 
 vi.mock('../../firebase', () => ({ db: {}, auth: { currentUser: { uid: 'me' } } }));
 vi.mock('firebase/firestore', () => ({
@@ -43,6 +49,11 @@ vi.mock('firebase/firestore', () => ({
   updateDoc: async (ref, data) => {
     if (h.fail > 0) { h.fail -= 1; throw new Error('Missing or insufficient permissions.'); }
     h.writes.push({ path: ref.path, data });
+  },
+  getDoc: async () => {
+    h.lookups += 1;
+    if (h.lookupThrows) throw new Error('Missing or insufficient permissions.');
+    return { exists: () => h.roomExists };
   },
 }));
 vi.mock('../../utils/errorLog', () => ({
@@ -52,7 +63,10 @@ vi.mock('../../utils/errorLog', () => ({
 const { setLobbyReady } = await import('../../utils/social/setLobbyReady');
 const { default: ReadyUpButton } = await import('../../components/ReadyUpButton');
 
-beforeEach(() => { h.fail = 0; h.writes = []; h.errors = []; });
+beforeEach(() => {
+  h.fail = 0; h.writes = []; h.errors = [];
+  h.roomExists = true; h.lookupThrows = false; h.lookups = 0;
+});
 
 describe('the write itself', () => {
   it('WRITES ONLY THE PRESSER\'S OWN KEY, as a field path', async () => {
@@ -89,6 +103,66 @@ describe('the write itself', () => {
     expect(h.errors[0].where).toBe('lobby-ready');
     expect(h.errors[0].where.length, 'errorLog truncates `where` at 16').toBeLessThanOrEqual(16);
     expect(String(h.errors[0].error.message)).toContain('Missing or insufficient permissions.');
+  });
+
+  it('DOES NOT FILE A FAULT WHEN THE ROOM WAS CLOSED UNDER THE TAP', async () => {
+    /**
+     * The report: "ready up refused in wordHuntRooms: Missing or insufficient
+     * permissions.", one person, /word-hunt/friends/lobby/…, build 2.152.1.0.
+     *
+     * No rule needed changing. A Word Hunt room does not migrate — the host
+     * leaving DELETES it — and Firestore answers an update to a document that
+     * is not there with a PERMISSION error, because every room rule
+     * dereferences `resource.data` to check `hostUid` and a null dereference
+     * inside a rule is a denial. (Pinned against the emulator in
+     * firestoreRules.test.js, "a room that was closed under the tap".)
+     *
+     * So the fault in the panel was the app reporting a shut room at a family
+     * who cannot do anything about it, forever.
+     *
+     * Sabotage: delete the `if (await roomIsGone(ref)) return null` line and
+     * this case fails on the error count.
+     */
+    h.fail = 2;
+    h.roomExists = false;
+    expect(await setLobbyReady('wordHuntRooms', 'KKXZCB', 'me', true)).toBeNull();
+    expect(h.errors, 'a closed room was filed as a fault nobody can fix').toEqual([]);
+    expect(h.lookups, 'the room was never asked about').toBe(1);
+  });
+
+  it('asks only once the write has already failed twice', async () => {
+    // The control on the case above: a read on every press would put a round
+    // trip in front of a button that works, for a case that almost never
+    // happens.
+    expect(await setLobbyReady('wordHuntRooms', 'KKXZCB', 'me', true)).toBe(true);
+    h.fail = 1;
+    expect(await setLobbyReady('wordHuntRooms', 'KKXZCB', 'me', true)).toBe(true);
+    expect(h.lookups, 'a press that landed cost an extra read').toBe(0);
+  });
+
+  it('STILL REPORTS A REFUSAL FROM A ROOM THAT IS STILL THERE', async () => {
+    /**
+     * The other half, and the one that matters more: the check above must
+     * narrow the report, not switch it off. A rule that genuinely refuses an
+     * honest ready write is the fault this file exists to surface.
+     *
+     * Sabotage: make roomIsGone return true unconditionally and this fails
+     * while the case above still passes.
+     */
+    h.fail = 2;
+    h.roomExists = true;
+    expect(await setLobbyReady('wordHuntRooms', 'KKXZCB', 'me', true)).toBe(false);
+    expect(h.errors, 'a real refusal went quiet').toHaveLength(1);
+  });
+
+  it('reports when it cannot tell whether the room is there', async () => {
+    // An unreadable answer counts as still there. One extra line in the log is
+    // the cheap way to be wrong; a genuine refusal going quiet because a
+    // second request also had trouble is the expensive one.
+    h.fail = 2;
+    h.lookupThrows = true;
+    expect(await setLobbyReady('wordHuntRooms', 'KKXZCB', 'me', true)).toBe(false);
+    expect(h.errors).toHaveLength(1);
   });
 
   it('keeps the message fixed, so the throttle groups two of the same fault', async () => {
@@ -221,6 +295,29 @@ describe('useRoomReady', () => {
     // keeps an error on screen that is no longer true.
     await api.toggle();
     await waitFor(() => expect(screen.getByText('false')).toBeTruthy());
+  });
+
+  it('SAYS NOTHING ABOUT THE CONNECTION WHEN THE ROOM IS SIMPLY SHUT', async () => {
+    /**
+     * "That didn't reach the room — check your connection and tap again" is
+     * wrong twice over once the host has closed the room: the connection is
+     * fine, and there is nothing left to tap. The lobby's own listener is a
+     * round trip behind and about to say "The host closed the room", which is
+     * the true sentence and the only one that should appear.
+     *
+     * Sabotage: put `if (!landed)` back in useRoomReady and this fails — the
+     * banner comes up on a room that is gone.
+     */
+    const { useRoomReady } = await import('../../hooks/useRoomReady');
+    let api;
+    function Probe(props) { api = useRoomReady(props); return <span>{String(api.refused)}</span>; }
+    render(<Probe roomCollection="wordHuntRooms" roomId="KKXZCB" uid="me" ready={{}} pending={false} />);
+
+    h.fail = 2;
+    h.roomExists = false;
+    await api.toggle();
+    await waitFor(() => expect(screen.getByText('false')).toBeTruthy());
+    expect(api.refused, 'a closed room was blamed on the player\'s connection').toBe(false);
   });
 
   it('reads readiness from the room, never from a copy of its own', async () => {

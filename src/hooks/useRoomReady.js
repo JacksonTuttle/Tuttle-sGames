@@ -80,10 +80,20 @@ export function useRoomReady({ roomCollection, roomId, uid, ready, pending }) {
     setRefused(false);
     try {
       const landed = await setLobbyReady(roomCollection, roomId, uid, !isReady);
-      // Only on a refusal. A write that is merely slow is `pending`, not
-      // failed, and telling somebody their tap was rejected while it is still
-      // on its way would be its own kind of lie.
-      if (!landed) setRefused(true);
+      /**
+       * Only on a refusal. A write that is merely slow is `pending`, not
+       * failed, and telling somebody their tap was rejected while it is still
+       * on its way would be its own kind of lie.
+       *
+       * `=== false` and not `!landed`, because there is a third answer. A
+       * room that has been CLOSED refuses the write too — Firestore denies an
+       * update to a document that is not there, see setLobbyReady's header —
+       * and resolves to `null`. The banner for that case reads "check your
+       * connection and tap again", which is wrong twice over: the connection
+       * is fine and there is nothing left to tap. The screen is already about
+       * to say "The host closed the room", which is the true sentence.
+       */
+      if (landed === false) setRefused(true);
     } finally {
       // `finally`, so a throw cannot leave the button permanently deaf —
       // which would turn a one-off failure into a player who can never ready
