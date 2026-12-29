@@ -36,6 +36,7 @@ import fs from 'fs';
 // started as. See scripts/lint-gate.mjs.
 import { BASELINE as LINT_BASELINE, lintCount } from './lint-gate.mjs';
 import { pushWithRebase, shipStage } from './lib/pushWithRebase.mjs';
+import { deployEnv, localCredentialConfig } from './lib/deployEnv.mjs';
 
 const args = process.argv.slice(2);
 const has = (f) => args.includes(`--${f}`);
@@ -302,8 +303,25 @@ if (result.rebases) {
 // deploy. Nothing in this script can stop somebody typing that, but this
 // script itself will never do it: the push loop above exits the process rather
 // than falling through.
+//
+// ── AND IT NEEDS THE TOKEN HANDED TO IT, BECAUSE IT PUSHES FROM ELSEWHERE ────
+//
+// gh-pages does not push from this working tree: it clones remote.origin.url
+// into its OWN repository under node_modules/.cache/gh-pages and pushes from
+// there. An agent session's token is a credential helper installed with
+// `git config --local`, which that clone cannot see — so the push asked for a
+// password, got no terminal, and killed this script at this line, BEFORE the
+// "verify on gh-pages" step below could report anything. The site sat on
+// 2.152.1.0 from 2026-11-03 to 2026-12-29 while main carried 2.152.2.0 and the
+// fix for #38, with no red step anywhere to show for it. See
+// scripts/lib/deployEnv.mjs for why this goes through the child's environment
+// rather than `git config --global`.
 step('deploy');
-run('npm run deploy', { stdio: 'inherit' });
+const credentials = localCredentialConfig(run);
+if (credentials.length) {
+  console.log(`  handing ${credentials.length} credential setting(s) to gh-pages' own clone`);
+}
+run('npm run deploy', { stdio: 'inherit', env: deployEnv(process.env, credentials) });
 
 // ── 7. Prove it landed ──────────────────────────────────────────────────────
 // THE ONLY HONEST CHECK AVAILABLE. The repo is private and the agent proxy

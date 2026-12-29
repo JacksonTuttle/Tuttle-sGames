@@ -24,6 +24,28 @@ let root;
 const git = (cwd, ...args) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
+/**
+ * What landed on the "remote", read with the bare repo named EXPLICITLY.
+ *
+ * These three assertions used to be `git(originDir, 'log', '--oneline', 'main')`
+ * — git run with its working directory inside a bare repository, which works
+ * right up until the machine sets `safe.bareRepository = explicit`. GitHub's
+ * runner image now does, in SYSTEM config, so three tests that had been green
+ * since they were written started failing with
+ *
+ *     fatal: cannot use bare repository '/tmp/ship-push-…/origin.git'
+ *            (safe.bareRepository is 'explicit')
+ *
+ * and blocked every ship on the runner — including the one that found it. That
+ * setting exists to stop a bare repo being picked up by ACCIDENT from a parent
+ * directory; naming it with --git-dir is the deliberate form it asks for, so
+ * this is the same read, stated the way git now wants it, and it keeps working
+ * whatever the host's config says.
+ */
+const remoteLogOf = (bare) =>
+  execFileSync('git', ['--git-dir', bare, 'log', '--oneline', 'main'],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
 /** run() in the shape pushWithRebase wants: never throws, reports the status. */
 const runner = (cwd) => (cmd) => {
   try {
@@ -75,7 +97,7 @@ describe('the ship pushes even when the remote moved', () => {
     const r = pushWithRebase(io(mine));
     expect(r.ok).toBe(true);
     expect(r.rebases, 'it rebased when it did not need to').toBe(0);
-    expect(git(path.join(root, 'origin.git'), 'log', '--oneline', 'main')).toContain('add a.txt');
+    expect(remoteLogOf(path.join(root, 'origin.git'))).toContain('add a.txt');
   });
 
   it('REBASES AND SUCCEEDS when a scheduled job pushed first', () => {
@@ -99,7 +121,7 @@ describe('the ship pushes even when the remote moved', () => {
 
     // BOTH commits are on the remote, and mine is on top — a rebase, not a
     // force-push that threw their work away.
-    const remoteLog = git(path.join(root, 'origin.git'), 'log', '--oneline', 'main');
+    const remoteLog = remoteLogOf(path.join(root, 'origin.git'));
     expect(remoteLog).toContain('add feature.txt');
     expect(remoteLog, 'the scheduled job\'s commit was discarded').toContain('add daily.json');
     expect(remoteLog.split('\n')[0], 'my commit is not on top').toContain('feature.txt');
@@ -128,7 +150,7 @@ describe('the ship pushes even when the remote moved', () => {
     });
     expect(r.ok).toBe(true);
     expect(r.rebases).toBeGreaterThanOrEqual(1);
-    const remoteLog = git(path.join(root, 'origin.git'), 'log', '--oneline', 'main');
+    const remoteLog = remoteLogOf(path.join(root, 'origin.git'));
     for (const f of ['feature.txt', 'first.txt', 'second.txt']) {
       expect(remoteLog, `${f} is missing from the remote`).toContain(f);
     }
